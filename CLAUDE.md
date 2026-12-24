@@ -22,4 +22,5 @@ The demo is in the Lab at https://52in1.com/lab#/g/night-tape, as `games/night-t
 1. Build and check here, and push.
 2. On 52in1's newest `main`, replace `games/night-tape.html` with the new page. If it looks different now, take its three pictures again (`covers/night-tape/`, from the running demo, with nothing over the picture).
 3. Its details are the `night-tape` entry in `data/overrides.json`: change what is no longer true.
-4. Add the line for players to its `PATCH-NOTES.md`, run its tests, push, and wait for the check `Workers Builds`.
+4. Add the line for players to its `PATCH-NOTES.md`, run its tests and push.
+5. Look at the live page before calling it done. The check `Workers Builds` also says success when a newer push overtook yours: then nothing was deployed yet, and the newer one's build brings it, about ten minutes later.
