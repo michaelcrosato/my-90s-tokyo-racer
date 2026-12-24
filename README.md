@@ -35,7 +35,7 @@ npx playwright-core install chromium-headless-shell    # once, for the check and
 npm run check                                          # does the page start and draw, with every camera?
 ```
 
-GitHub does the same after every push, and fails if `night-tape.html` isn't what `src/` builds. Commit both together.
+Commit `night-tape.html` together with the source it was built from.
 
 | | |
 |---|---|

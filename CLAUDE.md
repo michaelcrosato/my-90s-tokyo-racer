@@ -6,7 +6,7 @@ A street-racing game in 1990s Tokyo that should look filmed, not rendered. So fa
 
 - **`reference/` never goes into git.** Its stills come from other people's videos and show real people, and this repository is public. Git ignores the folder: don't force it, and don't put a still, a crop or a copy anywhere else in the repo. It is only on the owner's computer, so a fresh clone doesn't have it. Pictures the demo itself makes are fine.
 - **No keys, accounts or private paths** either.
-- **Change `demo/src/`, never `demo/night-tape.html`.** `npm run build` writes that page. Commit both together: GitHub rebuilds it and fails when they differ.
+- **Change `demo/src/`, never `demo/night-tape.html`.** `npm run build` writes that page. Commit both together.
 - **Measure the look, don't trust your eye.** Compare the same spots in a still and in the demo, in numbers (NOTES, *What mattered most*). The first versions looked right and were twice too bright.
 - **Everything is made by code**: no outside models, photos or sounds. What does come from others brings its licence along (`demo/src/OFL.txt`, and the notices in the built page).
 - Work on `main`, and push each finished change.
