@@ -17,17 +17,17 @@ const noise = (t, s) => {
   return (h(i + s * 31.7) * (1 - u) + h(i + 1 + s * 31.7) * u) * 2 - 1
 }
 export const COUPES = 2,
-  SEDANS = 11,
-  TRUCKS = 8,
+  SEDANS = 13,
+  TRUCKS = 9,
   ROWS = COUPES + SEDANS + TRUCKS
 // Which car a model draws stands in a table of slots: [first slot, how many]. The close ones get the detailed model, the rest a plain one.
 export const SLOTS = {
   coupe: [0, COUPES],
   sedan: [2, 3],
   sedanFar: [5, SEDANS],
-  truck: [16, 2],
-  truckFar: [18, TRUCKS],
-  coupeFar: [26, COUPES],
+  truck: [18, 2],
+  truckFar: [20, TRUCKS],
+  coupeFar: [29, COUPES],
 }
 export const NOBODY = 63 // a row of the table far below the road
 const PAINT = [
@@ -74,7 +74,7 @@ export class Sim {
     this.maxGain = 1 / 25
     this.drive = new Drive()
     this.tape = new Tape(this)
-    this.pace = 31 // how fast the car likes to go when it drives itself
+    this.pace = 28 // how fast the car likes to go when it drives itself
     const mk = (row, type, o) => ({
       row,
       type,
@@ -110,11 +110,11 @@ export class Sim {
     this.chase = { s: s0 - 12, d: 1.0, v: 31, vd: 0, dir: 1, type: 0, roll: 0, pitch: 0 }
     this.cars = [this.me, this.friend]
     for (let i = 0; i < SEDANS; i++) {
-      const op = i >= 5
+      const op = i >= 7 // these come the other way
       this.cars.push(
         mk(2 + i, 1, {
           dir: op ? -1 : 1,
-          s: s0 + (op ? (i - 4) * 124 : 95 + i * 118),
+          s: s0 + (op ? (i - 6) * 124 : 95 + i * 96),
           lane: i % 2 ? R : L,
           own: op ? 26 : 23.5 + (i % 3) * 1.8, // the speed it likes
           ...(i % 3 === 0
@@ -125,11 +125,11 @@ export class Sim {
       )
     }
     for (let i = 0; i < TRUCKS; i++) {
-      const op = i >= 2
+      const op = i >= 3
       this.cars.push(
         mk(2 + SEDANS + i, 2, {
           dir: op ? -1 : 1,
-          s: s0 + (op ? 62 + (i - 1) * 124 : 215 + i * 260),
+          s: s0 + (op ? 62 + (i - 2) * 124 : 240 + i * 230),
           own: op ? 24 : 21.5 + i,
           col: PAINT[(i * 3) % 7],
           kind: i % 3 === 1 ? 2 : 1,
@@ -510,6 +510,7 @@ export class Sim {
         if (net.road(me.s) !== was) {
           this.line.d += me.d > d ? LANE : -LANE
           this.line.lane += me.d > d ? LANE : -LANE
+          this.keep += me.d > d ? LANE : -LANE
         }
       } else me.s = net.go(me.s, ds)
       this.walls(h)
@@ -735,7 +736,17 @@ export class Sim {
       D.w *= 1 - 3 * dt
       this.line = { d: me.d, v: 0, lane: me.d > 0 ? R : L }
     }
-    if (I.keys) Object.assign(I, { bend: f.k * D.u * Math.abs(D.u) - 9.81 * Math.sin(f.bank), askew: me.psi })
+    if (I.keys) {
+      // which way the lane goes that you are in, a moment from now, because tyres need that long. Where the road splits, the
+      // left lane is the one that turns off.
+      const left = me.d < -0.6,
+        [off, more] = this.bent(me, left),
+        next = net.at(net.go(me.s, Math.max(0, D.u) * 0.24, left)).k - (off ? 2 * APART : 0)
+      // it stays where you put it: once the key is up and it has stopped crossing the road, that is its line
+      if (I.steer || this.keep === undefined || Math.abs(me.vd - more * D.u) > 0.7) this.keep = me.d - off
+      I.bend = next * D.u * Math.abs(D.u) - 9.81 * Math.sin(f.bank) + clamp((this.keep + off - me.d) * 1.6, -2.2, 2.2)
+      I.askew = me.psi - more
+    } else this.keep = undefined
     D.step(dt, this.auto ? this.pilot(dt) : I, road)
     I.shift = 0
     this.rub = Math.max(0, (this.rub || 0) - dt)

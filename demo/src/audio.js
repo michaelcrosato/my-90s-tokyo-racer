@@ -331,7 +331,7 @@ export class Sound {
       // under the ground there is hardly anything to receive
       const gone = inside ? sim.tun : 1,
         flicker = 0.5 + 0.5 * Math.sin(sim.t * 7.3) * Math.sin(sim.t * 2.9)
-      set(this.speaker.gain, this.tuned ? 0.34 * (1 - gone * (0.72 + 0.2 * flicker)) : 0, 0.1)
+      set(this.speaker.gain, this.tuned ? 0.95 * (1 - gone * (0.74 + 0.2 * flicker)) : 0, 0.1)
       set(this.wave.gain, this.tuned ? 0.004 + 0.05 * gone * (0.6 + 0.4 * flicker) : 0, 0.1)
     }
     for (const e of sim.events) {

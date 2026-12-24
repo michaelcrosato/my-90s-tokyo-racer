@@ -131,11 +131,11 @@ const WORLD = /* wgsl */ `
       emi = vec3f(0.105, 0.082, 0.068) * F * (0.45 + wave * 0.65) + l.rgb * F * wave * exp(-sq(l.w / wide)) * 13.0 * exp(-down * 12.0);
       alb = vec3f(0.004); break; }
     case 16: { // the lattice of the red tower. uv: across from -1 to 1, and panels; dat.z is half its width here, dat.w the height
-      let w = max(dat.z, 0.3); let px = max(dist * road.w, 0.004); let x = uv.x; let v = fract(uv.y); let k = 2.0 * v - 1.0; let t = 0.14 + w * 0.012;
+      let w = max(dat.z, 0.3); let px = max(dist * road.w, 0.004); let x = uv.x; let v = fract(uv.y); let k = 2.0 * v - 1.0; let t = 0.20 + w * 0.016;
       var a = 1.0 - (1.0 - cover((1.0 - abs(x)) * w, 0.35 + w * 0.045, px)) * (1.0 - cover(abs(x - k) * w * 0.72, t, px)) * (1.0 - cover(abs(x + k) * w * 0.72, t, px)) * (1.0 - cover(min(v, 1.0 - v) * w * 2.0, t, px));
       if (w > 3.0) { a = 1.0 - (1.0 - a) * (1.0 - 0.7 * cover(abs(abs(x) - 0.5) * w, t * 0.7, px)); } if (w < 3.0) { a = max(a, 0.55); }
       if (pick > a) { discard; return vec4f(0.0); } alb = vec3f(0.02); let h = dat.w; let band = step(0.5, fract(h / 66.0 + 0.1));
-      emi = mix(vec3f(1.0, 0.21, 0.025), vec3f(1.0, 0.47, 0.15), band) * (15.0 + 26.0 * exp(-h / 90.0) + 15.0 * exp(-abs(h - 158.0) / 16.0) + 12.0 * exp(-abs(h - 262.0) / 20.0)); break; }
+      emi = mix(vec3f(1.0, 0.21, 0.025), vec3f(1.0, 0.47, 0.15), band) * (46.0 + 60.0 * exp(-h / 90.0) + 60.0 * exp(-abs(h - 158.0) / 16.0) + 50.0 * exp(-abs(h - 262.0) / 20.0)); break; }
     case 17: { // painted steel under floodlights: tint, how bright, and whether the light comes from the foot of it. uv is in metres
       let n1 = textureSampleLevel(noi, noiS, uv * 0.031, lodD * 0.4); let k = select(0.26 + 1.05 / (1.0 + sq((uv.y - 5.0) / 24.0)), 1.0, dat.w > 0.5);
       emi = tint * dat.z * k * (0.36 + 0.64 * abs(dot(N, normalize(vec3f(0.62, 0.22, 0.75))))) * (0.72 + 0.5 * n1.x) * (1.0 - 0.3 * ln(fract(uv.y / 6.0), 0.5, 0.012, 0.01 + dist * road.w / 6.0) ); alb = vec3f(0.02); break; }
@@ -228,7 +228,7 @@ const CARS = /* wgsl */ `
     case 46: { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); if (max(t.r, max(t.g, t.b)) < 0.3) { discard; return vec4f(0.0); } alb = t.rgb * tint; rough = 0.5; ret = 0.006; coat = 0.03; blur = 0.02; break; }`
 const surfaceFn = (cases) =>
   wgslFn(
-  /* wgsl */ `
+    /* wgsl */ `
 fn surface(P: vec3f, Nin: vec3f, uv: vec2f, dat: vec4f, tint: vec3f, loc: vec3f, ext: vec4f, cam: vec3f,
   lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, atlas: texture_2d<f32>, atlasS: sampler, noi: texture_2d<f32>, noiS: sampler,
   time: f32, cnt: vec4f, cr: vec3f, cu: vec3f, cf: vec3f, gauge: vec4f, bake: f32, road: vec4f, at: vec2f, eye: vec2f) -> vec4f {
@@ -294,8 +294,8 @@ ${cases}
   if (!cabin) { let haze = mix(vec3f(0.085, 0.070, 0.062), vec3f(0.35, 0.34, 0.30), tun); c = mix(haze, c, exp(-dist * mix(0.0011, 0.0026, tun))); }
   c = max(c, vec3f(0.0)); return vec4f(c * min(1.0, 40000.0 / max(max(c.r, max(c.g, c.b)), 1.0)), 1.0);      // the picture is kept in half floats, which end at 65,504
 }`,
-  [lib],
-)
+    [lib],
+  )
 
 // ---------------------------------------------------------------- placing cars and the cabin at the moment of each exposure
 const carPosFn = wgslFn(/* wgsl */ `
@@ -319,7 +319,9 @@ fn partDir(n: vec3f, dat: vec4f, row: i32, tau: f32, dynT: texture_2d<f32>) -> v
   if (dat.x > 40.5 && dat.x < 43.5) { let a = m.x + length(textureLoad(dynT, vec2i(2, row), 0).xyz) * tau / dat.w; let c = cos(a); let s = sin(a); return vec3f(n.x, n.y * c + n.z * s, n.z * c - n.y * s); }
   return vec3f(n.x - m.y * n.y, n.y + m.y * n.x - m.z * n.z, n.z + m.z * n.y);
 }`)
-const rowFn = wgslFn(/* wgsl */ `fn rowAt(row: i32, col: i32, dynT: texture_2d<f32>) -> vec4f { return textureLoad(dynT, vec2i(col, row), 0); }`)
+const rowFn = wgslFn(
+  /* wgsl */ `fn rowAt(row: i32, col: i32, dynT: texture_2d<f32>) -> vec4f { return textureLoad(dynT, vec2i(col, row), 0); }`,
+)
 const mulFn = wgslFn(/* wgsl */ `fn mulPos(M: mat4x4f, p: vec4f) -> vec3f { return (M * p).xyz; }`)
 
 export const MAXN = 16
@@ -403,7 +405,15 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
   const skyP = aP.add(cameraPosition)
   sky.positionNode = skyP
   sky.depthWrite = false
-  sky.fragmentNode = surf('sky', { P: varying(skyP), N: varying(aN), uv: varying(aUv), dat: vec4(14, 0, 0, 0), tint: vec3(1), loc: vec3(0), ext: vec4(0) })
+  sky.fragmentNode = surf('sky', {
+    P: varying(skyP),
+    N: varying(aN),
+    uv: varying(aUv),
+    dat: vec4(14, 0, 0, 0),
+    tint: vec3(1),
+    loc: vec3(0),
+    ext: vec4(0),
+  })
   // cars: one row of the table each. A slot says which: the sim hands the detailed models to the cars that are close.
   const cars = (firstSlot) => {
     const m = base(),
@@ -422,7 +432,11 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
       N: varying(carDirFn({ p: n, row, dynT: T.dynT })),
       uv: varying(is(35).select(aUv.add(own.yz), aUv)),
       dat: varying(vec4(aDat.x, get(row, 3).w, aDat.z, aDat.w)),
-      tint: varying(is(30).or(is(39)).select(get(row, 3).xyz, is(42).select(get(row, 6).xyz, aCol))),
+      tint: varying(
+        is(30)
+          .or(is(39))
+          .select(get(row, 3).xyz, is(42).select(get(row, 6).xyz, aCol)),
+      ),
       loc: varying(q),
       ext: varying(vec4(get(row, 2).w, get(row, 1).w, get(row, 4).w, own.w)),
       bake: varying(attribute('zone', 'float')),
@@ -469,7 +483,8 @@ export function noiseTexture(size = 256) {
           u = u * u * (3 - 2 * u)
           v = v * v * (3 - 2 * v)
           const G = (a, b) => grid[((b + g) % g) * g + ((a + g) % g)]
-          acc[y * size + x] += amp * ((G(ix, iy) * (1 - u) + G(ix + 1, iy) * u) * (1 - v) + (G(ix, iy + 1) * (1 - u) + G(ix + 1, iy + 1) * u) * v)
+          acc[y * size + x] +=
+            amp * ((G(ix, iy) * (1 - u) + G(ix + 1, iy) * u) * (1 - v) + (G(ix, iy + 1) * (1 - u) + G(ix + 1, iy + 1) * u) * v)
         }
       tot += amp
       amp *= 0.62

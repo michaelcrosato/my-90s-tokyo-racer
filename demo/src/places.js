@@ -297,7 +297,7 @@ export function places({ net, at, onRoad }) {
     const c = Math.cos(yaw),
       s = Math.sin(yaw),
       P = (u, v, y) => [x + u * c - v * s, y, z + u * s + v * c], // u along the quay, v out over the water
-      o = { z: 5.5, w: 1, col },
+      o = { z: 8, w: 1, col },
       B = (p, q, w, h = w) => beam(g, P(...p), P(...q), w, h, 17, o)
     for (const u of [-12, 12]) {
       for (const v of [0, -22]) B([u, v, LAND], [u, v, 36], 1.5)
@@ -352,7 +352,7 @@ export function places({ net, at, onRoad }) {
         if (onRoad(x, z, 6)) continue
         const g = z > -2400 ? south : north
         tube(g, x, z, 0.5, LAND, 0.3, 30, 7, { n: 6 })
-        for (const k of [-1.6, -0.5, 0.5, 1.6]) spark(g, [x + k, 30.5, z], 0.42, pick([SOD, SOD, MERC]), 26000)
+        for (const k of [-1.6, -0.5, 0.5, 1.6]) spark(g, [x + k, 30.5, z], 0.6, pick([SOD, SOD, MERC]), 42000)
       }
     // ships at the quay, and small boats with lanterns out on the water
     const sea = fresh()

@@ -4,10 +4,10 @@
 // The cars: coupe (the friend who is out tonight as well), taxi, saloon, truck, and lorry, the one with the coloured lamps.
 import { open, done, save } from './stage.mjs'
 const [out = 'car.png', which = 'coupe', angle = '35', far = '', device = 'none'] = process.argv.slice(2),
-  row = { coupe: 1, taxi: 2, saloon: 3, truck: 13, lorry: 14 }[which],
+  row = { coupe: 1, taxi: 2, saloon: 3, truck: 15, lorry: 16 }[which],
   D = await open(8),
   S = D.sim,
-  big = row > 12,
+  big = row > 14,
   dist = +far || (big ? 9 : 5.4),
   Matrix = D.scene.matrixWorld.constructor,
   Vector = D.scene.position.constructor

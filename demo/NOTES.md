@@ -1,6 +1,6 @@
-# The demo: one night road, filmed by an old camcorder
+# The demo: a night on four roads, filmed by an old camcorder
 
-A proof that a game can look like the stills in `reference/`. Open `night-tape.html` in Chrome. It drives itself until you touch the arrow keys. The buttons switch between camcorder, 16 mm film and no camera at all. Compare those: the 3D is plain (98,490 vertices for the road and city, no outside models, photos or sounds), and most of the realism comes from the simulated camera.
+A proof that a game can look like the stills in `reference/`, and by now also that it can feel like a car. Open `night-tape.html` in Chrome. It drives itself until you take over. The buttons switch between camcorder, 16 mm film and no camera at all. Compare those: the 3D is plain (386,000 points for the roads and the city, no outside models, photos or sounds), and most of the realism comes from the simulated camera.
 
 `npm install && npm run build` builds it from `src/`, on three.js 0.188.
 
@@ -11,13 +11,40 @@ A proof that a game can look like the stills in `reference/`. Open `night-tape.h
 3. **Light** (`shade.js`): real units, lamps in candela and surfaces in cd/m². Headlights have a sharp upper edge. Paint, signs and plates throw light back to where it came from. Lacquer, glass and chrome mirror every lamp, sharply, wherever the ray they send on passes it.
 4. **Lens and sensor** (`camera.js`): distortion, colour fringes, glare, streaks from a wiped windscreen, vertical smear, exposure that reacts late, noise that grows with gain, highlights that clip, colour that fades in the dark.
 5. **Tape**: about 3 MHz for brightness and a sixth of that for colour, ringing edges, jittering lines, dropouts, a torn bottom line. Then two fields, a sixtieth of a second apart, are woven into one picture.
-6. **Sound** (`audio.js`): all synthesised, then recorded through a small microphone with a pumping level, little bass, little treble and hiss.
+6. **Sound** (`audio.js`): all synthesised, then recorded through a small microphone with a pumping level, little bass, little treble and hiss. The car radio (`radio.js`) has one tune, played by code as well, and goes through the same microphone.
 
 16 mm film uses the same scene with a 1/48 s shutter at 24 frames, then grain, glare, gate weave and scratches.
 
+## The roads
+
+`roads.js` lays them, `world.js` builds what stands along them, `places.js` the landmarks, `tools/map.mjs` draws them from above.
+
+- **A place is one number, `S`.** Every road has a stretch of it to itself, with 400 empty metres before the next, so `S` says which road and how far along. `at(S)` gives the point, the direction and the bend there; `go(S, metres, turn)` moves along and takes a turning if you say so; `between` says how far one car is ahead of another, also across a split.
+- **A road leaves from the left lane and comes back as the left lane.** For the first 38 m both are one surface, drawing apart as the square of the distance; then there is a nose. After that the left lane opens again over 85 m, and before a road joins it closes the same way. `left` says how much of it there is, `walls` where the walls stand, and everything along the road (paint, parapet, lamp posts, signs) follows those two.
+- **Lamps go into the shader sorted by `S`,** and a table says where to start for every ten metres. Where two roads run side by side, each has copies of the other's lamps, and the loop has copies of its beginning at its end. That is why the shader needs to know nothing about splits.
+- **The old loop is still the same town:** its houses are drawn with the same dice in the same order. What would stand on a new road is thought up and then not built.
+- **Landmarks have their own light.** They are far from any lamp in the table, so their materials (15 to 24 in `shade.js`) work out what their own lamps do to them. The far shore and its reflections in the water come from one function, so every light has its own streak.
+
+## How your car drives
+
+`drive.js`: 1,360 kilos on four tyres. Each tyre has only so much grip and shares it between turning, braking and pulling. Weight moves on to the outer and the front wheels and takes grip along. The engine has a turbo that wakes up late, the clutch slips when you pull away, the wheels lock and are let go again. `tools/handling.mjs` tests it against what magazines measured on rear-driven coupes of the time: 0 to 100 in 6.1 s, 100 to 0 in 42 m, 0.91 g.
+
+- **You lean on the wheel, you don't set an angle.** The front tyres push back, and with nobody holding it the wheel turns to where the car is going. That catches most slides, as on a real car.
+- **A stick gets no help. Keys and touch do,** because they can only say more or nothing: the car follows the bend and holds the line you put it on, a key moves it off, and gas and brake leave the tyres enough for turning. It is still the same tyres, so too fast is too fast.
+- **Everybody else** (`sim.js`) keeps to the left, signals, stays about a second behind whoever is in front, and picks a way at every split. In a lane that ends they slow down until there is a gap.
+- **Slow and crooked,** say with the nose against a wall, the car is swung round for you when you press the gas.
+
+## The tape
+
+`tape.js` watches how you drive and marks what is worth remembering. There are about twenty-five kinds of moment, quiet ones, loud ones and what they cost, each with what it is worth, how good this one was, and how soon it can come again. The tenth of a kind is worth a sixth of the first, so variety makes a good tape. Only the best thing within a second and a half gets a mark, and hardly more than three a minute flash.
+
+- Nothing of it is on the screen but `INDEX 07`, which camcorders really did. The rest is on the card.
+- `temper`, from -1 to 1, is how you have been driving lately. The other coupe, the hand that holds the camera and nothing else go by it. Keep it that quiet.
+- `tools/night.mjs` reads every line it can write, because they are put together from pieces.
+
 ## The cars
 
-`cars.js` makes them, `cabin.js` the inside of your own, both with the tools in `shapes.js`. A coupe (you and your rival), a saloon and a truck, about 20,000 points each, and a plain version of each with a tenth of that for anything more than 24 m away.
+`cars.js` makes them, `cabin.js` the inside of your own, both with the tools in `shapes.js`. A coupe (yours, and the friend's), a saloon and a truck, about 20,000 points each, and a plain version of each with a tenth of that for anything more than 24 m away.
 
 - **A body** is one skin over a rounded outline. Curves say how far it stands out at each height, on the sides, at the back and at the nose, and how high its shoulder runs. Change the numbers in `RACER` and you have another car.
 - **Everything on it is laid on by touch:** `touch` finds where a straight line from outside meets the skin. The gaps round the doors, lamps, plates and handles all go on that way, so they follow the shape when it changes.
@@ -55,6 +82,10 @@ A proof that a game can look like the stills in `reference/`. Open `night-tape.h
 - After `discard` a shader runs on to its end, and all the light on that pixel is worked out for nothing. `return` as well.
 - three.js makes a new shader when the `count` of a mesh goes from many to one. The plain cars are therefore never fewer than two.
 - Rows of points squeezed together over a wheel arch wrinkle the paint above it. They keep their height now and stop at the edge, and the sides take their normals from the formula, not from the mesh.
+- A thousand notes in one `OfflineAudioContext` took 38 seconds, because it walks through all of them all the time. Two bars at a time took 4.
+- A speed that follows the car in front lags behind it, and in the end somebody gets hit. Drivers here look at the distance and at how fast it shrinks (`behind`).
+- Two cars that both wait for the other wait for ever. Whoever can't change lanes in time takes the other road instead.
+- A key pressed for a lane change is down for most of a second. Full lock has to take longer than that, or everybody swings from wall to wall.
 - What a headlight does to the flat tail of the car in front is right, and burns it out all the same. Cars get 40% of it.
 
 ## Testing without a graphics card
@@ -63,7 +94,8 @@ A proof that a game can look like the stills in `reference/`. Open `night-tape.h
 - **About five times faster:** Dawn, Chrome's WebGPU engine, running in Node on Mesa's software driver, with no browser (`tools/stage.mjs`, `tools/film.mjs`). A field with 8 exposures took about 2 seconds instead of 9 on two CPU cores. It's also a second driver, so it catches shaders that only work by luck on the first.
 - `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram.
 - `tools/car.mjs` walks round one car.
-- `npm run check` opens the built page, draws with each camera and once over the back seat, and fails on an error in the console or a picture without lamps in it.
+- `npm run check` opens the built page, draws with each camera and once over the back seat, takes the tape out, and fails on an error in the console or a picture without lamps in it.
+- `npm test` needs no picture: the road test of `tools/handling.mjs`, and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
 
 With a card, the same tools use it: on an RTX 3060 Ti three seconds of film with 16 exposures took under 3 seconds.
 
@@ -72,8 +104,8 @@ With a card, the same tools use it: on an RTX 3060 Ti three seconds of film with
 - **People.** You see the driver's hands, and a jacket and a closed helmet when you turn your head. No faces, nobody walks or talks.
 - **Anything but night.** Daylight and lit rooms will show every simple shape that darkness hides here.
 - **Shadows and bounced light.** There are only soft patches under the cars and constant ambient light.
-- **Design.** The lamps are sorted along one road and one shader holds every material. That suits one road. It isn't a plan for an engine.
-- **Phones and speakers.** It was built without a graphics card, a phone or speakers. On an RTX 3060 Ti it has since held 60 fields a second at all 16 exposures (7 to 9 ms each) and 24 frames of film (19 ms), on 2026-12-24. The cars have been rebuilt since, and that was not measured on a card yet: in software they cost nothing extra on an open road, and 15 to 40% more with three of them close. Phones and sound still need checking. `pace` in `app.js` lowers the number of exposures when the card is too slow, but it has only been tested with simulated cards.
+- **Design.** One shader holds every material, and the roads are one way each. That suits an expressway. Crossings, streets and traffic lights would need another plan.
+- **Phones and speakers.** It was built without a graphics card, a phone or speakers. On an RTX 3060 Ti it has since held 60 fields a second at all 16 exposures (7 to 9 ms each) and 24 frames of film (19 ms), on 2026-12-24. The cars and the other three roads came after that and were only measured in software: open stretches of the loop take 15 to 20% longer than before, tunnels no longer, and the new roads no more than the loop did. Phones, speakers and a real controller still need checking. `pace` in `app.js` lowers the number of exposures when the card is too slow, but it has only been tested with simulated cards.
 - **Other cars in the mirrors.** You see their lamps, not the cars.
 
 `src/jp.woff2` is a subset of Noto Sans JP (SIL Open Font License 1.1). Everything else was written for this demo.

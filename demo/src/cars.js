@@ -489,7 +489,7 @@ const both = (on, f) => {
 }
 
 // ---------------------------------------------------------------- the racers: a low two-door of the late 80s
-// Wedge nose, long doors, wide arches, a dark panel with four lamps, a small wing. The same body for you and for your rival.
+// Wedge nose, long doors, wide arches, a dark panel with four lamps, a small wing. The same body for you and for the friend.
 const RACER = {
   w: 0.868,
   tail: 2.2,

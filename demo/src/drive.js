@@ -125,8 +125,11 @@ export class Drive {
     this.gas += clamp(I.gas - this.gas, -14 * dt, soft * dt)
     this.foot += clamp(I.brake - this.foot, -14 * dt, (I.keys ? 4.5 : 14) * dt)
     const s = clamp(I.steer, -1, 1)
-    if (I.keys) this.arm += clamp(s - this.arm, -dt, dt) * (s * this.arm < 0 || !s ? 5 : 3.4 - clamp(this.u / 25, 0, 1) * 1.6)
-    else this.arm += (s - this.arm) * (1 - Math.exp(-11 * dt))
+    if (I.keys) {
+      // at speed a tap is a nudge
+      const fast = clamp((this.u - 8) / 17, 0, 1)
+      this.arm += clamp(s - this.arm, -dt, dt) * (s * this.arm < 0 || !s ? 6 : 3.2 - 1.7 * fast)
+    } else this.arm += (s - this.arm) * (1 - Math.exp(-11 * dt))
     if (I.shift) {
       this.auto = false
       this.shift(this.gear + I.shift === 0 ? this.gear + 2 * I.shift : this.gear + I.shift)
@@ -149,23 +152,25 @@ export class Drive {
   // where the car is going, as they do on every car: that is what catches most slides. The harder you hold it, the less it
   // turns by itself, and that keeps the car from swinging past its line.
   hands(h, I) {
-    const going = Math.atan2(this.w + CAR.nose * this.r, Math.max(4, Math.abs(this.u)))
+    const going = Math.atan2(this.w + CAR.nose * this.r, Math.max(4, Math.abs(this.u))),
+      s = this.arm,
+      a = Math.abs(s),
+      slow = clamp(1 - Math.abs(this.u) / 14, 0, 1) // at a walking pace the wheels simply go where you turn them
     let want
     if (I.wheel !== undefined) want = I.wheel
-    else {
-      const s = this.arm,
-        a = Math.abs(s),
-        slow = clamp(1 - Math.abs(this.u) / 14, 0, 1), // at a walking pace the wheels simply go where you turn them
-        lean = Math.sign(s) * (0.22 * a + 0.78 * a ** 2.3) * CAR.best[1] * 1.18
+    else if (I.keys) {
+      // Steering with keys all the way round a long bend is a chore, so there the car goes along with the road by itself, and a
+      // key takes you off to one side. A key can only say more, never enough: so past a brisk change of lanes it asks for no
+      // more, and once it is up the car straightens out. It is the same tyres that do it: too fast is still too fast.
+      const askew = I.askew || 0,
+        over = this.u * askew, // how fast it crosses the road
+        ask = 8.2 * s * clamp(1 - (over * Math.sign(s) - 2) / 1.8, 0, 1),
+        back = clamp(over * 2.2, -5, 5) * clamp(1 - a * 2.5, 0, 1),
+        turn = clamp((I.bend || 0) + ask - back, -8.6, 8.6)
+      want = (going * (1 - 0.3 * a) + slip_for(turn / (CAR.grip * G)) * CAR.best[1]) * (1 - slow) + (s * 0.6 - askew * 0.8 * (1 - a)) * slow
+    } else {
+      const lean = Math.sign(s) * (0.22 * a + 0.78 * a ** 2.3) * CAR.best[1] * 1.18
       want = (going * (1 - 0.5 * a ** 0.6) + lean) * (1 - slow) + s * 0.6 * slow
-      // Steering with keys all the way round a long bend is a chore, so there the car goes along with the road by itself, and
-      // a key takes you off to one side. It is the same tyres that do it: too fast is still too fast.
-      if (I.keys) {
-        const go = 1 - 0.75 * a,
-          askew = I.askew || 0,
-          turn = clamp(I.bend || 0, -6.5, 6.5) - clamp(this.u * askew, -3, 3) * 0.9 * go
-        want += slip_for(turn / (CAR.grip * G)) * CAR.best[1] * (1 - slow) - askew * 0.8 * slow * go
-      }
     }
     this.wheel += clamp(clamp(want, -0.6, 0.6) - this.wheel, -1.5 * h, 1.5 * h)
   }
@@ -232,7 +237,9 @@ export class Drive {
         : 0
     let drive = (torque * ratio * 0.88) / 2
     // with a key the foot is all or nothing, so it eases off by itself before the wheels are gone
-    if (I.keys && this.gas > 0) drive *= clamp(2.1 - Math.max(on[2].slip, on[3].slip), 0.25, 1)
+    if (I.keys && this.gas > 0) drive *= clamp((1.2 - Math.max(on[2].slip, on[3].slip)) * 2.6, 0, 1)
+    // and the same for the brake: in a bend it leaves the tyres what they need for turning
+    const press = this.foot * (I.keys ? Math.sqrt(Math.max(0.06, 1 - (this.ay / 8.6) ** 2)) : 1)
     // a limited slip: the wheel that spins faster hands some of it to the other
     const share = clamp((on[2].spin - on[3].spin) * 90, -700, 700)
 
@@ -274,8 +281,7 @@ export class Drive {
         k = 1 / (heavy + h * stiff)
       let spin = t.spin + h * by_road * k
       t.let = clamp(t.let + (sx < -1.45 && Math.abs(go) > 3 ? -14 : 7) * h, 0.12, 1)
-      const grab =
-        h * k * this.foot * t.let * (CAR.brake[front ? 0 : 1] / 2) * (this.gear < 0 && !front ? 0.0 : 1) * (this.gear < 0 ? 0 : 1)
+      const grab = h * k * press * t.let * (CAR.brake[front ? 0 : 1] / 2) * (this.gear < 0 && !front ? 0.0 : 1) * (this.gear < 0 ? 0 : 1)
       spin = Math.abs(spin) <= grab ? 0 : spin - Math.sign(spin) * grab
       t.spin = spin
     })

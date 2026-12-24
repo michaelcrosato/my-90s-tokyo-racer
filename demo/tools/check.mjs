@@ -49,6 +49,21 @@ if (!wrong.length) {
     if (share(dark) < 40) wrong.push(view + ': not a night picture')
   }
 }
+// the tape comes out, has something written on it, and goes back in
+if (!wrong.length) {
+  const said = await p.evaluate(() => {
+    const D = window.D,
+      open = () => !document.querySelector('#tape').hidden
+    D.sim.tape.mark('slide', 1, { n: 4 })
+    D.sim.tape.write(D.sim.tape.waiting)
+    document.querySelector('#out').click()
+    const lines = [open(), document.querySelectorAll('#list li').length, document.querySelector('#word').textContent]
+    document.querySelector('#in').click()
+    return [...lines, open()]
+  })
+  console.log('card |', said[2])
+  if (!said[0] || said[1] !== 1 || !said[2] || said[3]) wrong.push('the card of the tape: ' + JSON.stringify(said))
+}
 for (const e of errors) wrong.push('console: ' + e)
 await browser.close()
 console.log(wrong.length ? wrong.map((w) => '✗ ' + w).join('\n') : `✓ night-tape.html starts and draws with every camera (${card})`)
