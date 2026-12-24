@@ -91,7 +91,13 @@ export async function start(canvas, opt = {}) {
     two = (n) => String(n).padStart(2, '0'),
     stamp = () => {
       const d = new Date(start0.getTime() + sim.t * 1000)
-      rec.stamp(['AM ' + d.getHours() + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()), 'OCT.18.1993'])
+      // a moment worth finding again: it flashes a few times, stays a second, and is gone
+      const m = sim.tape.flash,
+        on = m && (sim.t - m.from > 1.5 || (sim.t - m.from) % 0.5 < 0.32)
+      rec.stamp(
+        ['AM ' + d.getHours() + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()), 'OCT.18.1993'],
+        on ? 'INDEX ' + two(m.no) : '',
+      )
     }
   const size = () => {
     const w = innerWidth,

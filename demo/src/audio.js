@@ -1,3 +1,5 @@
+import { track } from './radio.js'
+
 // Everything you hear is made here, then recorded the way a camcorder would: one small microphone, a level control
 // that pumps, not much bass, not much treble, tape hiss.
 // a straight six, one explosion at a time: every cylinder a little different, no two strokes quite alike. Two seconds at 3,000 rpm, looped.
@@ -246,6 +248,56 @@ export class Sound {
       o.stop(t + l)
     }
   }
+  // The car radio: small speakers in the doors. The tune is made the first time it is wanted.
+  async radio(on) {
+    this.tuned = on
+    if (!on || this.wave) return
+    const { c: C, g, f } = this,
+      door = f('peaking', 1700, 0.8, this.mic)
+    door.gain.value = 4
+    this.speaker = g(0, f('highpass', 210, 0.6, f('lowpass', 4300, 0.5, door)))
+    this.wave = g(0, door)
+    const am = g(0.5, f('bandpass', 2400, 0.4, this.wave)),
+      s = C.createBufferSource()
+    s.buffer = this.nb
+    s.loop = true
+    s.connect(am)
+    s.start()
+    const tune = C.createBufferSource()
+    tune.buffer = await track()
+    tune.loop = true
+    tune.connect(this.speaker)
+    tune.start()
+  }
+  // two notes that don't quite agree, from another car
+  horn(hz, len) {
+    const { c: C, g, f } = this,
+      t = C.currentTime + 0.12,
+      e = g(0, this.bus),
+      q = f('bandpass', hz * 4, 0.6, e)
+    for (const k of [1, 1.26]) {
+      const o = C.createOscillator()
+      o.type = 'sawtooth'
+      o.frequency.setValueAtTime(hz * k * 1.02, t)
+      o.frequency.linearRampToValueAtTime(hz * k * 0.97, t + len)
+      o.connect(q)
+      o.start(t)
+      o.stop(t + len + 0.1)
+    }
+    e.gain.setValueAtTime(0, t)
+    e.gain.linearRampToValueAtTime(0.075, t + 0.02)
+    e.gain.setValueAtTime(0.075, t + len - 0.04)
+    e.gain.linearRampToValueAtTime(0, t + len + 0.05)
+  }
+  // the tape goes in or comes out
+  clunk() {
+    for (const [at, hz, vol] of [
+      [0, 900, 0.5],
+      [0.09, 260, 0.8],
+      [0.31, 1500, 0.3],
+    ])
+      this.hit({ at, hz, vol, len: 0.07, type: 'bandpass', q: 1.4 })
+  }
   update(sim, device, on) {
     const C = this.c,
       t = C.currentTime,
@@ -275,6 +327,13 @@ export class Sound {
     set(this.sq.gain, slide * 0.055, 0.06)
     set(this.sqF.frequency, 1120 - 260 * slide, 0.1)
     set(this.grind.gain, sim.rub > 0 ? Math.min(0.3, Math.abs(me.v) * 0.012) : 0, 0.04)
+    if (this.wave) {
+      // under the ground there is hardly anything to receive
+      const gone = inside ? sim.tun : 1,
+        flicker = 0.5 + 0.5 * Math.sin(sim.t * 7.3) * Math.sin(sim.t * 2.9)
+      set(this.speaker.gain, this.tuned ? 0.34 * (1 - gone * (0.72 + 0.2 * flicker)) : 0, 0.1)
+      set(this.wave.gain, this.tuned ? 0.004 + 0.05 * gone * (0.6 + 0.4 * flicker) : 0, 0.1)
+    }
     for (const e of sim.events) {
       if (e === 'joint') {
         const d = 2.6 / Math.max(8, v)
@@ -288,7 +347,9 @@ export class Sound {
       } else if (e === 'crash' || e === 'scrape') {
         this.hit({ hz: 420, vol: 1.2, len: 0.22 })
         this.hit({ hz: 3200, type: 'bandpass', vol: 0.5, len: e === 'scrape' ? 0.34 : 0.14 })
-      } else if (e.startsWith('pass')) {
+      } else if (e === 'horn') this.horn(422, 0.26)
+      else if (e === 'hornT') this.horn(262, 0.6)
+      else if (e.startsWith('pass')) {
         const R = e.endsWith('R'),
           T = e.endsWith('T')
         this.hit({

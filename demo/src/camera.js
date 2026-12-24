@@ -379,8 +379,8 @@ export class Recorder {
   }
 
   // date and time, burned into the picture by the camera's own blocky letters
-  stamp(lines) {
-    const key = lines.join('|')
+  stamp(lines, corner = '') {
+    const key = lines.join('|') + '|' + corner
     if (key === this.key) return
     this.key = key
     const g = this.osd.getContext('2d')
@@ -409,6 +409,8 @@ export class Recorder {
       N: '11191513111111',
       V: '11111111110a04',
       D: '1c12111111121c',
+      I: '0e04040404040e',
+      X: '11110a040a1111',
       ' ': '00',
     }
     const dot = (x, y, w, h) => g.fillRect(x, y, w, h),
@@ -427,6 +429,7 @@ export class Recorder {
     for (const sh of [1, 0]) {
       g.fillStyle = sh ? 'rgba(6,6,6,0.92)' : '#fff'
       lines.forEach((s, i) => put(s, 72, 188 + i * 19, sh))
+      put(corner, 648 - 25 * corner.length, 26, sh)
     }
     this.osdT.needsUpdate = true
   }

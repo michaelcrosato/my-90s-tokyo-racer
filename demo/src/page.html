@@ -28,6 +28,22 @@
   #msg { position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; gap: 10px; padding: 24px; background: #0b0b0b }
   #msg h1 { font-size: 26px; font-weight: 600; margin: 0; text-wrap: balance } #msg p { margin: 0; max-width: 46ch; color: #cfcbc1 }
   #load { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; color: #cfcbc1 }
+  #tape { position: fixed; inset: 0; overflow: auto; display: grid; align-content: safe center; justify-items: center; gap: 18px; padding: 26px 16px calc(26px + env(safe-area-inset-bottom)); background: #0c1c9e; background: radial-gradient(120% 90% at 50% 40%, #1226b4, #08126c) }
+  #tape::before { content: "EJECT"; position: fixed; top: 22px; left: 28px; font: 700 22px/1 "Courier New", monospace; letter-spacing: .12em; color: #fff }
+  #card { width: min(660px, 100%); background: #efe8d6; color: #20202a; border-radius: 3px; padding: 18px 24px 20px; box-shadow: 0 2px 0 #c9c0a8, 0 18px 50px rgba(0,0,0,.45) }
+  #card header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 9px; border-bottom: 3px solid #b3261e; font-size: 13px; letter-spacing: .06em; color: #6a6353 }
+  #card h1 { margin: 0; font-size: 21px; letter-spacing: .1em; color: #20202a }
+  .pen { font-family: "Bradley Hand", "Segoe Print", "Noteworthy", "Chalkboard SE", "Comic Neue", "Comic Sans MS", cursive; color: #1f2f8a }
+  #way span { display: inline-block; white-space: nowrap; margin-right: .45em } #way { margin: 12px 0 2px; font-size: 19px; font-family: JPSigns, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; color: #1f2f8a } #way small { font-size: 13px; color: #6a6353; margin-left: 5px }
+  #far { margin: 0 0 8px; font-size: 14px; color: #6a6353 }
+  #list { list-style: none; margin: 0; padding: 0; font-size: 16px; line-height: 1.35 }
+  #list li { display: grid; grid-template-columns: 2.1em 3.4em 1fr; gap: 4px; padding: 5px 0; border-bottom: 1px solid #cfc6ae } #list b { font: 700 13px/1.6 "Courier New", monospace; color: #b3261e } #list time { font: 13px/1.6 "Courier New", monospace; color: #6a6353 }
+  #tally { display: flex; flex-wrap: wrap; gap: 6px 30px; margin: 13px 0 0; font-size: 14px; color: #6a6353 } #tally span { display: inline-flex; align-items: center; gap: 5px } #tally svg { width: 19px; height: 19px; stroke: #1f2f8a; stroke-width: 2; stroke-linecap: round; fill: none }
+  #word { margin: 12px 0 0; font-size: 19px }
+  .do { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center }
+  #shelf { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin: 0; padding: 0; max-width: 660px }
+  #shelf button { min-height: 0; padding: 5px 11px 5px 9px; font-size: 13px; background: #14141a; border: 0; border-left: 5px solid #b3261e; border-radius: 2px; color: #dcd6c6 } #shelf button[aria-pressed=true] { background: #efe8d6; color: #20202a }
+  @media (max-width: 900px) { #tape { padding-top: 62px } }
   [hidden] { display: none !important }
   @media (pointer: coarse) { .k { display: none } } @media (pointer: fine) { .t { display: none } }
 </style>
@@ -38,8 +54,20 @@
 <p id="info" hidden></p>
 <div id="bar" hidden>
   <span class="set" role="group" aria-label="Camera"><button data-dev="tape" aria-pressed="true">Camcorder</button><button data-dev="film" aria-pressed="false">16 mm film</button><button data-dev="none" aria-pressed="false">No camera</button></span>
-  <button id="view">Film from the car behind</button><button id="snd">Sound on</button><button id="full">Full screen</button>
-  <p id="keys"><span class="k">Drive with the arrow keys, WASD or a controller, whose right stick turns your head. Hold C to film the speedometer, scroll to zoom, press I for the frame rate.</span><span class="t">Touch the left or right side to steer, two fingers to brake. Let go and it drives itself.</span></p>
+  <button id="view">Film from the car behind</button><button id="snd">Sound on</button><button id="radio">Radio on</button><button id="full">Full screen</button><button id="out">Take the tape out</button>
+  <p id="keys"><span class="k">Drive with the arrow keys, WASD or a controller. Q and E change gear, or LB and RB; G lets the gearbox do it again. The right stick turns your head. The left lane is the one that leaves where the road splits. Let go of everything and it drives itself.</span><span class="t">Touch the left or right side to steer, two fingers to brake. The left lane is the one that leaves where the road splits. Let go and it drives itself.</span></p>
+</div>
+<div id="tape" role="dialog" aria-modal="true" aria-label="The tape" hidden>
+  <section id="card">
+    <header><h1>NIGHT TAPE</h1><span id="no"></span></header>
+    <p id="way"></p>
+    <p id="far"></p>
+    <ol id="list" class="pen"></ol>
+    <p id="tally"></p>
+    <p id="word" class="pen"></p>
+  </section>
+  <div class="do"><button id="in">Put it back in</button><button id="new">Start a new tape</button></div>
+  <ul id="shelf" aria-label="Earlier tapes"></ul>
 </div>
 <div id="msg" hidden></div>
 <script>/*APP*/</script>

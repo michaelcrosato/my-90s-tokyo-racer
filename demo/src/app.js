@@ -8,6 +8,7 @@ const $ = (s) => document.querySelector(s),
 const LEVELS = [2, 3, 4, 6, 8, 12, 16] // exposures per picture
 let D,
   snd = null,
+  music = false,
   sound = false,
   last = 0,
   acc = 0,
@@ -39,6 +40,7 @@ const label = () => {
   for (const b of document.querySelectorAll('[data-dev]')) b.setAttribute('aria-pressed', b.dataset.dev === D.rec.device)
   $('#view').textContent = D.sim.view === 'inside' ? 'Film from the car behind' : 'Film from inside'
   $('#snd').textContent = sound ? 'Sound off' : 'Sound on'
+  $('#radio').textContent = music ? 'Radio off' : 'Radio on'
 }
 const device = (d) => {
   D.rec.use(d)
@@ -65,6 +67,12 @@ const voice = (on) => {
   sound = on
   label()
 }
+const radio = (on = !music) => {
+  if (on && !sound) voice(true)
+  music = on && !!snd
+  if (snd) snd.radio(music)
+  label()
+}
 const wake = () => {
   uiAt = performance.now()
   document.body.classList.remove('quiet')
@@ -79,6 +87,123 @@ const pads = () => {
 const once = (id, down, f) => {
   if (down && !key[id]) f()
   key[id] = down ? 1 : 0
+}
+
+// ---------------------------------------------------------------- the tape comes out
+let out = false
+const SHELF = 'night-tape.shelf',
+  shelf = () => {
+    try {
+      return JSON.parse(localStorage.getItem(SHELF)) || []
+    } catch {
+      return [] // no storage here: then nothing is kept, and that is all
+    }
+  },
+  tag = (name, text, cls) => {
+    const e = document.createElement(name)
+    if (text !== undefined) e.textContent = text
+    if (cls) e.className = cls
+    return e
+  }
+// fives, the way they are counted in Japan: one character of five strokes
+const tally = (n) => {
+  const strokes = ['M3 3H17', 'M10 3V17', 'M10 10H16', 'M5 9V17', 'M2 17H18'],
+    svg = []
+  for (let i = 0; i < Math.min(n, 40); i += 5) {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    s.setAttribute('viewBox', '0 0 20 20')
+    for (const d of strokes.slice(0, n - i)) {
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      p.setAttribute('d', d)
+      s.append(p)
+    }
+    svg.push(s)
+  }
+  return svg
+}
+const clock = (t) => {
+  const d = new Date(new Date(1993, 9, 18, 2, 47, 11).getTime() + t * 1000)
+  return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0')
+}
+const write = (c, no) => {
+  $('#no').textContent = `No. ${no} · OCT. 18, 1993`
+  $('#way').replaceChildren(
+    ...(c.way.length ? c.way : [['', 'nothing on it yet']]).map(([jp, en], i) => {
+      const s = tag('span', (i ? '→ ' : '') + jp)
+      s.append(tag('small', en))
+      return s
+    }),
+  )
+  $('#far').textContent = `${c.km.toFixed(1)} km, ${Math.round(c.minutes)} minute${Math.round(c.minutes) === 1 ? '' : 's'}`
+  $('#list').replaceChildren(
+    ...c.marks.map((m) => {
+      const li = tag('li')
+      li.append(tag('b', String(m.no).padStart(2, '0')), tag('time', clock(m.clock)), tag('span', m.text))
+      return li
+    }),
+  )
+  $('#tally').replaceChildren(
+    ...[
+      ['quiet', c.quiet],
+      ['loud', c.loud],
+    ]
+      .filter(([, n]) => n > 0)
+      .map(([name, n]) => {
+        const s = tag('span', name)
+        s.append(...tally(n))
+        s.setAttribute('aria-label', `${name}: ${n}`)
+        return s
+      }),
+  )
+  $('#word').textContent = c.word
+}
+function eject(on = !out) {
+  if (on === out) return
+  out = on
+  $('#tape').hidden = !out
+  if (snd) {
+    snd.clunk()
+    if (out) setTimeout(() => out && snd.update(D.sim, D.rec.device, false), 420)
+  }
+  if (!out) {
+    last = performance.now()
+    acc = 0
+    D.rec.fresh = true
+    D.sim.jolt = 1
+    return
+  }
+  const past = shelf(),
+    mine = D.sim.tape.card()
+  write(mine, past.length + 1)
+  const pick = (b, c, no) => {
+    for (const q of document.querySelectorAll('#shelf button')) q.setAttribute('aria-pressed', q === b)
+    write(c, no)
+  }
+  $('#shelf').replaceChildren(
+    ...[...past, mine].slice(-12).map((c, i, a) => {
+      const no = past.length + 2 - a.length + i,
+        li = tag('li'),
+        b = tag('button', `${no}  ${c.way.at(-1)?.[1] ?? 'blank'}`)
+      b.setAttribute('aria-pressed', c === mine)
+      b.onclick = () => pick(b, c, no)
+      li.append(b)
+      return li
+    }),
+  )
+  $('#shelf').hidden = !past.length
+  for (const k in key) key[k] = 0
+  $('#in').focus({ preventScroll: true })
+}
+function renew() {
+  const c = D.sim.tape.card()
+  if (c.km > 1)
+    try {
+      localStorage.setItem(SHELF, JSON.stringify([...shelf(), c].slice(-40)))
+    } catch {
+      /* as above */
+    }
+  D.sim.tape.fresh()
+  eject(false)
 }
 
 function read(now) {
@@ -105,6 +230,8 @@ function read(now) {
     look ||= b(10) > 0
     once('_down', b(4) > 0, () => (I.shift = -1))
     once('_up', b(5) > 0, () => (I.shift = 1))
+    once('_auto', b(13) > 0, () => (s.drive.auto = true))
+    once('_radio', b(12) > 0, () => radio())
     if (hands === 'pad') buzz(p, now)
     // the right stick turns your head. Browsers put it on axes 2 and 3 of a pad they know; others may have a trigger in between.
     const [rx, ry] = p.mapping === 'standard' || p.axes.length < 5 ? [2, 3] : [3, 4],
@@ -200,6 +327,15 @@ function loop(now) {
   const el = Math.min(0.25, Math.max(0, (now - last) / 1000))
   last = now
   if (document.hidden) return
+  for (const p of pads()) {
+    const b = (i) => p.buttons[i]?.value > 0
+    once('_out', b(8), () => eject())
+    if (out) {
+      once('_in', b(0) || b(1), () => eject(false))
+      once('_new', b(2) || b(3), renew)
+    }
+  }
+  if (out) return
   picture(now, el)
   if (now - since > 1000) {
     const fps = (shown * 1000) / (now - since)
@@ -241,7 +377,12 @@ function loop(now) {
     if (document.fullscreenElement) document.exitFullscreen()
     else document.documentElement.requestFullscreen?.().catch(() => {})
   }
+  $('#out').onclick = () => eject(true)
+  $('#in').onclick = () => eject(false)
+  $('#new').onclick = renew
   const does = {
+    KeyT: () => eject(),
+    KeyR: () => radio(),
     Digit1: () => device('tape'),
     Digit2: () => device('film'),
     Digit3: () => device('none'),
@@ -259,6 +400,10 @@ function loop(now) {
   }
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return
+    if (out) {
+      if (e.code === 'KeyT' || e.code === 'Escape') eject(false)
+      return
+    }
     const drive = /^(Arrow|Space$|Key[WASDQE]$)/.test(e.code)
     if (drive) e.preventDefault()
     if (!e.repeat) {
@@ -280,6 +425,7 @@ function loop(now) {
   for (const b of document.querySelectorAll('[data-dev]')) b.onclick = () => device(b.dataset.dev)
   $('#view').onclick = view
   $('#snd').onclick = () => voice(!sound)
+  $('#radio').onclick = () => radio()
   $('#full').onclick = full
   for (const b of document.querySelectorAll('button'))
     b.addEventListener('click', (e) => {

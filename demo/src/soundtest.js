@@ -31,6 +31,7 @@ window.hear = async (secs, o = {}) => {
   }
   const snd = new Sound(C),
     log = []
+  if (o.radio) await snd.radio(true)
   const step = o.dt || 1 / 60
   const tick = () => {
     if (o.drive) Object.assign(sim.input, o.drive(sim.t))
@@ -56,4 +57,22 @@ window.hear = async (secs, o = {}) => {
   const u8 = new Uint8Array(i16.buffer)
   for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode(...u8.subarray(i, i + 32768))
   return { peak, log, pcm: btoa(s), rpm: sim.rpm, v: sim.me.v }
+}
+// the tune alone, as it leaves the studio
+window.tune = async () => {
+  const { track } = await import('./radio.js'),
+    t = performance.now(),
+    b = await track(),
+    d = b.getChannelData(0)
+  let peak = 0,
+    e = 0
+  for (const v of d) {
+    peak = Math.max(peak, Math.abs(v))
+    e += v * v
+  }
+  const i16 = Int16Array.from(d, (v) => Math.max(-1, Math.min(1, v)) * 32767),
+    u8 = new Uint8Array(i16.buffer)
+  let s = ''
+  for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode(...u8.subarray(i, i + 32768))
+  return { peak, rms: Math.sqrt(e / d.length), secs: b.duration, took: performance.now() - t, rate: b.sampleRate, pcm: btoa(s) }
 }

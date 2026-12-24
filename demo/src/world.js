@@ -499,7 +499,7 @@ export function makeWorld(net) {
   ])
   // where the road splits you are told three times: well before, again, and at the nose. The left sign hangs over the lane that leaves.
   // They have lamps of their own, so that you can read them in time.
-  const LIT = 15
+  const LIT = 34
   const SAY = {
     bay: ['toBay', 'toCity'],
     towers: ['toTowers', 'toCity'],

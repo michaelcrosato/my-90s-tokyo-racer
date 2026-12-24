@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { mod, LANE, OPEN, APART } from './roads.js'
 import { Drive, CAR } from './drive.js'
+import { Tape } from './tape.js'
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   lerp = (a, b, t) => a + (b - a) * t,
@@ -72,6 +73,7 @@ export class Sim {
     this.meter = [0.052, 0.045, 0.1]
     this.maxGain = 1 / 25
     this.drive = new Drive()
+    this.tape = new Tape(this)
     this.pace = 31 // how fast the car likes to go when it drives itself
     const mk = (row, type, o) => ({
       row,
@@ -197,7 +199,8 @@ export class Sim {
   // how far it is to the next car in a lane or right in front of it, and how fast that one goes
   gapAhead(c, lane, range = 120) {
     let g = range,
-      v = 99
+      v = 99,
+      who = null
     for (const o of this.traffic) {
       if (o === c || o.dir !== c.dir || o.off) continue
       const [ds, dd] = this.net.between(c.s, c.d, o.s, o.d, range + 12),
@@ -205,9 +208,10 @@ export class Sim {
       if (ds > 0 && (Math.abs(c.d + dd - lane) < 1.75 || Math.abs(dd) < WIDE[c.type] + WIDE[o.type] + 0.1) && ds - len < g) {
         g = ds - len
         v = o.v
+        who = o
       }
     }
-    return [g, v]
+    return [g, v, who]
   }
   // What a driver does about the car in front: g metres to it, v its speed. Most people keep `secs` of road between, look
   // at how fast they are closing in, and brake long before it would be needed.
@@ -395,7 +399,12 @@ export class Sim {
     }
     const [gap] = net.between(me.s, me.d, c.s, c.d, 1200)
     if (this.t > mood.until) {
-      const k = h(++mood.n * 5.3 + 0.7)
+      // An easy night, and he settles down next to you. A wild one, and he is off in front, seeing whether you will come.
+      const k = clamp(
+        h(++mood.n * 5.3 + 0.7) + (this.tape.temper < -0.15 ? 0.14 : this.tape.temper > 0.25 ? 0.3 : 0) * (h(mood.n * 2.9) < 0.7 ? 1 : 0),
+        0,
+        0.99,
+      )
       Object.assign(mood, {
         beside: k > 0.36 && k < 0.6,
         spot: k < 0.36 ? 24 : k < 0.6 ? 1.5 : k < 0.85 ? -15 : 48,
@@ -618,8 +627,12 @@ export class Sim {
     if (hard < 0.35) return
     this.bang(clamp(0.1 + hard * 0.07, 0, 1.3), 'car')
     this.bumped = { car: c, hard, how, t: this.t }
-    if (hard > 1.2) c.hurt = Math.max(c.hurt, 5 + hard)
     c.brake = 1
+    if (hard < 1.2) return
+    c.hurt = Math.max(c.hurt, 5 + hard)
+    if (c === this.friend)
+      this.mood.part = true // he has seen enough for tonight
+    else this.events.push(c.type === 2 ? 'hornT' : 'horn')
   }
 
   // Nobody at the wheel: a calm driver who keeps left, passes what is slower, and picks a way at every split.
@@ -731,6 +744,7 @@ export class Sim {
     this.company(dt)
     this.drivers(dt)
     this.touch(dt)
+    this.tape.step(dt)
     if (!this.friend.off) this.gap = net.between(me.s, me.d, this.friend.s, this.friend.d, 1200)[0]
     this.follow(dt)
 
@@ -872,7 +886,9 @@ export class Sim {
     const away = Math.min(1, Math.abs(o.turn) + Math.abs(o.tip))
     yaw *= 1 - away * 0.8
     const w = 0.55 + v * 0.013,
-      A = 0.9 * (this.calm ?? 1) * (1 - 0.35 * away)
+      // the hand that holds the camera gets nervous when you do
+      temper = this.auto ? 0 : this.tape.temper,
+      A = 0.9 * (this.calm ?? 1) * (1 - 0.35 * away) * (temper > 0 ? 1 + 0.4 * temper : 1 + 0.25 * temper)
     o.vy = (o.vy || 0) + ((yaw - o.yaw) * 26 - (o.vy || 0) * 8.4) * dt
     o.yaw += o.vy * dt
     o.vp = (o.vp || 0) + ((pitch - o.pitch) * 26 - (o.vp || 0) * 8.4) * dt
