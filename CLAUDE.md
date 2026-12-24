@@ -15,6 +15,8 @@ A street-racing game in 1990s Tokyo that should look filmed, not rendered. So fa
 
 In `demo/`: `npm run build`, then `npm run check`. It opens the page, draws with all three cameras, and fails on an error in the console or a picture without lamps in it. It uses the graphics card if it can reach one, and software if not. After a change to the look, also look at a picture (`tools/shot.mjs`) and at a few seconds in motion (`tools/film.mjs`).
 
+A Claude Code cloud session is ready for this from the start: `.claude/hooks/session-start.sh` installs the packages, puts Node 24 first and points `CHROME` at the browser that is already there, so there is no browser to download.
+
 ## The copy on 52in1
 
 The demo is in the Lab at https://52in1.com/lab#/g/night-tape, as `games/night-tape.html` in the owner's private repository `52in1`, whose own `CLAUDE.md` has the rules there. It is a copy: a push here doesn't change it. To update it, when the owner asks:
