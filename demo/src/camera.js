@@ -279,6 +279,9 @@ export class Recorder {
     Object.assign(this, S, { device, N, n: device === 'none' ? Math.min(this.plain[2], N >= 12 ? 4 : N >= 6 ? 2 : 1) : N })
     this.u.size.value.set(S.W, S.H)
     this.u.grid.value.set(S.cols, S.rows, this.n, 0)
+    // glass lets a share of the exposures through; this spreads that share evenly over the time the shutter is open
+    const order = Array.from({ length: this.n }, (_, i) => i).sort((a, b) => ((a * 0.618034) % 1) - ((b * 0.618034) % 1))
+    order.forEach((i, rank) => this.sh.u.eye.array[i].set((rank + 0.5) / this.n, 1 / this.n))
     this.cam.cameras.forEach((c, i) => {
       c.viewport.set((i % S.cols) * S.W, Math.floor(i / S.cols) * S.H, S.W, S.H)
       if (i < this.n) c.layers.set(0)
@@ -324,6 +327,7 @@ export class Recorder {
       e[14] = (-far * near) / (far - near)
       c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
     }
+    sh.u.road.value.w = (2 * tanX) / W
     const c0 = cam.cameras[0]
     for (let i = n; i < MAXN; i++) {
       const c = cam.cameras[i]
@@ -354,7 +358,7 @@ export class Recorder {
       u.shift.value.set(S.glass[0], S.glass[1])
       this.run(this.qStreak, this.str)
       this.run(this.qSmear[e], this.smr)
-      u.opt.value.set(0.085, 0.02, 0.001, 1)
+      u.opt.value.set(0.085, 0.02 * S.screen, 0.001, 1)
       this.run(this.qSensor[e], this.sen)
       u.sig.value.set(1, S.jolt, 0.85, 1)
       this.run(this.qTape, this.f[this.parity])

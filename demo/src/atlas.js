@@ -11,6 +11,13 @@ export const R = {
   plateA: [512, 256, 256, 128],
   plateB: [768, 256, 256, 128],
   load: [512, 384, 256, 128],
+  firm: [768, 384, 256, 64],
+  door: [768, 448, 256, 64],
+  // small plates, in two rows of three: white ones for private cars, green ones for taxis and trucks
+  p0: [512, 896, 128, 64],
+  p3: [512, 960, 128, 64],
+  taxi: [896, 896, 104, 52],
+  team: [896, 948, 104, 52],
   n60: [512, 512, 128, 256],
   v0: [640, 512, 64, 256],
   v1: [704, 512, 64, 256],
@@ -128,14 +135,42 @@ export async function makeAtlas() {
     txt('渋滞なし', w / 2, h / 2 + 2, 60, '#ffb03a')
     dots(w, h)
   })
-  const plate = (a, b) => (w, h) => {
-    g.fillStyle = '#e7ece6'
+  const plate = (a, b, green) => (w, h) => {
+    const k = h / 128,
+      [ink, ground] = green ? ['#e7ece6', '#164a30'] : ['#164a30', '#e7ece6']
+    g.fillStyle = ground
     g.fillRect(0, 0, w, h)
-    txt(a, w / 2, 32, 34, '#164a30')
-    txt(b, w / 2, 86, 66, '#164a30', J)
+    g.strokeStyle = ink
+    g.globalAlpha = 0.35
+    g.lineWidth = 3 * k
+    g.strokeRect(4 * k, 4 * k, w - 8 * k, h - 8 * k)
+    g.globalAlpha = 1
+    g.fillStyle = green ? '#8a9a90' : '#8b918a'
+    for (const x of [0.2, 0.8]) g.fillRect(w * x - 5 * k, 12 * k, 10 * k, 10 * k)
+    txt(a, w / 2, 31 * k, 34 * k, ink)
+    txt(b, w / 2, 85 * k, 66 * k, ink)
   }
   at('plateA', plate('品川 33', 'さ 27-41'))
-  at('plateB', plate('品川 57', 'さ 80-16'))
+  at('plateB', plate('横浜 33', 'な 58-90'))
+  ;[
+    ['練馬 52', 'せ 14-07'],
+    ['横浜 56', 'さ 38-62'],
+    ['足立 53', 'な 90-21'],
+    ['品川 55', 'え 26-83', true],
+    ['足立 55', 'か 11-70', true],
+    ['練馬 11', 'あ 47-05', true],
+  ].forEach((p, i) => {
+    const [x, y, w, h] = [R.p0[0] + (i % 3) * 128, R.p0[1] + Math.floor(i / 3) * 64, 128, 64]
+    g.save()
+    g.translate(x, y)
+    plate(...p)(w, h)
+    g.restore()
+  })
+  // lettering for the sides of things: only the letters are drawn, black is where there is nothing
+  at('firm', (w, h) => txt('湾岸急便', w / 2, h / 2 + 2, 58, '#fff'))
+  at('door', (w, h) => txt('丸青運送', w / 2, h / 2 + 2, 52, '#fff'))
+  at('taxi', (w, h) => txt('個人', w / 2, h / 2 + 2, 42, '#fff'))
+  at('team', (w, h) => txt('東京湾岸', w / 2, h / 2 + 1, 25, '#fff'))
   at('load', (w, h) => {
     g.fillStyle = '#8a8d88'
     g.fillRect(0, 0, w, h)

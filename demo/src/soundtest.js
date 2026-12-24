@@ -16,6 +16,7 @@ window.hear = async (secs, o = {}) => {
         camS: v(0),
         camTun: v(0),
         time: v(0),
+        road: v(new THREE.Vector4()),
         gauge: v(new THREE.Vector4()),
       },
     }

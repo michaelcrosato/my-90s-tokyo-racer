@@ -37,7 +37,8 @@ export class Geo {
     this.vert(d, n, [u0, v0], dat, col, zone)
     this.i.push(i, i + 1, i + 2, i, i + 2, i + 3)
   }
-  build() {
+  // all of it, or only some of its triangles
+  build(from = 0, to = this.i.length) {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3))
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3))
@@ -45,7 +46,7 @@ export class Geo {
     g.setAttribute('dat', new THREE.Float32BufferAttribute(this.d, 4))
     g.setAttribute('col', new THREE.Float32BufferAttribute(this.c, 3))
     g.setAttribute('zone', new THREE.Float32BufferAttribute(this.z, 1))
-    g.setIndex(this.i)
+    g.setIndex(this.i.slice(from, to))
     g.computeBoundingSphere()
     return g
   }

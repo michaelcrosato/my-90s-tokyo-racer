@@ -18,14 +18,17 @@ export const COUPES = 2,
   SEDANS = 11,
   TRUCKS = 8,
   ROWS = COUPES + SEDANS + TRUCKS
+// Which car a model draws stands in a table of slots: [first slot, how many]. The close ones get the detailed model, the rest a plain one.
+export const SLOTS = { coupe: [0, COUPES], sedan: [2, 3], sedanFar: [5, SEDANS], truck: [16, 2], truckFar: [18, TRUCKS] }
+export const NOBODY = 63 // a row of the table far below the road
 const PAINT = [
-    [0.62, 0.63, 0.65],
+    [0.78, 0.78, 0.75], // white, white and white again: it was that decade
     [0.05, 0.05, 0.06],
-    [0.55, 0.05, 0.05],
-    [0.75, 0.72, 0.62],
-    [0.1, 0.14, 0.3],
-    [0.3, 0.33, 0.35],
-    [0.08, 0.2, 0.14],
+    [0.78, 0.78, 0.75],
+    [0.42, 0.43, 0.45],
+    [0.08, 0.1, 0.17],
+    [0.76, 0.75, 0.7],
+    [0.05, 0.11, 0.09],
   ],
   TAXI = [
     [0.8, 0.55, 0.06],
@@ -44,6 +47,7 @@ export class Sim {
     this.auto = true
     this.idle = 99
     this.input = { steer: 0, gas: 0, brake: 0 }
+    this.head = [0, 0] // the right stick: how far you turn your head to the right, and up
     this.jolt = 0
     this.shake = 0
     this.events = []
@@ -67,11 +71,20 @@ export class Sim {
       col: PAINT[row % PAINT.length],
       roll: 0,
       pitch: 0,
+      turn: 0,
+      up: 0,
+      vup: 0,
+      nod: 0,
+      vnod: 0,
+      kind: 1,
+      flake: 0,
+      rim: [0.4, 0.4, 0.42],
+      plate: [0, 0],
       ...o,
     })
-    this.me = mk(0, 0, { s: 560, d: 1.72, lane: 1.72, v: 50, col: [0.115, 0.125, 0.15] })
-    this.rival = mk(1, 0, { s: 590, d: -1.72, v: 50, col: [0.17, 0.19, 0.23] })
-    this.chase = { s: 548, d: 1.0, v: 50, roll: 0, pitch: 0 }
+    this.me = mk(0, 0, { s: 560, d: 1.72, lane: 1.72, v: 50, col: [0.115, 0.125, 0.15], flake: 1, rim: [0.34, 0.3, 0.24] })
+    this.rival = mk(1, 0, { s: 590, d: -1.72, v: 50, col: [0.17, 0.19, 0.23], flake: 1, kind: 2, plate: [0.25, 0] })
+    this.chase = { s: 548, d: 1.0, v: 50, vd: 0, dir: 1, type: 0, roll: 0, pitch: 0 }
     this.cars = [this.me, this.rival]
     for (let i = 0; i < SEDANS; i++) {
       const op = i >= 5
@@ -82,7 +95,10 @@ export class Sim {
           d: 0,
           lane: i % 2 ? 1.72 : -1.72,
           v: op ? 26 : 22 + (i % 3) * 2,
-          col: TAXI[i % 4],
+          ...(i % 3 === 0
+            ? { kind: 1, col: TAXI[(i / 3) % 4], plate: [((i / 3) % 2) / 8, 1 / 16] }
+            : { kind: 2, col: PAINT[i % PAINT.length], flake: PAINT[i % PAINT.length][0] > 0.7 ? 0 : 1, plate: [(i % 3) / 8, 0] }),
+          rim: [0.42, 0.42, 0.44],
         }),
       )
     }
@@ -95,6 +111,9 @@ export class Sim {
           lane: -1.72,
           v: op ? 24 : 21 + i,
           col: PAINT[(i * 3) % 7],
+          kind: i % 3 === 1 ? 2 : 1,
+          plate: [(i % 3) / 8, 0],
+          rim: [0.5, 0.5, 0.48],
         }),
       )
     }
@@ -143,10 +162,14 @@ export class Sim {
     }
     return v
   }
+  // everybody on the road, and when the camera is in the car behind, that one too
+  get traffic() {
+    return this.view === 'behind' ? [...this.cars, this.chase] : this.cars
+  }
   gapAhead(c, lane, range = 120) {
     let g = range,
       v = 99
-    for (const o of this.cars) {
+    for (const o of this.traffic) {
       if (o === c || o.dir !== c.dir) continue
       const ds = mod(o.s - c.s + this.path.L / 2, this.path.L) - this.path.L / 2
       const len = o.type === 2 ? 6 : 4.6
@@ -158,7 +181,7 @@ export class Sim {
     return [g, v]
   }
   clear(c, lane, r) {
-    return !this.cars.some(
+    return !this.traffic.some(
       (o) => o !== c && o.dir === c.dir && Math.abs(mod(o.s - c.s + this.path.L / 2, this.path.L) - this.path.L / 2) < r && Math.abs(o.d - lane) < 2,
     )
   }
@@ -197,6 +220,23 @@ export class Sim {
     c.v = Math.max(5, c.v + a * dt)
     c.brake = ease(c.brake, a < -2.2 ? 1 : 0, 14, dt)
     return a
+  }
+
+  // Wheels and springs. Every joint in the road knocks the front axle first and then the rear one, and the body rocks after it.
+  ride(c, dt) {
+    const w = c.type === 2 ? 2.3 : 1.3,
+      hit = (at) => Math.floor((c.s + at) / 42) !== Math.floor((c.s + at - c.v * dt * c.dir) / 42),
+      k = Math.min(1.4, c.v / 36),
+      soft = c.type === 0 ? 1 : c.type === 1 ? 1.35 : 1.1,
+      rough = noise(this.t * 2.3 + c.row * 9, 31) * 0.05 + noise(this.t * 7 + c.row * 5, 32) * 0.05
+    c.turn = (c.turn + (c.v * dt) / (c.type === 2 ? 0.42 : 0.31)) % (Math.PI * 2)
+    if (hit(w * c.dir)) c.vnod += 0.055 * k * soft
+    if (hit(-w * c.dir)) c.vnod -= 0.055 * k * soft
+    if (hit(w * c.dir) || hit(-w * c.dir)) c.vup += 0.07 * k * soft
+    c.vup += (-c.up * 190 - c.vup * 9 + rough * k * 9 * soft) * dt
+    c.up += c.vup * dt
+    c.vnod += (-c.nod * 170 - c.vnod * 9 + noise(this.t * 3.1 + c.row * 4, 33) * 0.35 * k * soft) * dt
+    c.nod += c.vnod * dt
   }
 
   step(dt) {
@@ -306,8 +346,25 @@ export class Sim {
       cg = mod(me.s - ch.s + L / 2, L) - L / 2
     ch.v = Math.max(0, me.v + (cg - (9.5 + me.v * 0.045)) * 1.4)
     if (Math.abs(cg) > 80) ch.s = mod(me.s - 12, L)
+    // It keeps to the side of whoever is next to it or about to be, and drops back when there is no room.
+    let side = clamp(me.d * 0.75, -2.4, 2.4),
+      tight = false
+    for (const c of this.cars) {
+      if (c === me || c.dir < 0) continue
+      const ds = mod(c.s - ch.s + L / 2, L) - L / 2,
+        len = (c.type === 2 ? 5.9 : 4.6) + 0.8,
+        room = c.type === 2 ? 2.3 : 2.05
+      if (ds < -len - Math.max(0, c.v - ch.v) * 1.2 || ds > len + Math.max(0, ch.v - c.v) * 1.2) continue
+      const free = c.d > 0 ? c.d - room : c.d + room
+      if (Math.abs(side - c.d) < room) {
+        tight = true
+        side = free
+      }
+      if (ds > 0 && Math.abs(ch.d - c.d) < room - 0.15) ch.v = Math.min(ch.v, Math.sqrt(c.v * c.v + 18 * Math.max(0, ds - len)))
+    }
     ch.s = mod(ch.s + ch.v * dt, L)
-    ch.d = ease(ch.d, clamp(me.d * 0.75, -2.4, 2.4), 1.3, dt)
+    const was = ch.d
+    ch.d = clamp(ease(ch.d, side, tight ? 4 : 1.3, dt), was - 3.6 * dt, was + 3.6 * dt)
     // engine
     const top = [0, 17, 28, 40, 54, 72],
       g0 = this.gear
@@ -337,6 +394,13 @@ export class Sim {
     this.shake *= Math.exp(-dt * 3.2)
     this.jolt *= Math.exp(-dt * 1.6)
     this.tun = ease(this.tun ?? 0, path.inTunnel(cam.s) ? 1 : 0, 9, dt)
+    for (const c of this.cars) {
+      this.ride(c, dt)
+      if (c !== me && c !== rival) c.roll = ease(c.roll, clamp(path.at(c.s).k * c.dir * c.v * c.v * 0.006, -0.05, 0.05), 4, dt)
+      // traffic signals when it changes lanes; the two of you don't bother
+      const turn = c === me || c === rival || c.dir < 0 || Math.abs(c.lane - c.d) < 0.25 ? 0 : Math.sign(c.lane - c.d)
+      c.lamp = 1 + (turn && (this.t * 1.45 + c.row * 0.37) % 1 < 0.55 ? (turn < 0 ? 2 : 4) : 0)
+    }
     this.operate(dt, cam)
     this.cur = this.snapshot(cam)
     if (!this.prev) this.prev = this.cur
@@ -368,7 +432,8 @@ export class Sim {
       }
     }
     // nobody looks away from the road while you are driving, unless you ask for it
-    if (!inside || !this.auto) o.look = 'road'
+    const own = Math.min(1, Math.hypot(...this.head))
+    if (!inside || !this.auto || own) o.look = 'road'
     if (this.hold && inside) o.look = this.hold
     if (o.look !== was) {
       o.hunt = 0.9
@@ -412,8 +477,15 @@ export class Sim {
         if (!inside) pitch = lerp(pitch, Math.atan2(r[1] - base[1], ds), 0.35)
       }
     }
+    // Your head: far enough round to look out of the back. It gets there quickly and comes back by itself, and the neck
+    // is behind the eyes, so turning moves them too.
+    const [hx, hy] = this.head
+    o.turn = ease(o.turn || 0, Math.sign(hx) * Math.abs(hx) ** 1.5 * 2.8, 8, dt)
+    o.tip = ease(o.tip || 0, Math.sign(hy) * Math.abs(hy) ** 1.5 * (hy < 0 ? 0.75 : 0.5), 8, dt)
+    const away = Math.min(1, Math.abs(o.turn) + Math.abs(o.tip))
+    yaw *= 1 - away * 0.8
     const w = 0.55 + v * 0.013,
-      A = 0.9 * (this.calm ?? 1)
+      A = 0.9 * (this.calm ?? 1) * (1 - 0.35 * away)
     o.vy = (o.vy || 0) + ((yaw - o.yaw) * 26 - (o.vy || 0) * 8.4) * dt
     o.yaw += o.vy * dt
     o.vp = (o.vp || 0) + ((pitch - o.pitch) * 26 - (o.vp || 0) * 8.4) * dt
@@ -427,23 +499,26 @@ export class Sim {
       wob = Math.sin(t * 46) * B
     o.ay =
       o.yaw +
+      o.turn +
       A * (0.011 * noise(t * 0.45, 1) + 0.008 * noise(t * 1.6, 2) + 0.0032 * noise(t * 6.5, 3) + 0.00055 * w * noise(t * 19, 4)) +
       S * 0.05 * noise(t * 13, 5)
     o.ap =
       o.pitch +
+      o.tip +
       A * (0.009 * noise(t * 0.5, 6) + 0.005 * noise(t * 1.9, 7) + 0.0024 * noise(t * 7.5, 8) + 0.0012 * w * noise(t * 24, 9)) +
       S * 0.06 * noise(t * 15, 10) -
       0.01 * wob
     o.ar = clamp(-k * 0.0035, -0.05, 0.05) + A * (0.012 * noise(t * 0.33, 11) + 0.004 * noise(t * 2.1, 12)) + S * 0.06 * noise(t * 11, 13)
-    o.x = base[0] + 0.012 * noise(t * 0.7, 14) - clamp(k * 0.0022, -0.03, 0.03) + S * 0.02 * noise(t * 12, 15)
+    o.x = base[0] + 0.11 * Math.sin(o.turn) + 0.012 * noise(t * 0.7, 14) - clamp(k * 0.0022, -0.03, 0.03) + S * 0.02 * noise(t * 12, 15)
     o.y = base[1] + 0.008 * noise(t * 0.9, 16) - 0.006 * wob + S * 0.015 * noise(t * 16, 17)
-    o.z = base[2] + 0.01 * noise(t * 0.6, 18) - clamp(this.acc * 0.002, -0.02, 0.02)
+    o.z = base[2] + 0.11 * (1 - Math.cos(o.turn)) + 0.01 * noise(t * 0.6, 18) - clamp(this.acc * 0.002, -0.02, 0.02)
     this.fov = o.zoom
     this.focus = Math.max(0.25, o.foc)
     this.glass = [-o.yaw * 0.7, o.pitch * 0.9]
+    this.screen = clamp(1.6 - Math.abs(o.yaw + o.turn) * 2.2, 0, 1) // how much of the picture is seen through the windscreen
   }
 
-  frame(c, vis = 1) {
+  frame(c, vis = 1, tilt = 1) {
     const f = this.path.at(c.s),
       d = c.dir ?? 1,
       psi = Math.atan2((c.vd || 0) * d, Math.max(6, c.v)),
@@ -454,7 +529,7 @@ export class Sim {
       R = f.r.map((v) => v * d)
     F = F.map((v, i) => v * cs + R[i] * sn)
     let U = f.u
-    const pt = c.pitch || 0
+    const pt = (c.pitch || 0) * tilt
     F = F.map((v, i) => v + U[i] * pt)
     let l = Math.hypot(...F)
     F = F.map((v) => v / l)
@@ -512,25 +587,41 @@ export class Sim {
       rel = (s) => mod(s - cs + L / 2, L) - L / 2
     const near = []
     for (const c of this.cars) {
-      const f = this.frame(c),
+      // the wheels stay on the road; how the body leans over them is up to the shader
+      const f = this.frame(c, 0, 0),
         hide = c === this.me && inside,
         v = f.f.map((x) => x * c.v)
       put(c.row, 0, hide ? [0, -500, 0, 0] : [...f.p, c.type])
       put(c.row, 1, [...f.f, c.brake])
       put(c.row, 2, [...v, this.path.inTunnel(c.s) ? 1 : 0])
       put(c.row, 3, [...c.col, c.s])
-      put(c.row, 4, [...f.u, 1])
+      put(c.row, 4, [...f.u, c.lamp])
+      put(c.row, 5, [c.turn, c.roll, c.pitch + c.nod, c.up])
+      put(c.row, 6, [...c.rim, c.kind])
+      put(c.row, 7, [0, ...c.plate, c.flake])
       if (!hide) near.push({ c, f, ds: rel(c.s) })
+    }
+    put(NOBODY, 0, [0, -900, 0, 0])
+    const slot = (k, row) => (D[(k * 8 + 7) * 4] = row)
+    for (let i = 0; i < COUPES; i++) slot(SLOTS.coupe[0] + i, i)
+    for (const [type, close, plain] of [
+      [1, SLOTS.sedan, SLOTS.sedanFar],
+      [2, SLOTS.truck, SLOTS.truckFar],
+    ]) {
+      const all = near.filter((n) => n.c.type === type).sort((a, b) => Math.abs(a.ds - 6) - Math.abs(b.ds - 6)),
+        n = all.filter(({ ds }) => ds > -30 && ds < 45).length
+      for (let i = 0; i < close[1]; i++) slot(close[0] + i, i < n ? all[i].c.row : NOBODY)
+      for (let i = 0; i < plain[1]; i++) slot(plain[0] + i, i < Math.min(n, close[1]) ? NOBODY : all[i].c.row)
     }
     const beams = []
     const cf = this.frame(cam)
     beams.push([cf, inside ? 33000 : 13000, 1.9])
     if (!inside) {
       const f = near.find((n) => n.c === this.me)
-      beams.push([f.f, 26000, 1.9])
+      beams.push([f.f, 26000, 2.3])
     }
     const rv = near.find((n) => n.c === this.rival)
-    if (rv && rv.ds > 0 && rv.ds < 160) beams.push([rv.f, 26000, 1.9])
+    if (rv && rv.ds > 0 && rv.ds < 160) beams.push([rv.f, 26000, 2.3])
     beams.forEach(([f, I, z], i) => {
       const F = f.f.map((v, k) => v - f.u[k] * 0.012)
       put(40 + i, 0, [0, 1, 2].map((k) => f.p[k] + f.f[k] * z + f.u[k] * 0.62).concat(I))
@@ -597,6 +688,8 @@ export class Sim {
     u.cu.value.set(...cf.u)
     u.cf.value.set(...cf.f)
     u.camS.value = mod(cs, L)
+    const r = this.path.at(cs).p
+    u.road.value.set(r[0], r[1], r[2], u.road.value.w)
     u.camTun.value = this.tun
     u.time.value = this.t
     const kmh = (inside ? this.me.v : this.chase.v) * 3.6

@@ -3,8 +3,9 @@ import { makePath } from './path.js'
 import { makeAtlas } from './atlas.js'
 import { makeWorld } from './world.js'
 import { makeShading, noiseTexture } from './shade.js'
-import { coupe, sedan, truck, cabin, steering, HUB, TILT } from './cars.js'
-import { Sim, COUPES, SEDANS, TRUCKS } from './sim.js'
+import { coupe, sedan, truck } from './cars.js'
+import { cabin, steering, HUB, TILT } from './cabin.js'
+import { Sim, SLOTS, NOBODY } from './sim.js'
 import { Recorder } from './camera.js'
 
 export async function start(canvas, opt = {}) {
@@ -39,11 +40,12 @@ export async function start(canvas, opt = {}) {
       return q
     }
   // the cabin is drawn first, so it hides what lies behind it before that costs anything
-  const cab = cabin(),
+  const [cab, rear] = cabin(),
     st = steering(),
     wheelGeo = st,
     wheelBase = { p: st.attributes.position.array.slice(), n: st.attributes.normal.array.slice() }
   add(cab, sh.cabin, { frustumCulled: false })
+  const back = add(rear, sh.cabin, { frustumCulled: false })
   add(wheelGeo, sh.cabin, { frustumCulled: false })
   const turnWheel = (a) => {
     const ca = Math.cos(a),
@@ -66,9 +68,16 @@ export async function start(canvas, opt = {}) {
     f(wheelBase.n, N.array, false)
     P.needsUpdate = N.needsUpdate = true
   }
-  add(coupe(), sh.cars(0), { frustumCulled: false, count: COUPES })
-  add(sedan(), sh.cars(COUPES), { frustumCulled: false, count: SEDANS })
-  add(truck(), sh.cars(COUPES + SEDANS), { frustumCulled: false, count: TRUCKS })
+  // the plain models of a kind are drawn together, the detailed ones each by itself, and only while there is somebody for it
+  const close = []
+  for (const [geo, [first, count]] of [
+    [coupe(), SLOTS.coupe],
+    [sedan(true), SLOTS.sedan],
+    [truck(true), SLOTS.truck],
+  ])
+    for (let slot = first; slot < first + count; slot++) close.push([add(geo, sh.cars(slot), { frustumCulled: false, count: 1 }), slot])
+  add(sedan(false), sh.cars(SLOTS.sedanFar[0]), { frustumCulled: false, count: SLOTS.sedanFar[1] })
+  add(truck(false), sh.cars(SLOTS.truckFar[0]), { frustumCulled: false, count: SLOTS.truckFar[1] })
   const parts = world.chunks.map((g) => add(g, sh.world))
   const skyMesh = add(
     new THREE.SphereGeometry(1200, 24, 16)
@@ -119,6 +128,12 @@ export async function start(canvas, opt = {}) {
       sim.step(dt)
       order()
       turnWheel(-sim.steer * 0.62)
+      // the seats are behind you until you turn round far enough
+      back.visible = Math.abs(sim.op.ay) + (sim.fov * Math.PI) / 360 > 1.2 || Math.abs(sim.op.ap) > 0.3
+      for (const [mesh, slot] of close) {
+        const row = dyn[(slot * 8 + 7) * 4]
+        mesh.visible = row !== NOBODY && dyn[row * 32 + 1] > -400
+      }
       dynTex.needsUpdate = true
       stamp()
     },

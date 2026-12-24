@@ -86,7 +86,8 @@ function read(now) {
   let steer = (K('ArrowRight', 'KeyD') ? 1 : 0) - (K('ArrowLeft', 'KeyA') ? 1 : 0),
     gas = K('ArrowUp', 'KeyW') ? 1 : 0,
     brake = K('ArrowDown', 'KeyS', 'Space') ? 1 : 0,
-    look = K('KeyC')
+    look = K('KeyC'),
+    head = [0, 0]
   for (const p of pads()) {
     const b = (i) => (p.buttons[i] ? p.buttons[i].value : 0),
       x = p.axes[0] || 0
@@ -96,6 +97,15 @@ function read(now) {
     gas = Math.max(gas, b(7), b(0) ? 1 : 0)
     brake = Math.max(brake, b(6), b(1) ? 1 : 0)
     look ||= b(4) > 0
+    // the right stick turns your head. Browsers put it on axes 2 and 3 of a pad they know; others may have a trigger in between.
+    const [rx, ry] = p.mapping === 'standard' || p.axes.length < 5 ? [2, 3] : [3, 4],
+      hx = p.axes[rx] || 0,
+      hy = p.axes[ry] || 0,
+      far = Math.hypot(hx, hy)
+    if (far > 0.14) {
+      const k = Math.min(1, (far - 0.14) / 0.82) / far
+      head = [hx * k, -hy * k]
+    }
     once('_view', b(3) > 0, view)
     once('_dev', b(2) > 0, () => device({ tape: 'film', film: 'none', none: 'tape' }[D.rec.device]))
   }
@@ -110,6 +120,7 @@ function read(now) {
   I.steer = steer
   I.gas = gas
   I.brake = brake
+  s.head = head
   s.hold = look ? 'speed' : null
 }
 
