@@ -45,6 +45,9 @@ A proof that a game can look like the stills in `reference/`. Open `night-tape.h
 - Chrome needs all of these: `--enable-unsafe-webgpu --enable-features=Vulkan --use-webgpu-adapter=swiftshader --use-vulkan=swiftshader --use-angle=swiftshader`. With fewer, it finds an adapter that dies later. `tools/shot.mjs` takes pictures this way.
 - **About five times faster:** Dawn, Chrome's WebGPU engine, running in Node on Mesa's software driver, with no browser (`tools/stage.mjs`, `tools/film.mjs`). A field with 8 exposures took about 2 seconds instead of 9 on two CPU cores. It's also a second driver, so it catches shaders that only work by luck on the first.
 - `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram.
+- `npm run check` opens the built page, draws with each camera, and fails on an error in the console or a picture without lamps in it.
+
+With a card, the same tools use it: on an RTX 3060 Ti three seconds of film with 16 exposures took under 3 seconds.
 
 ## What it doesn't answer
 
@@ -52,6 +55,7 @@ A proof that a game can look like the stills in `reference/`. Open `night-tape.h
 - **Anything but night.** Daylight and lit rooms will show every simple shape that darkness hides here.
 - **Shadows and bounced light.** There are only soft patches under the cars and constant ambient light.
 - **Design.** The lamps are sorted along one road and one shader holds every material. That suits one road. It isn't a plan for an engine.
-- **Real hardware.** It was built without a graphics card, a phone or speakers, so frame rate, phones and sound still need checking. `pace` in `app.js` lowers the number of exposures when the card is too slow, but it has only been tested with simulated cards.
+- **Phones and speakers.** It was built without a graphics card, a phone or speakers. On an RTX 3060 Ti it has since held 60 fields a second at all 16 exposures (7 to 9 ms each) and 24 frames of film (19 ms), on 2026-12-24. Phones and sound still need checking. `pace` in `app.js` lowers the number of exposures when the card is too slow, but it has only been tested with simulated cards.
+- **The car behind has no body.** When the rival falls back it can drive right through that car, and filmed from there the picture goes black for as long as it lasts. In two hours of simulated driving that was 30 times, 93 seconds in all, 29 of them the rival (`chase` in `sim.js`).
 
 `src/jp.woff2` is a subset of Noto Sans JP (SIL Open Font License 1.1). Everything else was written for this demo.

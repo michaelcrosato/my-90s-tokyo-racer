@@ -13,7 +13,7 @@ const js = async (entry) => {
     target: 'chrome121',
     loader: { '.woff2': 'dataurl' },
     logLevel: 'error',
-    legalComments: 'none',
+    legalComments: 'eof', // the licences of what is bundled go along, at the end of the script
   })
   return r.outputFiles[0].text.replace(/<\/script/g, '<\\/script')
 }

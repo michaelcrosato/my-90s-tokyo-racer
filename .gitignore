@@ -2,3 +2,8 @@
 reference/
 node_modules/
 demo/.build/
+# what the tools write when they aren't told where
+/demo/*.png
+/demo/*.rgb
+/demo/*.mp4
+/demo/*.wav

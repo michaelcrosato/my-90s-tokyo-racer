@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.woff2 binary
+*.jpg binary
+# What `npm run build` writes: a diff should read the source, not the bundle.
+/demo/night-tape.html -diff linguist-generated

@@ -1,5 +1,11 @@
 // opens Chrome with WebGPU: on the graphics card if there is one, in software if not
 import { chromium } from 'playwright-core'
+// on Linux, Chrome only reaches the card through Vulkan, and with a full Chrome in CHROME it may not reach it at all:
+// playwright's own headless one did (RTX 3060 Ti, 2026-12-24)
+const hardware = [
+  '--enable-unsafe-webgpu',
+  ...(process.platform === 'linux' ? ['--ignore-gpu-blocklist', '--enable-features=Vulkan', '--use-angle=vulkan'] : []),
+]
 const software = [
   '--enable-unsafe-webgpu',
   '--enable-features=Vulkan',
@@ -10,8 +16,8 @@ const software = [
 ]
 export const page = (name) => new URL('../.build/' + name, import.meta.url).href
 export async function open(url, size = { width: 960, height: 720 }) {
-  for (const args of [['--enable-unsafe-webgpu'], software]) {
-    // CHROME is the path of a Chrome or Chromium; without it, playwright's own is used (npx playwright-core install chromium)
+  for (const args of [hardware, software]) {
+    // CHROME is the path of a Chrome or Chromium; without it, playwright's own is used (npx playwright-core install chromium-headless-shell)
     const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, headless: true, args })
     const p = await browser.newPage({ viewport: size })
     const errors = new Set()
