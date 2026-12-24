@@ -1,0 +1,264 @@
+import * as THREE from 'three/webgpu'
+import jp from './jp.woff2'
+
+// Every sign, plate, neon and gauge face, drawn once into one picture. Rects are in pixels of a 1024 square, y down.
+export const R = {
+  signA: [0, 0, 512, 256],
+  signB: [512, 0, 512, 256],
+  exit: [0, 256, 256, 256],
+  led: [256, 256, 256, 128],
+  led2: [256, 384, 256, 128],
+  plateA: [512, 256, 256, 128],
+  plateB: [768, 256, 256, 128],
+  load: [512, 384, 256, 128],
+  n60: [512, 512, 128, 256],
+  v0: [640, 512, 64, 256],
+  v1: [704, 512, 64, 256],
+  v2: [768, 512, 64, 256],
+  v3: [832, 512, 64, 256],
+  v4: [896, 512, 64, 256],
+  v5: [960, 512, 64, 256],
+  h0: [0, 512, 256, 64],
+  h1: [0, 576, 256, 64],
+  h2: [0, 640, 256, 64],
+  h3: [0, 704, 256, 64],
+  h4: [256, 512, 256, 128],
+  h5: [256, 640, 256, 128],
+  speed: [0, 768, 256, 256],
+  tacho: [256, 768, 256, 256],
+  g2: [512, 768, 128, 128],
+  g3: [640, 768, 128, 128],
+  g4: [768, 768, 128, 128],
+  radio: [896, 768, 128, 64],
+  clock: [896, 832, 128, 64],
+  white: [1000, 1000, 16, 16],
+}
+export const uvOf = (n, pad = 1.5) => {
+  const [x, y, w, h] = R[n]
+  return [(x + pad) / 1024, (y + pad) / 1024, (x + w - pad) / 1024, (y + h - pad) / 1024]
+}
+
+export async function makeAtlas() {
+  const J = 'JPSigns, "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic", sans-serif',
+    E = '"Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif'
+  try {
+    const f = new FontFace('JPSigns', `url(${jp})`, { weight: '700' })
+    await f.load()
+    document.fonts.add(f)
+  } catch {
+    /* the system's own font will do */
+  }
+  const c = document.createElement('canvas')
+  c.width = c.height = 1024
+  const g = c.getContext('2d')
+  g.fillStyle = '#000'
+  g.fillRect(0, 0, 1024, 1024)
+  const at = (n, f) => {
+    const [x, y, w, h] = R[n]
+    g.save()
+    g.beginPath()
+    g.rect(x, y, w, h)
+    g.clip()
+    g.translate(x, y)
+    f(w, h)
+    g.restore()
+  }
+  const txt = (s, x, y, px, col, font = J, al = 'center', sx = 1) => {
+    g.save()
+    g.translate(x, y)
+    g.scale(sx, 1)
+    g.fillStyle = col
+    g.font = `700 ${px}px ${font}`
+    g.textAlign = al
+    g.textBaseline = 'middle'
+    g.fillText(s, 0, 0)
+    g.restore()
+  }
+  const board = (w, h, bg = '#0b5a37') => {
+    g.fillStyle = '#e9efe8'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = bg
+    g.beginPath()
+    g.roundRect(6, 6, w - 12, h - 12, 18)
+    g.fill()
+  }
+  const arrow = (x, y, s, rot) => {
+    g.save()
+    g.translate(x, y)
+    g.rotate(rot)
+    g.fillStyle = '#f4f7f2'
+    g.beginPath()
+    g.moveTo(0, -s)
+    g.lineTo(s * 0.62, -s * 0.2)
+    g.lineTo(s * 0.22, -s * 0.2)
+    g.lineTo(s * 0.22, s)
+    g.lineTo(-s * 0.22, s)
+    g.lineTo(-s * 0.22, -s * 0.2)
+    g.lineTo(-s * 0.62, -s * 0.2)
+    g.fill()
+    g.restore()
+  }
+  at('signA', (w, h) => {
+    board(w, h)
+    txt('銀座', 190, 92, 112, '#f4f7f2')
+    txt('Ginza', 190, 190, 54, '#f4f7f2', E)
+    arrow(420, 130, 78, 0)
+  })
+  at('signB', (w, h) => {
+    board(w, h)
+    txt('湾岸線', 210, 86, 104, '#f4f7f2')
+    txt('羽田 Haneda', 206, 188, 50, '#f4f7f2')
+    arrow(434, 128, 74, 0.7)
+  })
+  at('exit', (w, h) => {
+    board(w, h)
+    txt('出口', w / 2, 82, 100, '#f4f7f2')
+    txt('芝公園', w / 2, 176, 56, '#f4f7f2')
+  })
+  const dots = (w, h) => {
+    g.fillStyle = 'rgba(0,0,0,.72)'
+    for (let i = 0; i < w; i += 4) g.fillRect(i, 0, 1.4, h)
+    for (let i = 0; i < h; i += 4) g.fillRect(0, i, w, 1.4)
+  }
+  at('led', (w, h) => {
+    txt('速度落せ', w / 2, h / 2 + 2, 60, '#ff9a2a')
+    dots(w, h)
+  })
+  at('led2', (w, h) => {
+    txt('渋滞なし', w / 2, h / 2 + 2, 60, '#ffb03a')
+    dots(w, h)
+  })
+  const plate = (a, b) => (w, h) => {
+    g.fillStyle = '#e7ece6'
+    g.fillRect(0, 0, w, h)
+    txt(a, w / 2, 32, 34, '#164a30')
+    txt(b, w / 2, 86, 66, '#164a30', J)
+  }
+  at('plateA', plate('品川 33', 'さ 27-41'))
+  at('plateB', plate('品川 57', 'さ 80-16'))
+  at('load', (w, h) => {
+    g.fillStyle = '#8a8d88'
+    g.fillRect(0, 0, w, h)
+    txt('最大積載量', w / 2, 40, 40, '#1c2a5a')
+    txt('2,000 kg', w / 2, 92, 46, '#1c2a5a', E)
+  })
+  at('n60', (w, h) => {
+    txt('6', w * 0.29, h / 2, 96, '#fff', E, 'center', 1)
+    txt('0', w * 0.74, h / 2, 96, '#fff', E, 'center', 1)
+    const im = g.getImageData(R.n60[0], R.n60[1] + 64, w, 128)
+    const t = document.createElement('canvas')
+    t.width = w
+    t.height = 128
+    t.getContext('2d').putImageData(im, 0, 0)
+    g.fillStyle = '#000'
+    g.fillRect(0, 0, w, h)
+    g.drawImage(t, 0, 18, w, 92, 0, 4, w, h - 8)
+  })
+  const V = [
+    ['カラオケ', '#ff5aa0'],
+    ['ホテル', '#ff4038'],
+    ['サウナ', '#ffb23c'],
+    ['ビデオ', '#58c8ff'],
+    ['ボウリング', '#7dff9a'],
+    ['喫茶', '#fff0c8'],
+  ]
+  V.forEach(([s, col], i) =>
+    at('v' + i, (w, h) => {
+      g.strokeStyle = col
+      g.lineWidth = 3
+      g.strokeRect(4, 4, w - 8, h - 8)
+      const n = s.length,
+        px = Math.min(46, (h - 24) / n)
+      ;[...s].forEach((ch, k) => {
+        if (ch === 'ー') {
+          g.save()
+          g.translate(w / 2, 14 + px * (k + 0.5))
+          g.rotate(Math.PI / 2)
+          txt(ch, 0, 0, px, col)
+          g.restore()
+        } else txt(ch, w / 2, 14 + px * (k + 0.5), px, col)
+      })
+    }),
+  )
+  const H = [
+    ['酒', '#ffd070'],
+    ['薬', '#8affa8'],
+    ['麻雀', '#ff6a50'],
+    ['焼肉', '#ff8040'],
+  ]
+  H.forEach(([s, col], i) =>
+    at('h' + i, (w, h) => {
+      g.fillStyle = col
+      g.globalAlpha = 0.16
+      g.fillRect(0, 0, w, h)
+      g.globalAlpha = 1
+      txt([...s].join('  '), w / 2, h / 2 + 2, 52, col)
+    }),
+  )
+  at('h4', (w, h) => {
+    g.fillStyle = '#d8e4ff'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#c3202a'
+    g.beginPath()
+    g.arc(64, 64, 44, 0, 7)
+    g.fill()
+    txt('寿司', 176, 66, 64, '#1a2250')
+  })
+  at('h5', (w, h) => {
+    g.fillStyle = '#fbe9b0'
+    g.fillRect(0, 0, w, h)
+    txt('東京', w / 2, 44, 58, '#7a1420')
+    g.fillStyle = '#7a1420'
+    g.fillRect(20, 84, w - 40, 6)
+    txt('BOWL & SAUNA', w / 2, 108, 24, '#7a1420', E)
+  })
+  const face = (n, lab, steps, major, sub, red, tint) =>
+    at(n, (w) => {
+      const q = w / 2
+      g.translate(q, q)
+      const a = (t) => -2.36 + 4.72 * t
+      for (let i = 0; i <= steps * sub; i++) {
+        const t = i / (steps * sub),
+          A = a(t),
+          big = i % sub === 0,
+          r0 = q * (big ? 0.8 : 0.87),
+          r1 = q * 0.95
+        g.strokeStyle = red !== null && t >= red ? '#ff3a20' : tint
+        g.lineWidth = big ? w * 0.016 : w * 0.007
+        g.beginPath()
+        g.moveTo(Math.sin(A) * r0, -Math.cos(A) * r0)
+        g.lineTo(Math.sin(A) * r1, -Math.cos(A) * r1)
+        g.stroke()
+        if (big && w > 200)
+          txt(String((i / sub) * major), Math.sin(A) * q * 0.64, -Math.cos(A) * q * 0.64, w * 0.088, red !== null && t >= red ? '#ff5a3a' : tint, E)
+      }
+      txt(lab, 0, q * 0.48, w * (w > 200 ? 0.07 : 0.15), tint, E)
+    })
+  face('speed', 'km/h', 8, 40, 4, null, '#ffd9a0')
+  face('tacho', 'x1000 r/min', 10, 1, 5, 0.8, '#ffd9a0')
+  face('g2', 'BOOST', 6, 1, 2, 0.84, '#ffc070')
+  face('g3', 'OIL', 6, 1, 2, null, '#ffc070')
+  face('g4', 'WATER', 6, 1, 2, 0.84, '#ffc070')
+  at('radio', (w, h) => {
+    g.fillStyle = '#04100c'
+    g.fillRect(0, 0, w, h)
+    txt('FM 80.2', w / 2, h / 2, 28, '#7dffd0', E)
+  })
+  at('clock', (w, h) => {
+    g.fillStyle = '#04100c'
+    g.fillRect(0, 0, w, h)
+    txt('2:47', w / 2, h / 2, 40, '#7dffd0', E)
+  })
+  at('white', (w, h) => {
+    g.fillStyle = '#fff'
+    g.fillRect(0, 0, w, h)
+  })
+  const t = new THREE.CanvasTexture(c)
+  t.flipY = false
+  t.colorSpace = THREE.SRGBColorSpace
+  t.generateMipmaps = true
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
+  t.anisotropy = 1
+  return t
+}

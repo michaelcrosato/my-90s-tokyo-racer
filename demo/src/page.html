@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Night tape: a camera test</title>
+<meta name="claude:search" content="A playable 3D tech demo that looks like a street-racing videotape from 1993: a night drive on an elevated city expressway, filmed through an old camcorder. It drives itself until someone takes the wheel. The same scene can be filmed on 16 mm black-and-white film, from the car behind, or with no camera at all. Needs WebGPU.">
+<style>
+  :root { color-scheme: dark }
+  * { box-sizing: border-box }
+  html, body { margin: 0; height: 100%; background: #000; color: #e9e6df; font: 15px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; overflow: hidden; overscroll-behavior: none }
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; touch-action: none; cursor: default }
+  canvas { display: block; background: #000 }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 10px; padding: 28px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.82)); transition: opacity .35s }
+  .quiet #bar { opacity: 0; pointer-events: none }
+  .quiet #bar:focus-within { opacity: 1; pointer-events: auto }
+  .quiet { cursor: none }
+  .set { display: inline-flex; border: 1px solid rgba(233,230,223,.34); border-radius: 6px; overflow: hidden }
+  button { font: inherit; color: inherit; background: rgba(12,12,12,.84); border: 1px solid rgba(233,230,223,.34); border-radius: 6px; padding: 8px 13px; min-height: 40px; cursor: pointer }
+  .set button { border: 0; border-radius: 0 }
+  .set button + button { border-left: 1px solid rgba(233,230,223,.34) }
+  button[aria-pressed=true] { background: #e9e6df; color: #111 }
+  button:hover { background: rgba(233,230,223,.18) } button[aria-pressed=true]:hover { background: #fff }
+  button:focus-visible { outline: 2px solid #ffb347; outline-offset: 2px }
+  #keys { flex-basis: 100%; text-align: center; margin: 0; font-size: 14px; color: #cfcbc1 }
+  #info { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); margin: 0; padding: 4px 9px; background: rgba(0,0,0,.72); border-radius: 5px; font-size: 14px; font-variant-numeric: tabular-nums }
+  #msg { position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; gap: 10px; padding: 24px; background: #0b0b0b }
+  #msg h1 { font-size: 26px; font-weight: 600; margin: 0; text-wrap: balance } #msg p { margin: 0; max-width: 46ch; color: #cfcbc1 }
+  #load { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; color: #cfcbc1 }
+  [hidden] { display: none !important }
+  @media (pointer: coarse) { .k { display: none } } @media (pointer: fine) { .t { display: none } }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+<p id="load">Loading the tape…</p>
+<p id="info" hidden></p>
+<div id="bar" hidden>
+  <span class="set" role="group" aria-label="Camera"><button data-dev="tape" aria-pressed="true">Camcorder</button><button data-dev="film" aria-pressed="false">16 mm film</button><button data-dev="none" aria-pressed="false">No camera</button></span>
+  <button id="view">Film from the car behind</button><button id="snd">Sound on</button><button id="full">Full screen</button>
+  <p id="keys"><span class="k">Drive with the arrow keys, WASD or a controller. Hold C to film the speedometer, scroll to zoom, press I for the frame rate.</span><span class="t">Touch the left or right side to steer, two fingers to brake. Let go and it drives itself.</span></p>
+</div>
+<div id="msg" hidden></div>
+<script>/*APP*/</script>
+</body>
+</html>

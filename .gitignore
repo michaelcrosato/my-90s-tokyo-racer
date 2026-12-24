@@ -1,0 +1,4 @@
+# stills from other people's videos, showing real people: never commit them
+reference/
+node_modules/
+demo/.build/

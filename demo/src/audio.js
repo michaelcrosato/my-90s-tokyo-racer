@@ -1,0 +1,297 @@
+// Everything you hear is made here, then recorded the way a camcorder would: one small microphone, a level control
+// that pumps, not much bass, not much treble, tape hiss.
+// a straight six, one explosion at a time: every cylinder a little different, no two strokes quite alike. Two seconds at 3,000 rpm, looped.
+const engine = (C) => {
+  const sr = C.sampleRate,
+    turn = 1 / 50,
+    cycles = 50,
+    N = Math.round(cycles * 2 * turn * sr),
+    b = C.createBuffer(1, N, sr),
+    d = b.getChannelData(0),
+    amp = [1, 0.82, 0.95, 0.78, 1.06, 0.88],
+    late = [0, 0.05, -0.04, 0.07, -0.06, 0.03]
+  let r = 1234
+  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647
+  for (let c = 0; c < cycles; c++)
+    for (let k = 0; k < 6; k++) {
+      const t0 = (c + (k + late[k]) / 6) * 2 * turn + (rnd() - 0.5) * 0.00025,
+        a = amp[k] * (0.86 + 0.28 * rnd()),
+        i0 = Math.round(t0 * sr),
+        len = Math.round(0.016 * sr)
+      let n = 0
+      for (let j = 0; j < len; j++) {
+        const t = j / sr,
+          up = Math.min(1, t / 0.00035)
+        n += (rnd() * 2 - 1 - n) * 0.45
+        d[(((i0 + j) % N) + N) % N] +=
+          a *
+          up *
+          (0.62 * Math.exp(-t / 0.0024) * Math.cos(2 * Math.PI * 150 * t) +
+            0.34 * Math.exp(-t / 0.0016) * Math.sin(2 * Math.PI * 520 * t) +
+            0.2 * Math.exp(-t / 0.0011) * Math.sin(2 * Math.PI * 1350 * t) +
+            0.34 * Math.exp(-t / 0.0019) * n)
+      }
+    }
+  let m = 0,
+    p = 0
+  for (const v of d) m += v / N
+  for (let i = 0; i < N; i++) {
+    d[i] -= m
+    p = Math.max(p, Math.abs(d[i]))
+  }
+  for (let i = 0; i < N; i++) d[i] *= 0.9 / p
+  return b
+}
+
+export class Sound {
+  constructor(ctx) {
+    const C = (this.c = ctx || new (window.AudioContext || window.webkitAudioContext)()),
+      g = (v, to) => {
+        const n = C.createGain()
+        n.gain.value = v
+        if (to) n.connect(to)
+        return n
+      },
+      f = (type, hz, q, to) => {
+        const n = C.createBiquadFilter()
+        n.type = type
+        n.frequency.value = hz
+        n.Q.value = q
+        if (to) n.connect(to)
+        return n
+      }
+    this.g = g
+    this.f = f
+    const len = C.sampleRate * 3,
+      nb = (this.nb = C.createBuffer(1, len, C.sampleRate)),
+      d = nb.getChannelData(0)
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1
+    const loop = (to) => {
+        const s = C.createBufferSource()
+        s.buffer = nb
+        s.loop = true
+        s.loopStart = 0
+        s.connect(to)
+        s.start(0, Math.random() * 2)
+        return s
+      },
+      shape = (k) => {
+        const n = C.createWaveShaper(),
+          a = new Float32Array(1025)
+        for (let i = 0; i <= 1024; i++) {
+          const x = (i / 512 - 1) * k
+          a[i] = Math.tanh(x)
+        }
+        n.curve = a
+        n.oversample = '2x'
+        return n
+      }
+    // the recording chain
+    const out = (this.out = g(0, C.destination)),
+      direct = (this.direct = g(0, out)),
+      taped = (this.taped = g(1, out)),
+      wow = C.createDelay(0.05)
+    wow.delayTime.value = 0.012
+    for (const [hz, a] of [
+      [0.55, 0.00022],
+      [6.3, 0.000045],
+    ]) {
+      const o = C.createOscillator()
+      o.frequency.value = hz
+      o.connect(g(a, wow.delayTime))
+      o.start()
+    }
+    const lp = f('lowpass', 6200, 0.6, taped),
+      lp2 = f('lowpass', 7000, 0.6, lp)
+    wow.connect(lp2)
+    const clip = shape(1.6)
+    clip.connect(wow)
+    const agc = C.createDynamicsCompressor()
+    agc.threshold.value = -34
+    agc.knee.value = 8
+    agc.ratio.value = 9
+    agc.attack.value = 0.004
+    agc.release.value = 0.4
+    const mk = g(2.1, clip)
+    agc.connect(mk)
+    const pres = f('peaking', 2300, 0.8, agc)
+    pres.gain.value = 5
+    const hp = f('highpass', 130, 0.7, pres)
+    const mic = (this.mic = g(1))
+    mic.connect(hp)
+    mic.connect(g(0.55, direct))
+    const hs = f('highpass', 2600, 0.5, taped)
+    loop(g(0.01, hs))
+    this.whirr = g(0, taped)
+    {
+      const bp = f('bandpass', 1500, 1.4, this.whirr),
+        am = g(0.5, bp),
+        o = C.createOscillator()
+      o.type = 'square'
+      o.frequency.value = 24
+      o.connect(g(0.5, am.gain))
+      o.start()
+      loop(am)
+    }
+    const ir = C.createBuffer(2, C.sampleRate * 1.8, C.sampleRate)
+    for (let k = 0; k < 2; k++) {
+      const a = ir.getChannelData(k)
+      for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / a.length, 2.6)
+    }
+    const rev = C.createConvolver()
+    rev.buffer = ir
+    this.wet = g(0, mic)
+    rev.connect(this.wet)
+    const bus = (this.bus = g(1, mic))
+    bus.connect(rev)
+    // engine: a straight six, heard through the firewall
+    this.eng = g(0.0, bus)
+    const body = f('peaking', 118, 1.2, this.eng)
+    body.gain.value = 9
+    const body2 = f('peaking', 260, 1.4, body)
+    body2.gain.value = 5
+    this.cut = f('lowpass', 900, 0.8, body2)
+    const drv = shape(2.4)
+    drv.connect(this.cut)
+    this.fire = C.createBufferSource()
+    this.fire.buffer = engine(C)
+    this.fire.loop = true
+    this.fire.connect(g(0.9, drv))
+    this.fire.start()
+    {
+      const wob = f('lowpass', 9, 0.5, g(34, this.fire.detune))
+      loop(wob)
+    }
+    this.intake = g(0.0, drv)
+    {
+      const bp = f('bandpass', 700, 0.7, this.intake)
+      loop(bp)
+    }
+    this.turbo = C.createOscillator()
+    this.turboG = g(0, bus)
+    this.turbo.connect(this.turboG)
+    this.turbo.start()
+    this.wind = g(0, bus)
+    this.windF = f('lowpass', 700, 0.4, this.wind)
+    loop(this.windF)
+    this.road = g(0, bus)
+    this.roadF = f('bandpass', 260, 0.6, this.road)
+    loop(this.roadF)
+    this.sq = g(0, bus)
+    {
+      const b = f('bandpass', 1050, 9, this.sq)
+      for (const hz of [1012, 1057, 1093]) {
+        const o = C.createOscillator()
+        o.type = 'sawtooth'
+        o.frequency.value = hz
+        o.connect(b)
+        o.start()
+      }
+    }
+    this.beep = 0
+    this.next = 0
+  }
+  hit(o) {
+    const { c: C, g, f } = this,
+      t = C.currentTime + (o.at || 0),
+      s = C.createBufferSource()
+    s.buffer = this.nb
+    s.playbackRate.value = o.rate || 1
+    const e = g(0, this.bus),
+      q = f(o.type || 'lowpass', o.hz, o.q || 0.7, e)
+    s.connect(q)
+    if (o.to) q.frequency.exponentialRampToValueAtTime(o.to, t + o.len)
+    e.gain.setValueAtTime(0.0001, t)
+    e.gain.linearRampToValueAtTime(o.vol, t + (o.rise || 0.004))
+    e.gain.exponentialRampToValueAtTime(0.0001, t + o.len)
+    if (o.flut) {
+      const l = C.createOscillator()
+      l.type = 'square'
+      l.frequency.setValueAtTime(o.flut, t)
+      l.frequency.linearRampToValueAtTime(o.flut * 0.6, t + o.len)
+      l.connect(g(o.hz * 0.45, q.frequency))
+      l.start(t)
+      l.stop(t + o.len)
+    }
+    s.start(t, Math.random() * 2, o.len + 0.05)
+  }
+  bell(hz, at) {
+    const { c: C, g } = this,
+      t = C.currentTime + at
+    for (const [m, a, l] of [
+      [1, 0.06, 0.55],
+      [2.76, 0.02, 0.22],
+      [5.4, 0.008, 0.09],
+    ]) {
+      const o = C.createOscillator(),
+        e = g(0, this.bus)
+      o.frequency.value = hz * m
+      o.connect(e)
+      e.gain.setValueAtTime(a, t)
+      e.gain.exponentialRampToValueAtTime(0.0001, t + l)
+      o.start(t)
+      o.stop(t + l)
+    }
+  }
+  update(sim, device, on) {
+    const C = this.c,
+      t = C.currentTime,
+      set = (p, v, k = 0.05) => p.setTargetAtTime(v, t, k),
+      inside = sim.view === 'inside',
+      me = sim.me,
+      v = inside ? me.v : sim.chase.v,
+      rpm = inside ? sim.rpm : 4300 + 900 * Math.sin(sim.t * 0.4),
+      gas = inside ? sim.gas || 0 : 0.5
+    set(this.out.gain, on ? 0.85 : 0, 0.08)
+    set(this.taped.gain, device === 'none' ? 0 : 0.42, 0.05)
+    set(this.direct.gain, device === 'none' ? 1 : 0, 0.05)
+    set(this.whirr.gain, device === 'film' ? 0.1 : 0, 0.05)
+    set(this.fire.playbackRate, rpm / 3000, 0.02)
+    set(this.eng.gain, 0.1 + 0.26 * gas + rpm * 0.000012, 0.05)
+    set(this.cut.frequency, 260 + rpm * 0.12 + gas * 1500, 0.05)
+    set(this.intake.gain, gas * 0.16, 0.05)
+    set(this.turbo.frequency, 3200 + rpm * 0.55 * (0.5 + gas * 0.5), 0.12)
+    set(this.turboG.gain, gas * Math.max(0, rpm - 3800) * 0.0000028, 0.15)
+    set(this.wind.gain, Math.min(0.34, v * v * 0.00006), 0.1)
+    set(this.windF.frequency, 380 + v * 12, 0.1)
+    set(this.road.gain, Math.min(0.3, v * 0.0042), 0.1)
+    set(this.wet.gain, 0.42 * sim.tun, 0.12)
+    const lat = Math.abs(sim.path.at(me.s).k * me.v * me.v) + Math.abs(me.vd) * 0.5
+    set(this.sq.gain, Math.max(0, Math.min(1, (lat - 9.6) / 5)) * 0.05, 0.08)
+    for (const e of sim.events) {
+      if (e === 'joint') {
+        const d = 2.6 / Math.max(8, v)
+        this.hit({ hz: 150, vol: 0.85, len: 0.09 })
+        this.hit({ hz: 1400, type: 'bandpass', vol: 0.1, len: 0.03 })
+        this.hit({ hz: 140, vol: 0.75, len: 0.1, at: d })
+        this.hit({ hz: 1250, type: 'bandpass', vol: 0.09, len: 0.03, at: d })
+      } else if (e === 'up') {
+        if (inside) this.hit({ hz: 2600, type: 'bandpass', q: 0.9, vol: 0.26, len: 0.42, flut: 26 })
+      } else if (e === 'crash' || e === 'scrape') {
+        this.hit({ hz: 420, vol: 1.2, len: 0.22 })
+        this.hit({ hz: 3200, type: 'bandpass', vol: 0.5, len: e === 'scrape' ? 0.34 : 0.14 })
+      } else if (e.startsWith('pass')) {
+        const R = e.endsWith('R'),
+          T = e.endsWith('T')
+        this.hit({
+          hz: R ? 1500 : 800,
+          to: R ? 420 : 380,
+          type: 'bandpass',
+          q: 0.8,
+          vol: T ? 0.9 : R ? 0.16 : 0.45,
+          len: R ? 0.34 : 0.6,
+          rise: R ? 0.09 : 0.18,
+        })
+      }
+    }
+    if (inside && v * 3.6 > 105) {
+      if (sim.t > this.next && this.beep < 9) {
+        this.bell(1480, 0)
+        this.bell(1175, 0.42)
+        this.next = sim.t + 1.55
+        this.beep++
+      }
+    } else if (v * 3.6 < 95) this.beep = 0
+    sim.events.length = 0
+  }
+}
