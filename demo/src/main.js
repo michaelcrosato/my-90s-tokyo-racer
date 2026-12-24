@@ -1,12 +1,12 @@
 import * as THREE from 'three/webgpu'
-import { makePath } from './path.js'
+import { makeRoads } from './roads.js'
 import { makeAtlas } from './atlas.js'
 import { makeWorld } from './world.js'
 import { makeShading, noiseTexture } from './shade.js'
 import { coupe, sedan, truck } from './cars.js'
 import { cabin, steering, HUB, TILT } from './cabin.js'
 import { Sim, SLOTS, NOBODY } from './sim.js'
-import { Recorder } from './camera.js'
+import { Recorder, FAR } from './camera.js'
 
 export async function start(canvas, opt = {}) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false })
@@ -16,8 +16,8 @@ export async function start(canvas, opt = {}) {
   renderer.toneMapping = THREE.NoToneMapping
   renderer.sortObjects = false
   renderer.setPixelRatio(1)
-  const path = makePath(),
-    world = makeWorld(path),
+  const net = makeRoads(),
+    world = makeWorld(net),
     atlas = await makeAtlas(),
     dyn = new Float32Array(8 * 64 * 4),
     dynTex = new THREE.DataTexture(dyn, 8, 64, THREE.RGBAFormat, THREE.FloatType)
@@ -29,7 +29,6 @@ export async function start(canvas, opt = {}) {
       dynTex,
       atlasTex: atlas,
       noiseTex: noiseTexture(),
-      L: path.L,
     }),
     scene = new THREE.Scene(),
     add = (g, m, o = {}) => {
@@ -79,13 +78,13 @@ export async function start(canvas, opt = {}) {
   }
   const parts = world.chunks.map((g) => add(g, sh.world))
   const skyMesh = add(
-    new THREE.SphereGeometry(1200, 24, 16)
+    new THREE.SphereGeometry(FAR * 0.95, 24, 16)
       .setAttribute('dat', new THREE.Float32BufferAttribute(new Float32Array(25 * 17 * 4), 4))
       .setAttribute('col', new THREE.Float32BufferAttribute(new Float32Array(25 * 17 * 3), 3)),
     sh.sky,
     { frustumCulled: false },
   )
-  const sim = new Sim(path, dyn, sh),
+  const sim = new Sim(net, dyn, sh),
     rec = new Recorder(renderer, scene, sh)
   if (opt.N) rec.use(rec.device, opt.N)
   const start0 = new Date(1993, 9, 18, 2, 47, 11),
@@ -108,20 +107,22 @@ export async function start(canvas, opt = {}) {
   }
   size()
   addEventListener('resize', size)
-  // nearest first, so that what is hidden costs nothing
-  let at = -1
+  // nearest first, so that what is hidden costs nothing, and what the haze has swallowed isn't drawn at all
+  const at = new THREE.Vector3(1e9, 0, 0),
+    here = new THREE.Vector3()
   const order = () => {
-    const n = parts.length,
-      k = Math.floor((sim.me.s / path.L) * n) % n
-    if (k === at) return
-    at = k
+    here.set(...net.at(sim.me.s).p)
+    if (here.distanceTo(at) < 25) return
+    at.copy(here)
     const far = new Map(
-      parts.map((m, i) => {
-        const d = Math.abs(i - k)
-        return [m, Math.min(d, n - d)]
+      parts.map((m) => {
+        const { center, radius } = m.geometry.boundingSphere,
+          d = Math.max(0, here.distanceTo(center) - radius)
+        m.visible = d < FAR * 0.65
+        return [m, d]
       }),
     )
-    scene.children.sort((a, b) => (far.get(a) ?? (a === skyMesh ? 99 : -1)) - (far.get(b) ?? (b === skyMesh ? 99 : -1)))
+    scene.children.sort((a, b) => (far.get(a) ?? (a === skyMesh ? 1e9 : -1)) - (far.get(b) ?? (b === skyMesh ? 1e9 : -1)))
   }
   const advance = (dt) => {
       sim.step(dt)
@@ -136,5 +137,5 @@ export async function start(canvas, opt = {}) {
     },
     shoot = (dt) => rec.shoot(sim, dt),
     show = () => rec.show(canvas.width, canvas.height)
-  return { renderer, scene, path, world, sim, rec, sh, advance, shoot, show, size, stamp }
+  return { renderer, scene, net, world, sim, rec, sh, advance, shoot, show, size, stamp }
 }

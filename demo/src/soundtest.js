@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { makePath } from './path.js'
+import { makeRoads } from './roads.js'
 import { Sim } from './sim.js'
 import { Sound } from './audio.js'
 // drives for a while with no picture at all and returns what the microphone heard
@@ -20,7 +20,7 @@ window.hear = async (secs, o = {}) => {
         gauge: v(new THREE.Vector4()),
       },
     }
-  const sim = new Sim(makePath(), new Float32Array(8 * 64 * 4), sh)
+  const sim = new Sim(makeRoads(), new Float32Array(8 * 64 * 4), sh)
   if (o.view) sim.view = o.view
   if (o.s) sim.jump(o.s)
   if (o.v) sim.me.v = o.v

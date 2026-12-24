@@ -17,7 +17,9 @@ let D,
   uiAt = 0,
   touch = 0,
   touchAt = -1e9,
-  tapAt = 0
+  tapAt = 0,
+  hands = 'keys', // what you drove with last: with a stick you steer every bend yourself, with keys or a finger you get some help
+  buzzAt = 0
 let gpu = 0,
   busy = false,
   late = 0,
@@ -88,15 +90,22 @@ function read(now) {
     brake = K('ArrowDown', 'KeyS', 'Space') ? 1 : 0,
     look = K('KeyC'),
     head = [0, 0]
+  if (steer || gas || brake) hands = 'keys'
   for (const p of pads()) {
     const b = (i) => (p.buttons[i] ? p.buttons[i].value : 0),
       x = p.axes[0] || 0
+    if (Math.abs(x) > 0.12 || b(6) > 0.05 || b(7) > 0.05) hands = 'pad'
     if (Math.abs(x) > 0.12) steer = (Math.sign(x) * (Math.abs(x) - 0.12)) / 0.88
-    if (b(14)) steer = -1
-    if (b(15)) steer = 1
+    if (b(14) || b(15)) {
+      steer = b(15) ? 1 : -1
+      hands = 'keys'
+    }
     gas = Math.max(gas, b(7), b(0) ? 1 : 0)
     brake = Math.max(brake, b(6), b(1) ? 1 : 0)
-    look ||= b(4) > 0
+    look ||= b(10) > 0
+    once('_down', b(4) > 0, () => (I.shift = -1))
+    once('_up', b(5) > 0, () => (I.shift = 1))
+    if (hands === 'pad') buzz(p, now)
     // the right stick turns your head. Browsers put it on axes 2 and 3 of a pad they know; others may have a trigger in between.
     const [rx, ry] = p.mapping === 'standard' || p.axes.length < 5 ? [2, 3] : [3, 4],
       hx = p.axes[rx] || 0,
@@ -110,6 +119,7 @@ function read(now) {
     once('_dev', b(2) > 0, () => device({ tape: 'film', film: 'none', none: 'tape' }[D.rec.device]))
   }
   if (touch) {
+    hands = 'keys'
     touchAt = now
     if (touch === 3) brake = 1
     else {
@@ -120,8 +130,23 @@ function read(now) {
   I.steer = steer
   I.gas = gas
   I.brake = brake
+  I.keys = hands === 'keys'
   s.head = head
   s.hold = look ? 'speed' : null
+}
+
+// what you feel in your hands: the joints of the road, the tyres when they are about to let go, and the wall
+function buzz(p, now) {
+  const s = D.sim
+  if (now - buzzAt < 60 || s.auto || !p.vibrationActuator?.playEffect) return
+  const v = Math.abs(s.me.v),
+    weak = (s.bump > 0.4 ? 0.16 : 0) + Math.min(0.4, Math.max(0, s.slip - 0.7) * 0.5) * Math.min(1, v / 8),
+    strong = Math.min(1, s.shake * 0.7) + (s.rub > 0 && v > 2 ? 0.25 : 0)
+  if (weak + strong < 0.04) return
+  buzzAt = now
+  p.vibrationActuator
+    .playEffect('dual-rumble', { duration: 90, weakMagnitude: Math.min(1, weak), strongMagnitude: Math.min(1, strong) })
+    .catch(() => {})
 }
 
 // takes as many exposures as this graphics card has time for, and no more
@@ -222,6 +247,9 @@ function loop(now) {
     Digit3: () => device('none'),
     KeyV: view,
     KeyM: () => voice(!sound),
+    KeyE: () => (D.sim.input.shift = 1),
+    KeyQ: () => (D.sim.input.shift = -1),
+    KeyG: () => (D.sim.drive.auto = true), // the gearbox looks after itself again
     KeyF: full,
     KeyI: () => {
       info = !info
@@ -231,7 +259,7 @@ function loop(now) {
   }
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return
-    const drive = /^(Arrow|Space$|Key[WASD]$)/.test(e.code)
+    const drive = /^(Arrow|Space$|Key[WASDQE]$)/.test(e.code)
     if (drive) e.preventDefault()
     if (!e.repeat) {
       does[e.code]?.()

@@ -179,7 +179,7 @@ export class Sound {
     loop(this.roadF)
     this.sq = g(0, bus)
     {
-      const b = f('bandpass', 1050, 9, this.sq)
+      const b = (this.sqF = f('bandpass', 1050, 9, this.sq))
       for (const hz of [1012, 1057, 1093]) {
         const o = C.createOscillator()
         o.type = 'sawtooth'
@@ -187,6 +187,19 @@ export class Sound {
         o.connect(b)
         o.start()
       }
+    }
+    // metal along concrete
+    this.grind = g(0, bus)
+    {
+      const am = g(0.6, f('bandpass', 1900, 0.8, this.grind)),
+        lo = g(1.1, f('lowpass', 300, 0.7, this.grind)),
+        o = C.createOscillator()
+      o.type = 'sawtooth'
+      o.frequency.value = 31
+      o.connect(g(0.4, am.gain))
+      o.start()
+      loop(am)
+      loop(lo)
     }
     this.beep = 0
     this.next = 0
@@ -240,8 +253,9 @@ export class Sound {
       inside = sim.view === 'inside',
       me = sim.me,
       v = inside ? me.v : sim.chase.v,
-      rpm = inside ? sim.rpm : 4300 + 900 * Math.sin(sim.t * 0.4),
-      gas = inside ? sim.gas || 0 : 0.5
+      rpm = inside ? sim.rpm : 2700 + v * 22 + 300 * Math.sin(sim.t * 0.4),
+      gas = inside ? sim.gas || 0 : 0.35,
+      blow = inside ? sim.drive.boost : 0.1
     set(this.out.gain, on ? 0.85 : 0, 0.08)
     set(this.taped.gain, device === 'none' ? 0 : 0.42, 0.05)
     set(this.direct.gain, device === 'none' ? 1 : 0, 0.05)
@@ -250,14 +264,17 @@ export class Sound {
     set(this.eng.gain, 0.1 + 0.26 * gas + rpm * 0.000012, 0.05)
     set(this.cut.frequency, 260 + rpm * 0.12 + gas * 1500, 0.05)
     set(this.intake.gain, gas * 0.16, 0.05)
-    set(this.turbo.frequency, 3200 + rpm * 0.55 * (0.5 + gas * 0.5), 0.12)
-    set(this.turboG.gain, gas * Math.max(0, rpm - 3800) * 0.0000028, 0.15)
+    set(this.turbo.frequency, 3000 + 4200 * blow, 0.12)
+    set(this.turboG.gain, blow * blow * (0.3 + 0.7 * gas) * 0.011, 0.15)
     set(this.wind.gain, Math.min(0.34, v * v * 0.00006), 0.1)
     set(this.windF.frequency, 380 + v * 12, 0.1)
     set(this.road.gain, Math.min(0.3, v * 0.0042), 0.1)
     set(this.wet.gain, 0.42 * sim.tun, 0.12)
-    const lat = Math.abs(sim.path.at(me.s).k * me.v * me.v) + Math.abs(me.vd) * 0.5
-    set(this.sq.gain, Math.max(0, Math.min(1, (lat - 9.6) / 5)) * 0.05, 0.08)
+    // tyres complain before they let go, and howl once they have
+    const slide = Math.max(0, Math.min(1, (sim.slip - 0.72) / 0.75)) * Math.min(1, Math.abs(me.v) / 9)
+    set(this.sq.gain, slide * 0.055, 0.06)
+    set(this.sqF.frequency, 1120 - 260 * slide, 0.1)
+    set(this.grind.gain, sim.rub > 0 ? Math.min(0.3, Math.abs(me.v) * 0.012) : 0, 0.04)
     for (const e of sim.events) {
       if (e === 'joint') {
         const d = 2.6 / Math.max(8, v)
@@ -266,7 +283,8 @@ export class Sound {
         this.hit({ hz: 140, vol: 0.75, len: 0.1, at: d })
         this.hit({ hz: 1250, type: 'bandpass', vol: 0.09, len: 0.03, at: d })
       } else if (e === 'up') {
-        if (inside) this.hit({ hz: 2600, type: 'bandpass', q: 0.9, vol: 0.26, len: 0.42, flut: 26 })
+        // the turbo lets go of what it had, if it had anything
+        if (inside && blow > 0.35) this.hit({ hz: 2600, type: 'bandpass', q: 0.9, vol: 0.1 + 0.2 * blow, len: 0.42, flut: 26 })
       } else if (e === 'crash' || e === 'scrape') {
         this.hit({ hz: 420, vol: 1.2, len: 0.22 })
         this.hit({ hz: 3200, type: 'bandpass', vol: 0.5, len: e === 'scrape' ? 0.34 : 0.14 })

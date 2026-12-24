@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu'
 import { wgsl, wgslFn, texture, sampler, uniform, screenCoordinate } from 'three/tsl'
 import { MAXN } from './shade.js'
 
+export const FAR = 4000 // as far as it sees
+
 // The camera. The 3D scene is drawn up to 16 times per field, each at its own moment while the shutter is open and
 // through its own point of the lens. After that comes everything a real camcorder did to the light on its way to tape.
 const lib = wgsl(/* wgsl */ `
@@ -165,7 +167,7 @@ export class Recorder {
     // always the same sixteen cameras, some of them asleep: taking fewer exposures then costs no new shaders
     this.cam = new THREE.ArrayCamera(
       Array.from({ length: MAXN }, () => {
-        const c = new THREE.PerspectiveCamera(50, 4 / 3, 0.05, 1500)
+        const c = new THREE.PerspectiveCamera(50, 4 / 3, 0.05, FAR)
         c.coordinateSystem = THREE.WebGPUCoordinateSystem
         c.matrixAutoUpdate = c.matrixWorldAutoUpdate = false
         c.viewport = new THREE.Vector4()
@@ -175,7 +177,7 @@ export class Recorder {
     this.cam.coordinateSystem = THREE.WebGPUCoordinateSystem
     this.cam.matrixAutoUpdate = this.cam.matrixWorldAutoUpdate = false
     this.cam.near = 0.05
-    this.cam.far = 1500
+    this.cam.far = FAR
     this.use('tape')
   }
   pass(node) {
@@ -267,7 +269,9 @@ export class Recorder {
       S.qShow = this.pass(fnShow({ p, out: u.out, f0: a, f1: b, sm: sampler(a), size: u.size }))
     } else {
       S.frame = target(W, H)
-      S.qFilm = [0, 1].map((i) => this.pass(fnFilm({ p, src, glareT: gl, expT: tx(S.expA[i]), sm: sampler(src), size: u.size, t: u.t, k: u.opt })))
+      S.qFilm = [0, 1].map((i) =>
+        this.pass(fnFilm({ p, src, glareT: gl, expT: tx(S.expA[i]), sm: sampler(src), size: u.size, t: u.t, k: u.opt })),
+      )
       const s = tx(S.frame)
       S.qShow = this.pass(fnFilmShow({ p, out: u.out, f: s, sm: sampler(s) }))
     }
@@ -297,7 +301,7 @@ export class Recorder {
       tanX = Math.tan((S.fov * Math.PI) / 360),
       tanY = tanX * 0.75,
       near = 0.05,
-      far = 1500,
+      far = FAR,
       M = new THREE.Matrix4(),
       q = this.t
     for (let i = 0; i < n; i++) {

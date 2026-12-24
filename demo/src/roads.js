@@ -1,0 +1,525 @@
+import * as THREE from 'three/webgpu'
+import { curve } from './shapes.js'
+
+// The expressways. A place on them is one number, S: every road has a stretch of S to itself, so S says which road and how far
+// along it. d is how far to the right of the middle. Everybody drives on the left here, and one way: the roads leave the loop on
+// its outer side and come back to it there, and which one you take depends on the lane you are in.
+export const DS = 2,
+  LANE = 3.44,
+  EDGE = 3.42, // the white line at the side of a road with two lanes
+  KERB = 0.78, // from that line to the foot of the wall
+  OPEN = 38, // where a road splits, both halves are one surface for this long. Then there is a nose between them.
+  APART = 1 / 1200 // how they draw apart: metres to the side for every metre along, squared
+const PAD = 400 // between two roads in S, so that the lamps of one never reach the other by mistake
+const sm = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+export const mod = (a, n) => ((a % n) + n) % n
+
+// even steps along a line of points
+const even = (P, ring) => {
+  const D = [0]
+  for (let i = 1; i < P.length; i++) D.push(D[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]))
+  const n = Math.round(D.at(-1) / DS)
+  let j = 0
+  return Array.from({ length: ring ? n : n + 1 }, (_, i) => {
+    const s = (i / n) * D.at(-1)
+    while (j < P.length - 2 && D[j + 1] < s) j++
+    const t = (s - D[j]) / (D[j + 1] - D[j])
+    return [P[j][0] + (P[j + 1][0] - P[j][0]) * t, P[j][1] + (P[j + 1][1] - P[j][1]) * t]
+  })
+}
+
+class Road {
+  // P: [x, z] every DS metres. high(s): its height. like: at each end, how much it still has the slant of the road it leaves or joins
+  constructor(name, P, high, o) {
+    Object.assign(this, { name, ring: false, tunnels: [], lanes: 2, both: false, ...o })
+    const n = (this.n = P.length),
+      ring = this.ring,
+      A = () => new Float32Array(n)
+    this.L = (ring ? n : n - 1) * DS
+    Object.assign(this, { px: A(), py: A(), pz: A(), tx: A(), ty: A(), tz: A(), kap: A(), bank: A() })
+    const { px, py, pz, tx, ty, tz, kap, bank } = this,
+      near = (i) => (ring ? mod(i, n) : Math.min(n - 1, Math.max(0, i)))
+    for (let i = 0; i < n; i++) {
+      px[i] = P[i][0]
+      pz[i] = P[i][1]
+      py[i] = high(i * DS)
+    }
+    for (let i = 0; i < n; i++) {
+      const a = near(i - 1),
+        b = near(i + 1),
+        d = [px[b] - px[a], py[b] - py[a], pz[b] - pz[a]],
+        l = Math.hypot(...d)
+      ;[tx[i], ty[i], tz[i]] = d.map((v) => v / l)
+    }
+    for (let i = 0; i < n; i++) {
+      const a = near(i - 2),
+        b = near(i + 2)
+      let d = Math.atan2(tx[b], -tz[b]) - Math.atan2(tx[a], -tz[a])
+      if (d > Math.PI) d -= 2 * Math.PI
+      if (d < -Math.PI) d += 2 * Math.PI
+      kap[i] = d / (Math.max(1, ring ? 4 : b - a) * DS)
+    } // + is a right turn
+    for (let it = 0; it < 12; it++) {
+      const q = kap.slice()
+      for (let i = 0; i < n; i++) kap[i] = (q[near(i - 1)] + 2 * q[i] + q[near(i + 1)]) / 4
+    }
+    for (let i = 0; i < n; i++) {
+      bank[i] = Math.max(-0.07, Math.min(0.07, kap[i] * 16))
+      const l = o.like?.(i * DS)
+      if (l) bank[i] += (l[0] - bank[i]) * l[1]
+    }
+  }
+  tunnel(s) {
+    if (this.ring) s = mod(s, this.L)
+    return this.tunnels.some(([a, b]) => s >= a && s < b)
+  }
+}
+
+export function makeRoads() {
+  // ---------------------------------------------------------------- the loop: about 6 km of sweepers and S-bends, twice underground
+  const k = [1.0, 1.16, 0.98, 1.08, 0.86, 0.98, 1.2, 1.1, 0.88, 1.0, 1.12, 0.9, 0.94, 1.16, 1.0, 0.9]
+  const pts = k.map((m, i) => {
+    const a = (i / k.length) * Math.PI * 2
+    return new THREE.Vector3(Math.cos(a) * 1010 * m, 0, Math.sin(a) * 760 * m)
+  })
+  const line = new THREE.CatmullRomCurve3(pts, true, 'centripetal')
+  line.arcLengthDivisions = 4000
+  const n = Math.round(line.getLength() / DS)
+  let P = line.getSpacedPoints(n).slice(0, n)
+  for (let it = 0; it < 260; it++)
+    P = P.map((p, i) => {
+      const a = P[(i + n - 1) % n],
+        b = P[(i + 1) % n]
+      return new THREE.Vector3((a.x + b.x + 2 * p.x) / 4, 0, (a.z + b.z + 2 * p.z) / 4)
+    })
+  const L = n * DS,
+    dips = [
+      [1240, 2120],
+      [3980, 4520],
+    ],
+    loop = new Road(
+      'loop',
+      P.map((p) => [p.x, p.z]),
+      (s) => {
+        let y = 11 + 1.6 * Math.sin((s / L) * Math.PI * 6)
+        for (const [a, b] of dips) y += (-8.5 - y) * sm(a - 330, a - 20, s) * (1 - sm(b + 20, b + 330, s))
+        return y
+      },
+      { ring: true, tunnels: dips, both: true },
+    )
+  const roads = [loop],
+    forks = [],
+    joins = []
+
+  // ---------------------------------------------------------------- the others
+  // A road that leaves `from` at `at` and joins `into` at `to`, by way of some places. The left lane of the road it leaves is its
+  // own right lane, and in the end that lane becomes the left lane of the road it joins.
+  const branch = (name, from, at, into, to, via, high, o = {}) => {
+    const shift = (road, s, side) => {
+        const f = place(road, s)
+        return [f.p[0] + f.r[0] * side, f.p[2] + f.r[2] * side]
+      },
+      reach = 130,
+      out = Array.from({ length: reach / DS + 1 }, (_, i) => shift(from, at + i * DS, -LANE - APART * (i * DS) ** 2)),
+      back = Array.from({ length: reach / DS + 1 }, (_, i) => shift(into, to - reach + i * DS, -LANE - APART * (reach - i * DS) ** 2)),
+      on = ([a, b], [c, d], far) => [c + ((c - a) / Math.hypot(c - a, d - b)) * far, d + ((d - b) / Math.hypot(c - a, d - b)) * far],
+      mid = new THREE.CatmullRomCurve3(
+        [out.at(-20), out.at(-1), on(out.at(-6), out.at(-1), 110), ...via, on(back[5], back[0], 110), back[0], back[19]].map(
+          ([x, z]) => new THREE.Vector3(x, 0, z),
+        ),
+        false,
+        'centripetal',
+      )
+    mid.arcLengthDivisions = 6000
+    const M = mid.getSpacedPoints(Math.round(mid.getLength() / DS)).map((p) => [p.x, p.z])
+    // from the last metre of the way out to the first of the way in
+    const closest = (A, [x, z]) => A.reduce((b, p, i) => (Math.hypot(p[0] - x, p[1] - z) < Math.hypot(A[b][0] - x, A[b][1] - z) ? i : b), 0)
+    let Q = even([...out, ...M.slice(closest(M, out.at(-1)) + 1, closest(M, back[0])), ...back], false)
+    const m = Q.length,
+      free = (i) => sm(OPEN + 14, reach + 10, Math.min(i, m - 1 - i) * DS)
+    for (let it = 0; it < 900; it++)
+      Q = Q.map((p, i) => {
+        const w = free(i)
+        if (!w) return p
+        const a = Q[i - 1],
+          b = Q[i + 1]
+        return [p[0] + ((a[0] + b[0] - 2 * p[0]) / 4) * w, p[1] + ((a[1] + b[1] - 2 * p[1]) / 4) * w]
+      })
+    Q = even(Q, false)
+    const len = (Q.length - 1) * DS,
+      h = curve(high.map(([s, y]) => [s < 0 ? len + s : s, y]))
+    const road = new Road(
+      name,
+      Q,
+      (s) => {
+        const a = place(from, at + s),
+          b = place(into, to - len + s)
+        // next to its neighbour it lies in the same slanting plane
+        const lie = (f, x) => f.p[1] + f.r[1] * x
+        let y = h(s)
+        y += (lie(a, -LANE - APART * s * s) - y) * (1 - sm(70, 330, s))
+        return y + (lie(b, -LANE - APART * (len - s) ** 2) - y) * (1 - sm(70, 330, len - s))
+      },
+      {
+        ...o,
+        like: (s) =>
+          s < 200
+            ? [place(from, at + s).bank, 1 - sm(OPEN, 170, s)]
+            : s > len - 200
+              ? [place(into, to - len + s).bank, 1 - sm(OPEN, 170, len - s)]
+              : null,
+      },
+    )
+    roads.push(road)
+    forks.push({ from, at, road })
+    joins.push({ road, into, at: to })
+    return road
+  }
+
+  // where a road is at s, without S
+  function place(road, s, o = {}) {
+    if (road.ring) s = mod(s, road.L)
+    const f = Math.min(road.n - 1.001, Math.max(0, s / DS)),
+      i = Math.floor(f) % road.n,
+      j = (i + 1) % road.n,
+      w = f - Math.floor(f),
+      m = (a) => a[i] + (a[j] - a[i]) * w
+    const x = m(road.px),
+      y = m(road.py),
+      z = m(road.pz)
+    let a = m(road.tx),
+      b = m(road.ty),
+      c = m(road.tz)
+    const l = Math.hypot(a, b, c)
+    a /= l
+    b /= l
+    c /= l
+    const rl = Math.hypot(a, c),
+      rx = -c / rl,
+      rz = a / rl,
+      bk = m(road.bank),
+      cb = Math.cos(bk),
+      sb = Math.sin(bk)
+    // up = right x forward
+    const ux = 0 * c - rz * b,
+      uy = rz * a - rx * c,
+      uz = rx * b - 0 * a
+    o.p = [x, y, z]
+    o.t = [a, b, c]
+    o.r = [rx * cb - ux * sb, -uy * sb, rz * cb - uz * sb]
+    o.u = [ux * cb + rx * sb, uy * cb, uz * cb + rz * sb]
+    o.k = m(road.kap)
+    o.bank = bk
+    return o
+  }
+
+  // The bayshore line: under the railway yards, over the big bridge at the harbour mouth, along the quays, and home under the
+  // sea. The bridge hangs on cables, so the road is straight there.
+  const bay = branch(
+    'bay',
+    loop,
+    2710,
+    loop,
+    5300,
+    [
+      [-1160, -180],
+      [-1310, -450],
+      [-1480, -765],
+      [-1627, -1040],
+      [-1774, -1315],
+      [-1921, -1590],
+      [-2040, -1830],
+      [-2065, -2075],
+      [-1920, -2270],
+      [-1640, -2350],
+      [-1240, -2340],
+      [-840, -2215],
+      [-470, -1950],
+      [-200, -1640],
+      [40, -1390],
+      [270, -1130],
+    ],
+    [
+      [0, 11],
+      [160, 10],
+      [640, -8],
+      [900, -8],
+      [1230, 9],
+      [1530, 28],
+      [1910, 38],
+      [2290, 28],
+      [2660, 11],
+      [2950, 8.5],
+      [3900, 8],
+      [4430, -16],
+      [4950, -16],
+      [-330, 9],
+      [-1, 11],
+    ],
+    {
+      both: true,
+      // where the cables are tied down and where the two towers stand
+      bridge: [1530, 1640, 2180, 2290],
+      tunnels: [
+        [600, 940],
+        [4330, 5060],
+      ],
+    },
+  )
+  // The towers: a narrow viaduct that winds between the tallest buildings in town.
+  const towers = branch(
+    'towers',
+    loop,
+    5560,
+    loop,
+    880,
+    [
+      [1350, -250],
+      [1625, -125],
+      [1750, 125],
+      [1690, 400],
+      [1830, 640],
+      [1800, 900],
+      [1580, 1040],
+      [1370, 880],
+      [1140, 640],
+    ],
+    [
+      [0, 11],
+      [500, 19],
+      [1300, 25],
+      [2000, 21],
+      [2600, 27],
+      [-600, 17],
+      [-1, 11],
+    ],
+  )
+  // The link: from the quays straight to the towers, past the gasworks, without going through town.
+  branch(
+    'link',
+    bay,
+    3560,
+    towers,
+    1580,
+    [
+      [-880, -2440],
+      [-300, -2460],
+      [250, -2380],
+      [700, -2190],
+      [1050, -1880],
+      [1430, -1500],
+      [1690, -1080],
+      [1830, -700],
+      [1865, -320],
+      [1830, 20],
+    ],
+    [
+      [0, 8],
+      [500, 14],
+      [1300, 9],
+      [2300, 12],
+      [-500, 22],
+      [-1, 25],
+    ],
+  )
+
+  // ---------------------------------------------------------------- S
+  let S = 0
+  for (const r of roads) {
+    r.from = S
+    S += Math.ceil((r.L + PAD) / 420) * 420 // the decks are 42 m long, on every road
+  }
+  const total = S
+  const road = (S) => {
+    let r = roads[0]
+    for (const q of roads) if (S >= q.from - PAD / 2) r = q
+    return r
+  }
+  const at = (S, o) => {
+    const r = road(S)
+    return place(r, S - r.from, o)
+  }
+  const pos = (S, x, y, f = at(S)) => [f.p[0] + f.r[0] * x + f.u[0] * y, f.p[1] + f.r[1] * x + f.u[1] * y, f.p[2] + f.r[2] * x + f.u[2] * y]
+
+  // ---------------------------------------------------------------- how wide it is
+  // how far s is past a place on its road, or short of it
+  const past = (r, at, s) => (r.ring ? mod(s - at + r.L / 2, r.L) - r.L / 2 : s - at),
+    // how much there is of the left lane: 1 all of it, 0 none. It leaves with the road that branches off, and opens again after.
+    left = (r, s) => {
+      let w = 1
+      for (const f of forks) {
+        const q = f.from === r ? past(r, f.at, s) : -1
+        if (q >= 0) w = Math.min(w, sm(95, 180, q))
+        if (f.road === r) w = Math.min(w, sm(30, 130, s))
+      }
+      for (const j of joins) {
+        const q = j.into === r ? past(r, j.at, s) : 1
+        if (q < 0) w = Math.min(w, sm(95, 180, -q))
+        if (j.road === r) w = Math.min(w, sm(30, 130, r.L - s))
+      }
+      return w
+    },
+    // Where a road splits or two come together: which, how far along the common piece, and how far apart the lines are by then.
+    throat = (r, s) => {
+      for (const [list, main, sign] of [
+        [forks, 'from', 1],
+        [joins, 'into', -1],
+      ])
+        for (const f of list) {
+          const q = f[main] === r ? past(r, f.at, s) * sign : f.road === r ? (sign > 0 ? s : r.L - s) : -1
+          if (q >= 0 && q < OPEN) return { fork: f, main: f[main] === r, q, wide: APART * q * q }
+        }
+      return null
+    }
+  // the feet of the walls to the left and the right, as d
+  const walls = (r, s) => {
+    const t = throat(r, s),
+      // the first metres after the nose, two walls share what room there is between the lines
+      squeeze = (list, main) => {
+        for (const [l, m, sign] of [
+          [forks, 'from', 1],
+          [joins, 'into', -1],
+        ])
+          for (const f of l) {
+            const q = (main ? f[m] === r : f.road === r) ? (main ? past(r, f.at, s) * sign : sign > 0 ? s : r.L - s) : -1
+            if (q >= OPEN && q < 60) return Math.min(KERB, APART * q * q * 0.42)
+          }
+        return KERB
+      },
+      lines = [-EDGE * left(r, s), EDGE]
+    if (!t) return [lines[0] - squeeze(null, true), lines[1] + squeeze(null, false)]
+    const other = t.main ? -EDGE * left(t.fork.road, t.fork.from ? t.q : t.fork.road.L - t.q) : EDGE
+    return t.main ? [-LANE - t.wide + other - KERB, lines[1] + KERB] : [lines[0] - KERB, LANE + t.wide + EDGE + KERB]
+  }
+
+  // The same for a point x metres ahead of S or behind it, d to the right. If a nose lies in between, d says which side of it.
+  const room = (S, x, d) => {
+    const r = road(S),
+      s = S - r.from,
+      to = s + x,
+      over = (q, off) => walls(...q).map((v) => v + off)
+    for (const f of forks) {
+      if (f.from === r) {
+        const q = past(r, f.at, to)
+        if (x > 0 && q > OPEN && q - x <= OPEN && d < -APART * q * q * 0.5) return over([f.road, q], -LANE - APART * q * q)
+      }
+      if (f.road === r && to < 0) return over([f.from, f.at + to], LANE)
+    }
+    for (const j of joins) {
+      if (j.into === r) {
+        const q = -past(r, j.at, to)
+        if (x < 0 && q > OPEN && q + x <= OPEN && d < -APART * q * q * 0.5) return over([j.road, j.road.L - q], -LANE - APART * q * q)
+      }
+      if (j.road === r && to > r.L) return over([j.into, j.at + to - r.L], LANE)
+    }
+    return walls(r, r.ring ? mod(to, r.L) : to)
+  }
+
+  // ---------------------------------------------------------------- getting about
+  // ds metres further along from S. Where a road splits, `turn` says whether to leave it.
+  const go = (S, ds, turn = false) => {
+    let r = road(S),
+      s = S - r.from
+    for (let guard = 0; guard < 6; guard++) {
+      let to = s + ds,
+        cut = null
+      if (ds > 0 && turn)
+        for (const f of forks) {
+          if (f.from !== r) continue
+          const q = -past(r, f.at + OPEN, s)
+          if (q > 0 && q <= ds && (!cut || q < cut.q)) cut = { q, f }
+        }
+      if (cut) {
+        ds -= cut.q
+        r = cut.f.road
+        s = OPEN
+        turn = false
+        continue
+      }
+      if (r.ring) return r.from + mod(to, r.L)
+      if (to >= 0 && to <= r.L) return r.from + to
+      if (to > r.L) {
+        const j = joins.find((j) => j.road === r)
+        ds = to - r.L
+        r = j.into
+        s = j.at
+      } else {
+        const f = forks.find((f) => f.road === r)
+        ds = to
+        r = f.from
+        s = f.at
+      }
+    }
+    return r.from + s
+  }
+  // How far b is ahead of a, and how far to its right, as the road goes. Infinity if they are on different roads, or far away.
+  const FAR = [Infinity, 0]
+  const between = (Sa, da, Sb, db, far = 900) => {
+    const A = road(Sa),
+      B = road(Sb),
+      a = Sa - A.from,
+      b = Sb - B.from
+    let best = FAR
+    const see = (ds, dd) => {
+      if (Math.abs(ds) < Math.min(far, Math.abs(best[0]))) best = [ds, dd]
+    }
+    if (A === B) see(past(A, a, b), db - da)
+    for (const f of forks) {
+      // the road that branches off starts in the left lane of the other
+      if (f.from === A && f.road === B) {
+        const w = LANE + APART * Math.min(b, 90) ** 2
+        see(b - past(A, f.at, a), db - w - da)
+      }
+      if (f.from === B && f.road === A) {
+        const w = LANE + APART * Math.min(a, 90) ** 2
+        see(past(B, f.at, b) - a, db + w - da)
+      }
+    }
+    for (const j of joins) {
+      if (j.into === A && j.road === B) {
+        const w = LANE + APART * Math.min(B.L - b, 90) ** 2
+        see(b - B.L - past(A, j.at, a), db - w - da)
+      }
+      if (j.into === B && j.road === A) {
+        const w = LANE + APART * Math.min(A.L - a, 90) ** 2
+        see(past(B, j.at, b) - (a - A.L), db + w - da)
+      }
+    }
+    return best
+  }
+  // the next place where the road splits: how far off, and what turns off there. Until you are past the nose it counts as ahead.
+  const ahead = (S, far = 1200) => {
+    const r = road(S),
+      s = S - r.from
+    let best = null
+    for (const f of forks) {
+      const j = joins.find((j) => j.road === r && j.into === f.from),
+        q = f.from === r ? -past(r, f.at, s) : j ? r.L - s - past(f.from, f.at, j.at) : -Infinity
+      if (q > -OPEN && q < far && (!best || q < best.far)) best = { far: q, fork: f, here: f.from === r } // here: on this very road
+    }
+    return best
+  }
+  return {
+    roads,
+    forks,
+    joins,
+    total,
+    loop,
+    road,
+    at,
+    pos,
+    place,
+    past,
+    left,
+    throat,
+    walls,
+    room,
+    go,
+    between,
+    ahead,
+    inTunnel: (S) => ((r) => r.tunnel(S - r.from))(road(S)),
+  }
+}

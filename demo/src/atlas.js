@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import jp from './jp.woff2'
 
-// Every sign, plate, neon and gauge face, drawn once into one picture. Rects are in pixels of a 1024 square, y down.
+// Every sign, plate, neon and gauge face, drawn once into one picture of 2048 by 1024. Rects are in its pixels, y down.
 export const R = {
   signA: [0, 0, 512, 256],
   signB: [512, 0, 512, 256],
@@ -39,10 +39,31 @@ export const R = {
   radio: [896, 768, 128, 64],
   clock: [896, 832, 128, 64],
   white: [1000, 1000, 16, 16],
+  // the right half: which way to go where the road splits, and the signs of the tall part of town
+  toBay: [1024, 0, 512, 256],
+  toCity: [1536, 0, 512, 256],
+  toTowers: [1024, 256, 512, 256],
+  merge: [1536, 256, 256, 256],
+  narrow: [1792, 256, 256, 256],
+  v6: [1024, 512, 64, 256],
+  v7: [1088, 512, 64, 256],
+  v8: [1152, 512, 64, 256],
+  v9: [1216, 512, 64, 256],
+  v10: [1280, 512, 64, 256],
+  v11: [1344, 512, 64, 256],
+  r0: [1408, 512, 256, 128],
+  r1: [1664, 512, 256, 128],
+  r2: [1408, 640, 256, 128],
+  r3: [1664, 640, 256, 128],
+  m800: [1920, 512, 128, 32],
+  m400: [1920, 544, 128, 32],
+  r4: [1024, 768, 256, 128],
+  r5: [1280, 768, 256, 128],
+  wind: [1536, 768, 256, 128],
 }
 export const uvOf = (n, pad = 1.5) => {
   const [x, y, w, h] = R[n]
-  return [(x + pad) / 1024, (y + pad) / 1024, (x + w - pad) / 1024, (y + h - pad) / 1024]
+  return [(x + pad) / 2048, (y + pad) / 1024, (x + w - pad) / 2048, (y + h - pad) / 1024]
 }
 
 export async function makeAtlas() {
@@ -56,10 +77,11 @@ export async function makeAtlas() {
     /* the system's own font will do */
   }
   const c = document.createElement('canvas')
-  c.width = c.height = 1024
+  c.width = 2048
+  c.height = 1024
   const g = c.getContext('2d')
   g.fillStyle = '#000'
-  g.fillRect(0, 0, 1024, 1024)
+  g.fillRect(0, 0, 2048, 1024)
   const at = (n, f) => {
     const [x, y, w, h] = R[n]
     g.save()
@@ -122,6 +144,71 @@ export async function makeAtlas() {
     txt('出口', w / 2, 82, 100, '#f4f7f2')
     txt('芝公園', w / 2, 176, 56, '#f4f7f2')
   })
+  const goes = (n, name, latin, px, left) =>
+    at(n, (w, h) => {
+      board(w, h)
+      const x = left ? 302 : 212
+      txt(name, x, 92, px, '#f4f7f2')
+      txt(latin, x, 188, 50, '#f4f7f2', E)
+      if (left) arrow(82, 126, 74, -0.72)
+      else arrow(452, 130, 78, 0)
+    })
+  goes('toBay', '湾岸線', 'Bayshore', 112, true)
+  goes('toTowers', '新宿', 'Shinjuku', 118, true)
+  goes('toCity', '都心環状', 'Inner Loop', 92, false)
+  for (const [n, s] of [
+    ['m800', '800 m'],
+    ['m400', '400 m'],
+  ])
+    at(n, (w, h) => {
+      g.fillStyle = '#e9efe8'
+      g.fillRect(0, 0, w, h)
+      g.fillStyle = '#0b5a37'
+      g.fillRect(2, 2, w - 4, h - 4)
+      txt(s, w / 2, h / 2 + 1, 23, '#f4f7f2', E)
+    })
+  // the yellow diamonds: a road that comes in from the left, and a left lane that stops
+  const warn = (n, f) =>
+    at(n, (w, h) => {
+      for (const [r, col] of [
+        [126, '#14110a'],
+        [119, '#e8b21c'],
+        [112, '#14110a'],
+        [106, '#e8b21c'],
+      ]) {
+        g.fillStyle = col
+        g.beginPath()
+        g.moveTo(w / 2, h / 2 - r)
+        g.lineTo(w / 2 + r, h / 2)
+        g.lineTo(w / 2, h / 2 + r)
+        g.lineTo(w / 2 - r, h / 2)
+        g.fill()
+      }
+      g.strokeStyle = g.fillStyle = '#14110a'
+      g.lineWidth = 17
+      f()
+    })
+  const line = (...p) => {
+    g.beginPath()
+    p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
+    g.stroke()
+  }
+  warn('merge', () => {
+    line([142, 196], [142, 92])
+    line([84, 178], [84, 158], [138, 112])
+    g.beginPath()
+    g.moveTo(142, 52)
+    g.lineTo(168, 98)
+    g.lineTo(116, 98)
+    g.fill()
+  })
+  warn('narrow', () => {
+    line([164, 196], [164, 62])
+    line([92, 190], [92, 142], [122, 104], [122, 66])
+    g.lineWidth = 7
+    line([143, 188], [143, 166])
+    line([143, 148], [143, 126])
+  })
   const dots = (w, h) => {
     g.fillStyle = 'rgba(0,0,0,.72)'
     for (let i = 0; i < w; i += 4) g.fillRect(i, 0, 1.4, h)
@@ -133,6 +220,10 @@ export async function makeAtlas() {
   })
   at('led2', (w, h) => {
     txt('渋滞なし', w / 2, h / 2 + 2, 60, '#ffb03a')
+    dots(w, h)
+  })
+  at('wind', (w, h) => {
+    txt('横風注意', w / 2, h / 2 + 2, 60, '#ff9a2a')
     dots(w, h)
   })
   const plate = (a, b, green) => (w, h) => {
@@ -196,6 +287,12 @@ export async function makeAtlas() {
     ['ビデオ', '#58c8ff'],
     ['ボウリング', '#7dff9a'],
     ['喫茶', '#fff0c8'],
+    ['居酒屋', '#ff5030'],
+    ['パチンコ', '#ff4fd0'],
+    ['ラーメン', '#ffd24a'],
+    ['ビリヤード', '#52ffb4'],
+    ['スナック', '#b48cff'],
+    ['ディスコ', '#4fb4ff'],
   ]
   V.forEach(([s, col], i) =>
     at('v' + i, (w, h) => {
@@ -247,6 +344,24 @@ export async function makeAtlas() {
     g.fillRect(20, 84, w - 40, 6)
     txt('BOWL & SAUNA', w / 2, 108, 24, '#7a1420', E)
   })
+  // the big ones up on the roofs: who had money in 1993
+  ;[
+    ['ビール', '#ffffff', '#c8161d', 78],
+    ['カメラ', '#ffe23a', '#0c3fb0', 74],
+    ['電器', '#ffffff', '#0a7a3c', 88],
+    ['銀行', '#d6ecff', '#0a2a66', 88],
+    ['証券', '#ffd9a0', '#5a0f14', 88],
+    ['時計', '#ff5a3a', '#0a0a0c', 88],
+  ].forEach(([s, ink, ground, px], i) =>
+    at('r' + i, (w, h) => {
+      g.fillStyle = ground
+      g.fillRect(0, 0, w, h)
+      g.strokeStyle = ink
+      g.lineWidth = 4
+      g.strokeRect(7, 7, w - 14, h - 14)
+      txt(s, w / 2, h / 2 + 3, px, ink)
+    }),
+  )
   const face = (n, lab, steps, major, sub, red, tint) =>
     at(n, (w) => {
       const q = w / 2
@@ -265,7 +380,14 @@ export async function makeAtlas() {
         g.lineTo(Math.sin(A) * r1, -Math.cos(A) * r1)
         g.stroke()
         if (big && w > 200)
-          txt(String((i / sub) * major), Math.sin(A) * q * 0.64, -Math.cos(A) * q * 0.64, w * 0.088, red !== null && t >= red ? '#ff5a3a' : tint, E)
+          txt(
+            String((i / sub) * major),
+            Math.sin(A) * q * 0.64,
+            -Math.cos(A) * q * 0.64,
+            w * 0.088,
+            red !== null && t >= red ? '#ff5a3a' : tint,
+            E,
+          )
       }
       txt(lab, 0, q * 0.48, w * (w > 200 ? 0.07 : 0.15), tint, E)
     })

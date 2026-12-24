@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { mod } from './path.js'
+import { mod, LANE, OPEN, APART } from './roads.js'
+import { Drive, CAR } from './drive.js'
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   lerp = (a, b, t) => a + (b - a) * t,
@@ -19,7 +20,14 @@ export const COUPES = 2,
   TRUCKS = 8,
   ROWS = COUPES + SEDANS + TRUCKS
 // Which car a model draws stands in a table of slots: [first slot, how many]. The close ones get the detailed model, the rest a plain one.
-export const SLOTS = { coupe: [0, COUPES], sedan: [2, 3], sedanFar: [5, SEDANS], truck: [16, 2], truckFar: [18, TRUCKS], coupeFar: [26, COUPES] }
+export const SLOTS = {
+  coupe: [0, COUPES],
+  sedan: [2, 3],
+  sedanFar: [5, SEDANS],
+  truck: [16, 2],
+  truckFar: [18, TRUCKS],
+  coupeFar: [26, COUPES],
+}
 export const NOBODY = 63 // a row of the table far below the road
 const PAINT = [
     [0.78, 0.78, 0.75], // white, white and white again: it was that decade
@@ -37,16 +45,22 @@ const PAINT = [
     [0.12, 0.16, 0.42],
   ]
 
+const L = -LANE / 2, // the middle of the left lane, and of the right one
+  R = LANE / 2,
+  MASS = [1300, 1350, 5200], // of a coupe, a saloon, a truck
+  HALF = [2.2, 2.32, 3.4], // half its length and half its width
+  WIDE = [0.86, 0.85, 1.08]
+
 export class Sim {
-  constructor(path, dynData, sh) {
-    this.path = path
+  constructor(net, dynData, sh) {
+    this.net = net
     this.D = dynData
     this.sh = sh
     this.view = 'inside'
     this.t = 0
     this.auto = true
     this.idle = 99
-    this.input = { steer: 0, gas: 0, brake: 0 }
+    this.input = { steer: 0, gas: 0, brake: 0, shift: 0, keys: false }
     this.head = [0, 0] // the right stick: how far you turn your head to the right, and up
     this.jolt = 0
     this.shake = 0
@@ -57,6 +71,8 @@ export class Sim {
     this.fov = 70
     this.meter = [0.052, 0.045, 0.1]
     this.maxGain = 1 / 25
+    this.drive = new Drive()
+    this.pace = 31 // how fast the car likes to go when it drives itself
     const mk = (row, type, o) => ({
       row,
       type,
@@ -67,7 +83,7 @@ export class Sim {
       brake: 0,
       on: 1,
       dir: 1,
-      lane: -1.72,
+      lane: L,
       col: PAINT[row % PAINT.length],
       roll: 0,
       pitch: 0,
@@ -80,24 +96,28 @@ export class Sim {
       flake: 0,
       rim: [0.4, 0.4, 0.42],
       plate: [0, 0],
+      wait: 0,
+      hurt: 0,
       ...o,
     })
-    this.me = mk(0, 0, { s: 560, d: 1.72, lane: 1.72, v: 50, col: [0.115, 0.125, 0.15], flake: 1, rim: [0.34, 0.3, 0.24] })
-    this.rival = mk(1, 0, { s: 590, d: -1.72, v: 50, col: [0.17, 0.19, 0.23], flake: 1, kind: 2, plate: [0.25, 0] })
-    this.chase = { s: 548, d: 1.0, v: 50, vd: 0, dir: 1, type: 0, roll: 0, pitch: 0 }
-    this.cars = [this.me, this.rival]
+    const s0 = net.loop.from + 560
+    this.me = mk(0, 0, { s: s0, d: R, lane: R, v: 31, psi: 0, col: [0.115, 0.125, 0.15], flake: 1, rim: [0.34, 0.3, 0.24] })
+    // the other coupe: somebody who is out tonight as well, and likes your company
+    this.friend = mk(1, 0, { s: s0 + 26, d: L, v: 31, col: [0.17, 0.19, 0.23], flake: 1, kind: 2, plate: [0.125, 0] })
+    this.mood = { spot: 24, beside: false, until: 14, n: 0 }
+    this.chase = { s: s0 - 12, d: 1.0, v: 31, vd: 0, dir: 1, type: 0, roll: 0, pitch: 0 }
+    this.cars = [this.me, this.friend]
     for (let i = 0; i < SEDANS; i++) {
       const op = i >= 5
       this.cars.push(
         mk(2 + i, 1, {
           dir: op ? -1 : 1,
-          s: 560 + (op ? (i - 4) * 124 : 95 + i * 118),
-          d: 0,
-          lane: i % 2 ? 1.72 : -1.72,
-          v: op ? 26 : 22 + (i % 3) * 2,
+          s: s0 + (op ? (i - 4) * 124 : 95 + i * 118),
+          lane: i % 2 ? R : L,
+          own: op ? 26 : 23.5 + (i % 3) * 1.8, // the speed it likes
           ...(i % 3 === 0
-            ? { kind: 1, col: TAXI[(i / 3) % 4], plate: [((i / 3) % 2) / 8, 1 / 16] }
-            : { kind: 2, col: PAINT[i % PAINT.length], flake: PAINT[i % PAINT.length][0] > 0.7 ? 0 : 1, plate: [(i % 3) / 8, 0] }),
+            ? { kind: 1, col: TAXI[(i / 3) % 4], plate: [((i / 3) % 2) / 16, 1 / 16] }
+            : { kind: 2, col: PAINT[i % PAINT.length], flake: PAINT[i % PAINT.length][0] > 0.7 ? 0 : 1, plate: [(i % 3) / 16, 0] }),
           rim: [0.42, 0.42, 0.44],
         }),
       )
@@ -107,20 +127,22 @@ export class Sim {
       this.cars.push(
         mk(2 + SEDANS + i, 2, {
           dir: op ? -1 : 1,
-          s: 560 + (op ? 62 + (i - 1) * 124 : 215 + i * 260),
-          lane: -1.72,
-          v: op ? 24 : 21 + i,
+          s: s0 + (op ? 62 + (i - 1) * 124 : 215 + i * 260),
+          own: op ? 24 : 21.5 + i,
           col: PAINT[(i * 3) % 7],
           kind: i % 3 === 1 ? 2 : 1,
-          plate: [(i % 3) / 8, 0],
+          plate: [(i % 3) / 16, 0],
           rim: [0.5, 0.5, 0.48],
         }),
       )
     }
-    for (const c of this.cars) if (c !== this.me && c !== this.rival) c.d = c.lane
-    this.steer = 0
-    this.rpm = 5200
-    this.gear = 3
+    for (const c of this.cars)
+      if (c !== this.me && c !== this.friend) {
+        c.d = c.lane
+        c.v = c.own
+      }
+    this.drive.roll_at(31)
+    this.line = { d: R, v: 0, lane: R }
     this.op = { yaw: 0, pitch: 0, roll: 0, zoom: 70, look: 'road', until: 9, x: 0, y: 0, z: 0, foc: 18 }
     this.prev = null
     this.cur = null
@@ -142,23 +164,29 @@ export class Sim {
     this.prev = null
     this.step(1 / 60)
   }
-  // put the whole race somewhere else on the road
-  jump(s) {
-    const L = this.path.L,
-      k = s - this.me.s
-    for (const c of this.cars) c.s = mod(c.s + k, L)
-    this.chase.s = mod(this.chase.s + k, L)
-    for (const c of [this.me, this.rival, this.chase]) c.v = Math.min(c.v, this.limit(c.s, 10.5, 70))
-    this.tun = this.path.inTunnel(s) ? 1 : 0
+  // put everybody somewhere else: S, and in which lane you are
+  jump(S, d = this.me.d > 0 ? R : L) {
+    const { net, me, friend } = this,
+      v = Math.min(this.pace, this.cap(S, 3.4, 40))
+    Object.assign(me, { s: S, d, lane: d, v, vd: 0, psi: 0 })
+    this.drive.roll_at(v)
+    this.line = { d, v: 0, lane: d }
+    Object.assign(friend, { s: net.go(S, 26), d: -d, lane: -d, v, vd: 0, off: false, over: undefined, vo: 0 })
+    Object.assign(this.chase, { s: net.go(S, -12), d: d * 0.6, v, vd: 0 })
+    let i = 0
+    for (const c of this.cars) if (c !== me && c !== friend) this.place(c, 90 + 52 * i++, 60)
+    this.tun = net.inTunnel(S) ? 1 : 0
     this.step(1 / 60)
     this.step(1 / 60)
   }
-  // fastest a car can go here and still make the bends ahead
-  limit(s, grip, top) {
+
+  // ---------------------------------------------------------------- what drivers look at
+  // fastest a car can go here and still make the bends ahead, with so much pull to the side
+  cap(S, pull, top, leave = false) {
     let v = top
     for (let a = 0; a < 190; a += 10) {
-      const k = Math.abs(this.path.at(s + a).k)
-      if (k > 0.0004) v = Math.min(v, Math.sqrt(grip / k + 2 * 7 * a))
+      const k = Math.abs(this.net.at(this.net.go(S, a, leave)).k)
+      if (k > 0.0004) v = Math.min(v, Math.sqrt(pull / k + 2 * 3.5 * a))
     }
     return v
   }
@@ -166,60 +194,483 @@ export class Sim {
   get traffic() {
     return this.view === 'behind' ? [...this.cars, this.chase] : this.cars
   }
+  // how far it is to the next car in a lane or right in front of it, and how fast that one goes
   gapAhead(c, lane, range = 120) {
     let g = range,
       v = 99
     for (const o of this.traffic) {
-      if (o === c || o.dir !== c.dir) continue
-      const ds = mod(o.s - c.s + this.path.L / 2, this.path.L) - this.path.L / 2
-      const len = o.type === 2 ? 6 : 4.6
-      if (ds > -len && Math.abs(o.d - lane) < 1.7 && ds - len < g) {
+      if (o === c || o.dir !== c.dir || o.off) continue
+      const [ds, dd] = this.net.between(c.s, c.d, o.s, o.d, range + 12),
+        len = HALF[c.type] + HALF[o.type]
+      if (ds > 0 && (Math.abs(c.d + dd - lane) < 1.75 || Math.abs(dd) < WIDE[c.type] + WIDE[o.type] + 0.1) && ds - len < g) {
         g = ds - len
         v = o.v
       }
     }
     return [g, v]
   }
-  clear(c, lane, r) {
-    return !this.traffic.some(
-      (o) => o !== c && o.dir === c.dir && Math.abs(mod(o.s - c.s + this.path.L / 2, this.path.L) - this.path.L / 2) < r && Math.abs(o.d - lane) < 2,
-    )
+  // What a driver does about the car in front: g metres to it, v its speed. Most people keep `secs` of road between, look
+  // at how fast they are closing in, and brake long before it would be needed.
+  behind(c, g, v, secs, keen) {
+    const want = 3.5 + Math.max(0, c.v * secs + (c.v * (c.v - v)) / (2 * Math.sqrt(keen * 4)))
+    return keen * (1 - (want / Math.max(0.5, g)) ** 2)
   }
+  // nobody in that lane, from r metres behind to r ahead, and nobody coming up too fast
+  clear(c, lane, r) {
+    return !this.traffic.some((o) => {
+      if (o === c || o.dir !== c.dir || o.off) return false
+      const [ds, dd] = this.net.between(c.s, c.d, o.s, o.d, 90)
+      return Math.abs(c.d + dd - lane) < 2 && ds > -r - Math.max(0, o.v - c.v) * 1.6 && ds < r + Math.max(0, c.v - o.v) * 1.2
+    })
+  }
+  // Where the road splits, the left lane already leads away: how far over it is here, and how much further for every metre.
+  bent(c, leave) {
+    const r = this.net.road(c.s),
+      t = leave && this.net.throat(r, c.s - r.from)
+    return t && t.main && t.fork.from ? [-t.wide, -2 * APART * t.q] : [0, 0]
+  }
+  // moves a car towards its lane. `over` is where it is between the lanes, so a lane that bends off takes it along.
+  slide(c, leave, dt, quick, most) {
+    const [off, more] = this.bent(c, leave)
+    c.over ??= c.d - off
+    c.vo = ease(c.vo || 0, clamp((c.lane - c.over) * quick, -most, most), 3, dt)
+    c.over += c.vo * dt
+    c.d = c.over + off
+    c.vd = c.vo + more * c.v
+  }
+  // how much is left of the left lane: metres until it stops, for good or for those who stay on this road
+  runs(c, leave) {
+    if (c.look === undefined || c.leaves !== leave || (this.tick + c.row) % 8 === 0) {
+      c.leaves = leave
+      c.look = 999
+      const here = this.net.road(c.s)
+      for (let a = 0; a <= 240; a += 15) {
+        const S = this.net.go(c.s, a, leave),
+          r = this.net.road(S)
+        if (r !== here || (leave && this.net.throat(r, S - r.from)?.fork.from === r)) break // it turns off with you
+        if (this.net.left(r, S - r.from) < 0.94) {
+          c.look = a
+          break
+        }
+      }
+    }
+    return c.look
+  }
+  // along the road, and over to the next where it splits or ends. Says how much the new road points away from the old.
+  carry(c, ds, leave) {
+    const { net } = this,
+      a = net.road(c.s)
+    c.s = net.go(c.s, ds, leave)
+    const b = net.road(c.s)
+    if (a === b) return 0
+    // the road that turns off starts in the other's left lane, and where one joins, its right lane becomes the other's left
+    const off = net.forks.some((f) => f.from === a && f.road === b)
+    c.d += off ? LANE + APART * OPEN * OPEN : -LANE
+    if (c.over !== undefined) c.over += off ? LANE : -LANE
+    c.lane += off ? LANE : -LANE
+    return off ? 2 * APART * OPEN : 0
+  }
+
   // bring a car that has dropped out of sight back in, somewhere up the road with nothing near it
   place(c, from, span) {
+    const { net, me } = this
+    c.off = false
+    c.hurt = c.wait = 0
     for (let k = 0; k < 14; k++) {
-      const s = mod(this.me.s + from + h(this.t * 3.1 + c.row * 7.7 + k * 1.3) * span, this.path.L)
-      if (this.cars.some((o) => o !== c && o.dir === c.dir && Math.abs(mod(o.s - s + this.path.L / 2, this.path.L) - this.path.L / 2) < 34 - k))
-        continue
-      c.s = s
-      c.lane = (h(this.t * 1.7 + c.row + k) < 0.6 ? -1.72 : 1.72) * c.dir
+      const r1 = h(this.t * 3.1 + c.row * 7.7 + k * 1.3),
+        r2 = h(this.t * 1.7 + c.row + k),
+        S = net.go(me.s, from + r1 * span, r2 < 0.5),
+        r = net.road(S)
+      if (c.dir < 0 && !this.twoWay(S)) continue
+      if (this.cars.some((o) => o !== c && !o.off && o.dir === c.dir && Math.abs(net.between(S, 0, o.s, 0, 60)[0]) < 34 - k)) continue
+      c.s = S
+      c.lane = (r2 < 0.62 && net.left(r, S - r.from) > 0.99 ? L : R) * c.dir
       c.d = c.lane
-      c.ds = undefined
+      c.v = c.own * (r.name === 'towers' ? 0.82 : 1)
+      c.vd = 0
+      c.ds = c.over = undefined
+      c.vo = 0
+      c.fork = null
       return
     }
+    c.off = true
+    c.again = this.t + 2 + 3 * h(c.row + this.t)
   }
-  race(c, dt, grip, top) {
-    const other = -c.lane,
-      [g, gv] = this.gapAhead(c, c.lane),
-      [g2, gv2] = this.gapAhead(c, other),
-      off = Math.abs(c.d - c.lane),
-      until = (gap, v) => gap / Math.max(1, c.v - v)
-    if (g < c.v * 1.7 && off < 0.9 && until(g2, gv2) > until(g, gv) + 0.6 && this.clear(c, other, 7.5)) c.lane = other
-    let v = this.limit(c.s, grip, top)
-    const behind = (gap, lead) => {
-        v = Math.min(v, Math.sqrt(lead * lead + 15 * Math.max(0, gap - 3.5)))
-      },
-      side = Math.abs(c.d - c.lane)
-    const [a1, v1] = this.gapAhead(c, c.lane)
-    behind(a1, v1)
-    if (side > 1.6) {
-      const [a2, v2] = this.gapAhead(c, -c.lane)
-      if (until(a2, v2) < (side - 1.6) / 2.6 + 0.2) behind(a2, v2)
+  // is there an other side here, with traffic coming towards you?
+  twoWay(S) {
+    const r = this.net.road(S)
+    if (!r.both) return false
+    if (r.ring) return true
+    const s = S - r.from
+    return s > r.tunnels[0][1] + 40 && s < r.tunnels.at(-1)[0] - 40
+  }
+
+  // ---------------------------------------------------------------- the others
+  drivers(dt) {
+    const { net, me, friend } = this,
+      at = net.pos(me.s, me.d, 0),
+      dir = net.at(me.s).t
+    for (const c of this.cars) {
+      if (c === me || c === friend) continue
+      if (c.off) {
+        if (this.t > c.again) this.place(c, 420, c.dir > 0 ? 420 : 780)
+        continue
+      }
+      const p = net.pos(c.s, c.d, 0),
+        far = Math.hypot(p[0] - at[0], p[2] - at[2]),
+        front = (p[0] - at[0]) * dir[0] + (p[2] - at[2]) * dir[2]
+      if (far > 1350 || (far > 95 && front < -70) || (far > 380 && net.between(me.s, me.d, c.s, c.d, 1300)[0] === Infinity)) {
+        this.place(c, c.dir > 0 ? 380 : 460, c.dir > 0 ? 420 : 780)
+        continue
+      }
+      if (c.dir < 0) {
+        // the other side just comes by
+        const r = net.road(c.s)
+        c.s = r.ring ? r.from + mod(c.s - r.from - c.v * dt, r.L) : c.s - c.v * dt
+        if (!this.twoWay(c.s)) c.off = true
+        continue
+      }
+      this.going(c, dt)
     }
-    const a = clamp((v - c.v) * 2.2, -9.5, 6.8 * (1 - c.v / 95))
-    c.v = Math.max(5, c.v + a * dt)
-    c.brake = ease(c.brake, a < -2.2 ? 1 : 0, 14, dt)
-    return a
+    for (const c of this.cars) {
+      if (c === me || c.off) continue
+      const ds = net.between(me.s, me.d, c.s, c.d, 40)[0]
+      if (c.ds !== undefined && Math.abs(ds) < 9 && Math.sign(ds) !== Math.sign(c.ds))
+        this.events.push('pass' + (c.dir < 0 ? 'R' : c.type === 2 ? 'T' : 'L'))
+      c.ds = Number.isFinite(ds) ? ds : undefined
+    }
+  }
+  // one car on our side: it keeps left, passes what is slower, signals before it moves, and knows where it is going
+  going(c, dt) {
+    const { net } = this,
+      n = net.ahead(c.s, 700)
+    if (!n) c.fork = null
+    else if (c.fork !== n.fork) {
+      c.fork = n.fork
+      c.leave = h(c.row * 3.7 + this.t) < 0.42
+    } else if (n.here && n.far < 90) c.leave = c.lane < 0 // too late to change your mind: the lane you are in decides
+    const leave = !!c.fork && c.leave,
+      r = net.road(c.s),
+      own = c.own * (r.name === 'towers' ? 0.82 : r.name === 'bay' ? 1.08 : 1) * (c.hurt > 0 ? 0.55 : 1),
+      [g, gv] = this.gapAhead(c, c.lane, 70)
+    const left = this.runs(c, leave)
+    let want = L
+    if (left < 200 || (n && n.far < 480 + c.row * 9 && !(leave && n.here))) want = R
+    else if (c.lane < 0 ? g < 32 && gv < own - 1.5 : this.gapAhead(c, L, 45)[1] < own - 1.5) want = R
+    if (c.hurt > 0) want = left < 200 ? R : L
+    if (want === c.lane) c.wait = 0
+    else {
+      c.wait += dt
+      if (c.wait > 1.2 && this.clear(c, want, 11)) {
+        c.lane = want
+        c.wait = 0
+      }
+    }
+    if ((this.tick + c.row) % 10 === 0) c.most = this.cap(c.s, 2.6, 40, leave)
+    let v = Math.min(own, c.most || own)
+    // no way over, and the lane runs out: slower, until there is a gap
+    if (c.lane < 0 && left < 200) v = Math.min(v, Math.sqrt(5 * Math.max(0, left - 14)))
+    const a = clamp(Math.min((v - c.v) * 1.1, g < 70 ? this.behind(c, g, gv, 0.9, 1.5) : 9), -8, 1.5)
+    c.v = Math.max(0, c.v + a * dt)
+    c.brake = ease(c.brake, a < -1.1 ? 1 : 0, 12, dt)
+    c.hurt = Math.max(0, c.hurt - dt)
+    this.slide(c, leave, dt, Math.abs(c.lane - (c.over ?? c.d)) > 1 ? 0.45 : 0.9, 1.6)
+    this.carry(c, c.v * dt, leave && c.d < -0.6)
+  }
+
+  // The other coupe. Sometimes he leads, sometimes he sits in your mirror or draws level for a while. Now and then he takes
+  // another way home, and turns up again later. He goes as fast as you do: there is nothing to win.
+  company(dt) {
+    const { net, me, friend: c, mood } = this
+    if (c.off) {
+      if (this.t > c.again && !net.inTunnel(me.s)) {
+        // his lights in your mirror
+        const S = net.go(me.s, -150)
+        if (net.between(S, 0, me.s, 0, 300)[0] < 200 && this.clear({ ...c, s: S, d: R, off: false }, R, 12)) {
+          Object.assign(c, { s: S, d: R, lane: R, v: me.v + 7, vd: 0, off: false, over: undefined, vo: 0 })
+          Object.assign(mood, { spot: -14, beside: false, until: this.t + 25 })
+        } else c.again = this.t + 4
+      }
+      return
+    }
+    const [gap] = net.between(me.s, me.d, c.s, c.d, 1200)
+    if (this.t > mood.until) {
+      const k = h(++mood.n * 5.3 + 0.7)
+      Object.assign(mood, {
+        beside: k > 0.36 && k < 0.6,
+        spot: k < 0.36 ? 24 : k < 0.6 ? 1.5 : k < 0.85 ? -15 : 48,
+        until: this.t + 22 + 26 * h(mood.n * 3.1),
+      })
+      mood.part = h(mood.n * 9.7) < 0.22
+    }
+    // he watches which way you will go, and mostly he goes the same
+    const n = net.ahead(c.s, 420),
+      mine = net.ahead(me.s, 500)
+    let leave = false
+    if (n) {
+      leave = net.road(me.s) === n.fork.road || (mine?.fork === n.fork ? me.d < 0 : false)
+      if (mood.part) leave = !leave
+    }
+    const lost = gap === Infinity || Math.abs(gap) > 900,
+      p = net.pos(c.s, c.d, 0),
+      q = net.pos(me.s, me.d, 0)
+    if ((lost && Math.hypot(p[0] - q[0], p[2] - q[2]) > 420) || (gap < -260 && gap > -Infinity)) {
+      c.off = true
+      c.again = this.t + 25 + 40 * h(this.t)
+      mood.part = false
+      return
+    }
+    if (n?.here && n.far < 80) leave = c.lane < 0
+    const left = this.runs(c, leave),
+      // nobody sits beside you where you may want to change lanes
+      beside = mood.beside && !(mine && mine.far < 700) && this.runs(me, me.d < 0) > 239,
+      film = this.view === 'behind' // then there is a car with a camera where he would sit behind you
+    let spot = mood.beside && !beside ? -15 : mood.spot
+    if (film && spot < 0) spot = 30
+    let want = beside || (film && gap < 8) ? (me.d < 0 ? R : L) : me.lane
+    if (left < 200) want = R
+    else if (n && n.far < 330) want = leave && n.here ? L : R
+    const [g, gv] = this.gapAhead(c, c.lane, 90)
+    if (g < c.v * 0.9 && gv < me.v - 2 && !(n && n.far < 330)) want = -c.lane
+    if (want !== c.lane && Math.abs(c.d - c.lane) < 0.4 && !(want < 0 && left < 200) && this.clear(c, want, 6.5)) c.lane = want
+    if (this.tick % 6 === 1) c.most = this.cap(c.s, 6.2, 66, leave)
+    let v = lost ? me.v : me.v + clamp((spot - gap) * 0.24, -9, 9)
+    v = Math.min(clamp(v, 12, 66), c.most || 40)
+    if (c.lane < 0 && left < 200) v = Math.min(v, Math.sqrt(8 * Math.max(0, left - 14)))
+    const a = clamp(Math.min((v - c.v) * 1.5, g < 80 ? this.behind(c, g, gv, 0.28, 4) : 9), -9, 4.6 * (1 - c.v / 90))
+    c.v = Math.max(0, c.v + a * dt)
+    c.brake = ease(c.brake, a < -1.6 ? 1 : 0, 14, dt)
+    this.slide(c, leave, dt, 0.8, 2.3)
+    this.carry(c, c.v * dt, leave && c.d < -0.6)
+  }
+
+  // the car behind, for the second camera. It is a car like any other: it keeps clear of whoever is next to it.
+  follow(dt) {
+    const { net, me, chase: ch } = this
+    let [cg] = net.between(ch.s, ch.d, me.s, me.d, 200)
+    if (cg === Infinity || Math.abs(cg) > 80) {
+      Object.assign(ch, { s: net.go(me.s, -12), d: me.d * 0.75, v: me.v })
+      cg = 12
+    }
+    ch.v = Math.max(0, me.v + (cg - (9.5 + me.v * 0.045)) * 1.4)
+    let side = clamp(me.d * 0.75, -2.4, 2.4),
+      tight = false
+    for (const c of this.cars) {
+      if (c === me || c.dir < 0 || c.off) continue
+      const [ds, dd] = net.between(ch.s, ch.d, c.s, c.d, 60),
+        len = 2.3 + HALF[c.type] + 0.8,
+        room = c.type === 2 ? 2.3 : 2.05,
+        x = ch.d + dd
+      if (ds < -len - Math.max(0, c.v - ch.v) * 1.2 || ds > len + Math.max(0, ch.v - c.v) * 1.2) continue
+      if (Math.abs(side - x) < room) {
+        tight = true
+        side = x > 0 ? x - room : x + room
+      }
+      if (ds > 0 && Math.abs(dd) < room - 0.15) ch.v = Math.min(ch.v, Math.sqrt(c.v * c.v + 18 * Math.max(0, ds - len)))
+    }
+    const r = net.road(ch.s),
+      [a, b] = net.walls(r, ch.s - r.from),
+      was = ch.d
+    ch.d = clamp(ease(ch.d, clamp(side, a + 1.1, b - 1.1), tight ? 4 : 1.3, dt), was - 3.6 * dt, was + 3.6 * dt)
+    this.carry(
+      ch,
+      ch.v * dt,
+      net.forks.some((f) => f.from === r && f.road === net.road(me.s)),
+    )
+  }
+
+  // ---------------------------------------------------------------- your car
+  // the road under it moves along, and it may touch what is beside it
+  roll_on(dt) {
+    const { net, me, drive: D } = this,
+      n = 4,
+      h = dt / n
+    let along = 0
+    for (let k = 0; k < n; k++) {
+      const c = Math.cos(me.psi),
+        s = Math.sin(me.psi),
+        bend = net.at(me.s).k,
+        ds = ((D.u * c - D.w * s) * h) / (1 - bend * me.d)
+      me.d += (D.u * s + D.w * c) * h
+      me.psi += D.r * h - bend * ds
+      along += ds
+      if (ds >= 0) {
+        const was = net.road(me.s),
+          d = me.d
+        me.psi += this.carry(me, ds, me.d < -0.6)
+        if (net.road(me.s) !== was) {
+          this.line.d += me.d > d ? LANE : -LANE
+          this.line.lane += me.d > d ? LANE : -LANE
+        }
+      } else me.s = net.go(me.s, ds)
+      this.walls(h)
+    }
+    me.psi = mod(me.psi + Math.PI, 2 * Math.PI) - Math.PI
+    me.vd = D.u * Math.sin(me.psi) + D.w * Math.cos(me.psi)
+    me.v = along / dt
+    me.lane = me.d > 0 ? R : L
+  }
+  // speed as the road sees it: along it and across, and back again
+  get flow() {
+    const { me, drive: D } = this,
+      c = Math.cos(me.psi),
+      s = Math.sin(me.psi)
+    return [D.u * c - D.w * s, D.u * s + D.w * c]
+  }
+  set flow([a, b]) {
+    const { me, drive: D } = this,
+      c = Math.cos(me.psi),
+      s = Math.sin(me.psi)
+    D.u = a * c + b * s
+    D.w = -a * s + b * c
+  }
+  // a knock at a place on the car: x ahead and y to the right as the road goes, a push along and across it
+  knock(x, y, a, b) {
+    const D = this.drive,
+      f = this.flow
+    this.flow = [f[0] + a / CAR.mass, f[1] + b / CAR.mass]
+    D.r += (x * b - y * a) / CAR.swing
+  }
+  walls(h) {
+    const { net, me, drive: D } = this,
+      c = Math.cos(me.psi),
+      s = Math.sin(me.psi)
+    for (const [x, y] of [
+      [2.15, 0.84],
+      [2.15, -0.84],
+      [-2.1, 0.84],
+      [-2.1, -0.84],
+    ]) {
+      const X = x * c - y * s,
+        Y = x * s + y * c,
+        at = me.d + Y,
+        [a, b] = net.room(me.s, X, at),
+        over = at < a ? at - a : at > b ? at - b : 0
+      if (!over) continue
+      const f = this.flow,
+        va = f[0] - D.r * Y,
+        vb = f[1] + D.r * X,
+        nose = Math.abs(over) > 0.45 // the end of a wall, met head on
+      if (nose && va > 3) {
+        const hard = clamp(Math.abs(over) / 0.9, 0.3, 1)
+        this.knock(X, Y, -CAR.mass * va * 0.55 * hard, -Math.sign(over) * CAR.mass * 1.4)
+        this.bang(0.5 + va * 0.03 * hard, 'wall')
+      }
+      me.d -= clamp(over, -4 * h, 4 * h)
+      if (vb * over <= 0) continue
+      const push = (-1.22 * vb) / (1 / CAR.mass + (X * X) / CAR.swing),
+        rub = clamp(-va * CAR.mass * 0.3, -Math.abs(push) * 0.32, Math.abs(push) * 0.32)
+      this.knock(X, Y, rub, push)
+      if (Math.abs(vb) > 0.12) {
+        this.bang(clamp(0.12 + Math.abs(vb) * 0.14, 0, 1.2), 'wall')
+        this.scraped = Math.max(this.scraped || 0, Math.abs(vb))
+      }
+      this.rub = 0.12
+    }
+  }
+  // other cars are as solid as you are
+  touch(dt) {
+    const { net, me, drive: D } = this
+    for (const c of this.cars) {
+      if (c === me || c.dir < 0 || c.off) continue
+      const [ds, dd] = net.between(me.s, me.d, c.s, c.d, 14)
+      if (ds === Infinity) continue
+      const co = Math.abs(Math.cos(me.psi)),
+        si = Math.abs(Math.sin(me.psi)),
+        hx = 2.2 * co + 0.86 * si,
+        hy = 2.2 * si + 0.86 * co,
+        la = HALF[c.type],
+        wb = WIDE[c.type],
+        ox = hx + la - Math.abs(ds),
+        oy = hy + wb - Math.abs(dd)
+      if (ox <= 0 || oy <= 0) continue
+      const m = MASS[c.type],
+        X = clamp((Math.max(-hx, ds - la) + Math.min(hx, ds + la)) / 2, -2.2, 2.2),
+        Y = clamp((Math.max(-hy, dd - wb) + Math.min(hy, dd + wb)) / 2, -1, 1),
+        f = this.flow,
+        rel = [f[0] - D.r * Y - c.v, f[1] + D.r * X - c.vd]
+      if (ox < oy * 1.6) {
+        // nose to tail
+        const to = Math.sign(ds) || 1
+        me.s = net.go(me.s, -to * Math.min(ox, 5 * dt) * 0.7)
+        if (rel[0] * to > 0) {
+          const j = (1.15 * rel[0]) / (1 / CAR.mass + 1 / m + (Y * Y) / CAR.swing)
+          this.knock(X, Y, -j, 0)
+          c.v = Math.max(0, c.v + j / m)
+          this.hit(c, Math.abs(rel[0]), ds > 0 ? 'rear' : 'front')
+        }
+      } else {
+        const to = Math.sign(dd) || 1
+        me.d -= to * Math.min(oy, 3 * dt) * 0.6
+        c.d += to * Math.min(oy, 3 * dt) * 0.4
+        if (rel[1] * to > 0) {
+          const j = (1.2 * rel[1]) / (1 / CAR.mass + 1 / m + (X * X) / CAR.swing),
+            rub = clamp(rel[0] * 200, -Math.abs(j) * 0.3, Math.abs(j) * 0.3)
+          this.knock(X, Y, -rub, -j)
+          c.vd += (j / m) * 0.8
+          c.v = Math.max(0, c.v + rub / m)
+          this.hit(c, Math.abs(rel[1]) * 1.5, 'side')
+        }
+      }
+    }
+  }
+  hit(c, hard, how) {
+    if (hard < 0.35) return
+    this.bang(clamp(0.1 + hard * 0.07, 0, 1.3), 'car')
+    this.bumped = { car: c, hard, how, t: this.t }
+    if (hard > 1.2) c.hurt = Math.max(c.hurt, 5 + hard)
+    c.brake = 1
+  }
+
+  // Nobody at the wheel: a calm driver who keeps left, passes what is slower, and picks a way at every split.
+  pilot(dt) {
+    const { net, me, drive: D, line: q } = this,
+      v = Math.max(5, D.u),
+      n = net.ahead(me.s, 900)
+    if (!n) this.way = null
+    else if (this.way?.fork !== n.fork) this.way = { fork: n.fork, leave: h(this.t * 1.31 + n.fork.at) < 0.55 }
+    else if (n.here && n.far < 90) this.way.leave = q.lane < 0 // no gap in time: then it is the other road tonight
+    const leave = !!this.way?.leave && !!n
+    let want = L
+    const [gl, vl] = this.gapAhead(me, L, 110),
+      [gr, vr] = this.gapAhead(me, R, 110)
+    const left = this.runs(me, leave)
+    if (left < 240) want = R
+    else if (n && n.far < 560) want = leave && n.here ? L : R
+    else if (gl < v * 2.4 && vl < this.pace - 2) want = R
+    if (q.lane !== want) {
+      const g = want < 0 ? gl : gr
+      if ((g > v * 0.8 || (want < 0 ? vl : vr) > v) && this.clear(me, want, 9)) q.lane = want
+    }
+    me.lane = q.lane
+    // the line it drives moves from lane to lane in about four seconds
+    q.v += ((q.lane - q.d) * 1.45 - 2.4 * q.v) * dt
+    q.d += q.v * dt
+    if (this.tick % 5 === 0) q.most = this.cap(me.s, 3.5, this.pace + 3, leave)
+    const [g, gv] = this.gapAhead(me, q.lane, 110),
+      [off, more] = this.bent(me, leave),
+      ahead = net.at(net.go(me.s, v * 0.3, leave)).k - (off ? 2 * APART : 0),
+      bend = ahead + ((q.d + off - me.d) * 1.7 + (q.v + more * v - me.vd) * 2.5) / (v * v),
+      L0 = CAR.nose + CAR.tail
+    let to = Math.min(this.pace + 1.6 * noise(this.t * 0.05, 40), q.most ?? 99)
+    if (q.lane < 0 && left < 240) to = Math.min(to, Math.sqrt(6 * Math.max(0, left - 16)))
+    const a = clamp(Math.min((to - D.u) * 0.55, g < 90 ? this.behind(me, g, gv, 0.8, 1.5) : 9), -7, 1.3),
+      need = a + D.held_back
+    return {
+      steer: 0,
+      wheel: clamp(bend * (L0 + 0.0008 * v * v) + (bend * v - D.r) * 0.12, -0.5, 0.5),
+      gas: clamp(need / Math.max(0.8, D.reach), 0, 1),
+      brake: need < -0.45 ? clamp((-need - 0.2) / 9.4, 0, 1) : 0,
+      shift: 0,
+    }
+  }
+  // with your hands off, would it be in the wall soon?
+  wayward() {
+    const { net, me } = this,
+      r = net.road(me.s),
+      [a, b] = net.walls(r, me.s - r.from),
+      later = me.d + me.vd * 1.3 - 0.5 * net.at(me.s).k * me.v * me.v * 1.7
+    return later < a + 0.95 || later > b - 0.95 || Math.abs(me.psi) > 0.5
   }
 
   // Wheels and springs. Every joint in the road knocks the front axle first and then the rear one, and the body rocks after it.
@@ -240,171 +691,103 @@ export class Sim {
   }
 
   step(dt) {
-    const { path, me, rival } = this,
-      L = path.L
+    const { net, me, drive: D } = this
     this.t += dt
+    this.tick = (this.tick || 0) + 1
     this.prev = this.cur
     const I = this.input
-    this.idle = I.steer || I.gas || I.brake ? 0 : this.idle + dt
+    this.idle = I.steer || I.gas || I.brake || I.shift ? 0 : this.idle + dt
     if (this.idle === 0) this.auto = false
-    if (this.idle > 9) this.auto = true
-    // you, or the autopilot when nobody touches anything
-    let acc
-    if (this.auto) {
-      const gp = mod(rival.s - me.s + L / 2, L) - L / 2
-      acc = this.race(me, dt, 10.5, clamp(50 + (gp - 10) * 0.9, 34, 70))
-      const want = clamp((me.lane - me.d) * 0.85, -3.1, 3.1) * clamp(me.v / 30, 0.4, 1)
-      me.vd = ease(me.vd, want, 3.2, dt)
-      this.steer = ease(this.steer, clamp(path.at(me.s + 8).k * 60 + (want - me.vd) * 0.1 + me.vd * 0.03, -1, 1), 6, dt)
-    } else {
-      const st = clamp(I.steer, -1, 1)
-      this.steer = ease(this.steer, st, 7, dt)
-      acc = I.brake ? -11 * I.brake : I.gas * 7.5 * (1 - me.v / 84) - 0.4 - me.v * me.v * 0.0004
-      me.v = clamp(me.v + acc * dt, 0, 80)
-      const push = path.at(me.s).k * me.v * me.v
-      const slide = Math.sign(push) * Math.max(0, Math.abs(push) - 9.5) * 0.55
-      me.vd = ease(me.vd, this.steer * Math.min(7.5, me.v * 0.3) - slide, 3.4, dt)
-      me.brake = ease(me.brake, I.brake ? 1 : 0, 14, dt)
-      me.lane = me.d > 0 ? 1.72 : -1.72
+    // Let go of everything, and it drives itself again: soon if it is heading for the wall, and after a while in any case.
+    if (!this.auto && (this.idle > 9 || (this.idle > 0.7 && this.wayward()))) {
+      this.auto = true
+      D.auto = true
+      this.line = { d: me.d, v: me.vd, lane: me.d > 0 ? R : L }
+      this.way = null
     }
-    me.s = mod(me.s + me.v * dt, L)
-    me.d += me.vd * dt
-    const wall = 3.36
-    if (Math.abs(me.d) > wall) {
-      const hit = Math.abs(me.vd)
-      me.d = Math.sign(me.d) * wall
-      me.vd *= -0.25
-      me.v *= 1 - Math.min(0.12, 0.02 + hit * 0.02)
-      this.bang(0.25 + hit * 0.12, 'wall')
+    const f = net.at(me.s),
+      road = { bank: f.bank, slope: Math.asin(clamp(f.t[1], -1, 1)) * Math.cos(me.psi) }
+    // Slow and pointing at a wall, or the wrong way after a spin: the gas swings the car round. Nobody wants to do a three-point
+    // turn on an expressway.
+    const askew = Math.abs(me.psi),
+      crooked =
+        (askew > 0.3 ? Math.abs(D.u) < 6 : askew > 0.05 && this.rub > 0 && Math.abs(D.u) < 2) &&
+        Math.abs(D.w) < 3 &&
+        (this.auto || I.gas > 0.2)
+    this.swing = ease(this.swing || 0, crooked ? 1 : 0, 6, dt)
+    if (crooked) {
+      const turn = -Math.sign(me.psi) * Math.min(Math.abs(me.psi) * 2.2, 1.5) * this.swing
+      D.r = ease(D.r, turn, 12, dt)
+      me.psi += (turn - D.r) * dt
+      D.w *= 1 - 3 * dt
+      this.line = { d: me.d, v: 0, lane: me.d > 0 ? R : L }
     }
-    // the other cars
-    const gap = mod(rival.s - me.s + L / 2, L) - L / 2
-    this.gap = gap
-    this.race(rival, dt, gap < 12 ? 12.5 : 10.5, clamp(me.v + (19 - gap) * 0.55, 20, 74))
-    if (gap < -120 || gap > 260) {
-      rival.s = mod(me.s + 90, L)
-      rival.v = me.v
+    if (I.keys) Object.assign(I, { bend: f.k * D.u * Math.abs(D.u) - 9.81 * Math.sin(f.bank), askew: me.psi })
+    D.step(dt, this.auto ? this.pilot(dt) : I, road)
+    I.shift = 0
+    this.rub = Math.max(0, (this.rub || 0) - dt)
+    this.roll_on(dt)
+    this.tidy()
+    this.company(dt)
+    this.drivers(dt)
+    this.touch(dt)
+    if (!this.friend.off) this.gap = net.between(me.s, me.d, this.friend.s, this.friend.d, 1200)[0]
+    this.follow(dt)
+
+    // what the rest of the demo wants to know about it
+    for (const e of D.events) this.events.push(e)
+    D.events.length = 0
+    this.rpm = D.rpm
+    this.gear = D.gear
+    this.gas = D.gas
+    this.steer = clamp(D.wheel * 15, -2.6, 2.6)
+    this.slip = Math.max(...D.on.map((t) => t.slip))
+    const [ax, ay] = D.felt
+    this.acc = ease(this.acc || 0, ax, 9, dt)
+    this.pull = ease(this.pull || 0, ay, 9, dt)
+    me.brake = ease(me.brake, D.foot > 0.06 && D.gear > 0 ? 1 : 0, 16, dt)
+    me.roll = D.roll
+    me.pitch = D.pitch
+    const cam = this.view === 'inside' ? me : this.chase
+    for (const c of [this.friend, this.chase]) {
+      const k = net.at(c.s).k * c.v * c.v
+      c.roll = ease(c.roll, clamp(k * 0.0045, -0.05, 0.05), 5, dt)
+      c.pitch = ease(c.pitch, 0, 5, dt)
     }
-    for (const c of this.cars) {
-      if (c === me) continue
-      if (c !== rival) {
-        const ds = mod(c.s - me.s + L / 2, L) - L / 2,
-          v0 = 21 + (c.row % 5) * 1.3
-        if (c.dir > 0) {
-          const [g, gv] = this.gapAhead(c, c.lane, 60),
-            fast = c.lane > 0
-          let v1 = v0 + (fast ? 4 : 0)
-          // keep left, let the fast ones by: cars in the outer lane pull in when they can, and never drive in pairs while someone is waiting behind
-          const near = [me, rival].some((f) => {
-            const q = mod(c.s - f.s + L / 2, L) - L / 2
-            return q > 3 && q < 70 && f.v > c.v - 3
-          })
-          if (near) {
-            if (fast) {
-              if (this.clear(c, -1.72, 11) && Math.abs(c.d - c.lane) < 0.3) c.lane = -1.72
-              else v1 += 7
-            } else if (!this.clear(c, 1.72, 15)) v1 -= 5
-          }
-          c.v = ease(c.v, g < 24 ? Math.min(v1, gv) : v1, 1.1, dt)
-          if (ds < -70 || ds > 900) this.place(c, 360, 420)
-        } else if (ds < -60 || ds > 1300) this.place(c, 420, 780)
-      }
-      const vd = clamp((c.lane - c.d) * (c === rival ? 0.9 : 0.4), -3.2, 3.2)
-      c.vd = ease(c.vd, vd, 3, dt)
-      c.d += c.vd * dt
-      c.s = mod(c.s + c.v * dt * c.dir, L)
-      {
-        const ds = mod(c.s - me.s + L / 2, L) - L / 2
-        if (c.ds !== undefined && Math.abs(ds) < 9 && Math.sign(ds) !== Math.sign(c.ds) && c !== rival)
-          this.events.push('pass' + (c.dir < 0 ? 'R' : c.type === 2 ? 'T' : 'L'))
-        c.ds = ds
-      }
-      if (c.dir > 0) {
-        const ds = mod(c.s - me.s + L / 2, L) - L / 2,
-          len = c.type === 2 ? 5.4 : 4.4
-        if (Math.abs(ds) < len && Math.abs(c.d - me.d) < 1.62) {
-          const rel = me.v - c.v
-          if (Math.abs(ds) > len - 1.2) {
-            if (ds > 0) {
-              me.v = Math.max(3, c.v - 2)
-              c.v += rel * 0.4
-              me.s = mod(c.s - len, L)
-            } else c.v = Math.max(5, me.v - 2)
-          } else {
-            const p = Math.sign(me.d - c.d) || 1
-            me.d += p * 0.05
-            me.vd = p * 1.5
-            c.vd = -p
-          }
-          this.hitLog?.push([+this.t.toFixed(1), c.row, +ds.toFixed(1), +(c.d - me.d).toFixed(2), +rel.toFixed(1), +me.vd.toFixed(1)])
-          if (Math.abs(rel) > 3) this.bang(clamp(Math.abs(rel) * 0.05, 0.2, 1), 'car')
-        }
-      }
-    }
-    // the car behind, for the second camera
-    const ch = this.chase,
-      cg = mod(me.s - ch.s + L / 2, L) - L / 2
-    ch.v = Math.max(0, me.v + (cg - (9.5 + me.v * 0.045)) * 1.4)
-    if (Math.abs(cg) > 80) ch.s = mod(me.s - 12, L)
-    // It keeps to the side of whoever is next to it or about to be, and drops back when there is no room.
-    let side = clamp(me.d * 0.75, -2.4, 2.4),
-      tight = false
-    for (const c of this.cars) {
-      if (c === me || c.dir < 0) continue
-      const ds = mod(c.s - ch.s + L / 2, L) - L / 2,
-        len = (c.type === 2 ? 5.9 : 4.6) + 0.8,
-        room = c.type === 2 ? 2.3 : 2.05
-      if (ds < -len - Math.max(0, c.v - ch.v) * 1.2 || ds > len + Math.max(0, ch.v - c.v) * 1.2) continue
-      const free = c.d > 0 ? c.d - room : c.d + room
-      if (Math.abs(side - c.d) < room) {
-        tight = true
-        side = free
-      }
-      if (ds > 0 && Math.abs(ch.d - c.d) < room - 0.15) ch.v = Math.min(ch.v, Math.sqrt(c.v * c.v + 18 * Math.max(0, ds - len)))
-    }
-    ch.s = mod(ch.s + ch.v * dt, L)
-    const was = ch.d
-    ch.d = clamp(ease(ch.d, side, tight ? 4 : 1.3, dt), was - 3.6 * dt, was + 3.6 * dt)
-    // engine
-    const top = [0, 17, 28, 40, 54, 72],
-      g0 = this.gear
-    if (this.rpm > 7600 && this.gear < 5) this.gear++
-    else if (this.rpm < 4300 && this.gear > 1) this.gear--
-    if (g0 !== this.gear) this.events.push(this.gear > g0 ? 'up' : 'down')
-    this.rpm = ease(this.rpm, clamp((me.v / top[this.gear]) * 7900, 1000, 8200), 14, dt)
-    this.gas = this.auto ? clamp(acc / 3 + 0.35, 0, 1) : I.gas
-    this.acc = ease(this.acc || 0, acc, 6, dt)
-    for (const [c, sv] of [
-      [me, me.v],
-      [rival, rival.v],
-      [ch, ch.v],
-    ]) {
-      const k = path.at(c.s).k * sv * sv
-      c.roll = ease(c.roll, clamp(k * 0.0035, -0.045, 0.045), 5, dt)
-      c.pitch = ease(c.pitch, c === me ? clamp(this.acc * 0.0028, -0.03, 0.02) : 0, 5, dt)
-    }
-    const cam = this.view === 'inside' ? me : ch
     const jn = Math.floor(cam.s / 42)
     if (jn !== this.jn) {
       this.jn = jn
-      this.bump = 1
-      this.events.push('joint')
+      this.bump = cam.v > 4 ? 1 : 0
+      if (cam.v > 4) this.events.push('joint')
     }
     this.bump = (this.bump || 0) * Math.exp(-dt * 7)
     this.shake *= Math.exp(-dt * 3.2)
     this.jolt *= Math.exp(-dt * 1.6)
-    this.tun = ease(this.tun ?? 0, path.inTunnel(cam.s) ? 1 : 0, 9, dt)
+    this.tun = ease(this.tun ?? 0, net.inTunnel(cam.s) ? 1 : 0, 9, dt)
     for (const c of this.cars) {
+      if (c.off) continue
       this.ride(c, dt)
-      if (c !== me && c !== rival) c.roll = ease(c.roll, clamp(path.at(c.s).k * c.dir * c.v * c.v * 0.006, -0.05, 0.05), 4, dt)
-      // traffic signals when it changes lanes; the two of you don't bother
-      const turn = c === me || c === rival || c.dir < 0 || Math.abs(c.lane - c.d) < 0.25 ? 0 : Math.sign(c.lane - c.d)
-      c.lamp = 1 + (turn && (this.t * 1.45 + c.row * 0.37) % 1 < 0.55 ? (turn < 0 ? 2 : 4) : 0)
+      if (c !== me && c !== this.friend) c.roll = ease(c.roll, clamp(net.at(c.s).k * c.dir * c.v * c.v * 0.006, -0.05, 0.05), 4, dt)
+      // it signals before it moves over, and both sides at once when it has been hit
+      const over = c.lane - c.d,
+        turn =
+          c === me || c === this.friend || c.dir < 0 ? 0 : c.wait > 0 ? -Math.sign(c.lane) : Math.abs(over) > 0.45 ? Math.sign(over) : 0,
+        flash = (this.t * 1.45 + c.row * 0.37) % 1 < 0.55
+      c.lamp = 1 + (flash ? (c.hurt > 0 || c.thanks > 0 ? 6 : turn ? (turn < 0 ? 2 : 4) : 0) : 0)
+      if (c.thanks > 0) c.thanks -= dt
     }
     this.operate(dt, cam)
     this.cur = this.snapshot(cam)
     if (!this.prev) this.prev = this.cur
     this.table(cam)
+  }
+  // numbers that must never run away, whatever happens
+  tidy() {
+    const D = this.drive
+    if (![D.u, D.w, D.r, this.me.d, this.me.psi, this.me.s].every(Number.isFinite)) {
+      D.roll_at(10)
+      Object.assign(this.me, { d: L, psi: 0, s: Number.isFinite(this.me.s) ? this.me.s : this.net.loop.from })
+    }
   }
   bang(k, what) {
     if (this.t - (this.lastBang || -9) > 0.12) {
@@ -441,7 +824,7 @@ export class Sim {
     }
     const f = this.frame(cam, 0),
       P = (s, d, y) => {
-        const w = this.path.pos(s, d, y),
+        const w = this.net.pos(s, d, y),
           q = [w[0] - f.p[0], w[1] - f.p[1], w[2] - f.p[2]]
         return [
           q[0] * f.r[0] + q[1] * f.r[1] + q[2] * f.r[2],
@@ -451,7 +834,11 @@ export class Sim {
       }
     const base = inside ? [-0.03, 1.125, -0.06] : [-0.12, 1.125, -0.06]
     let yaw, pitch, zoom, foc
-    const far = P(cam.s + 48, inside ? cam.d * 0.5 : this.me.d, 1.0)
+    // he looks up the road, along the way you are going
+    const leave = inside ? (this.auto ? !!this.way?.leave : cam.d < -0.3) : this.net.road(this.me.s) !== this.net.road(cam.s),
+      S = this.net.go(cam.s, 48, leave),
+      other_road = this.net.road(S) !== this.net.road(cam.s),
+      far = P(S, other_road ? (leave ? 1.2 : -1.2) : inside ? cam.d * 0.5 : this.me.d, 1.0)
     if (o.look === 'speed') {
       const q = [0.405 - base[0], 0.95 - base[1], -0.545 - base[2]]
       yaw = Math.atan2(q[0], -q[2])
@@ -468,8 +855,8 @@ export class Sim {
       pitch = 0.012
       zoom = inside ? 70 : 52
       foc = 18
-      const other = inside ? this.rival : this.me,
-        r = P(other.s, other.d, 0.8),
+      const other = inside ? this.friend : this.me,
+        r = other.off ? [0, 0, 0] : P(other.s, other.d, 0.8),
         ds = -r[2]
       if (ds > 4 && ds < 45) {
         const ry = Math.atan2(r[0] - base[0], ds)
@@ -493,25 +880,26 @@ export class Sim {
     o.zoom = ease(o.zoom, zoom / (o.look === 'road' ? this.tele || 1 : 1), 2.6, dt)
     o.hunt = Math.max(0, (o.hunt || 0) - dt)
     o.foc = ease(o.foc, foc * (o.hunt > 0 ? 1 + 0.8 * Math.sin(o.hunt * 14) * o.hunt : 1), 5, dt)
-    const k = path_k(this, cam) * v * v,
-      S = this.shake * (this.calm ?? 1),
+    // he leans against what the car does to him
+    const k = inside ? this.pull : this.net.at(cam.s).k * v * v,
+      S1 = this.shake * (this.calm ?? 1),
       B = this.bump * (this.calm ?? 1),
       wob = Math.sin(t * 46) * B
     o.ay =
       o.yaw +
       o.turn +
       A * (0.011 * noise(t * 0.45, 1) + 0.008 * noise(t * 1.6, 2) + 0.0032 * noise(t * 6.5, 3) + 0.00055 * w * noise(t * 19, 4)) +
-      S * 0.05 * noise(t * 13, 5)
+      S1 * 0.05 * noise(t * 13, 5)
     o.ap =
       o.pitch +
       o.tip +
       A * (0.009 * noise(t * 0.5, 6) + 0.005 * noise(t * 1.9, 7) + 0.0024 * noise(t * 7.5, 8) + 0.0012 * w * noise(t * 24, 9)) +
-      S * 0.06 * noise(t * 15, 10) -
+      S1 * 0.06 * noise(t * 15, 10) -
       0.01 * wob
-    o.ar = clamp(-k * 0.0035, -0.05, 0.05) + A * (0.012 * noise(t * 0.33, 11) + 0.004 * noise(t * 2.1, 12)) + S * 0.06 * noise(t * 11, 13)
-    o.x = base[0] + 0.11 * Math.sin(o.turn) + 0.012 * noise(t * 0.7, 14) - clamp(k * 0.0022, -0.03, 0.03) + S * 0.02 * noise(t * 12, 15)
-    o.y = base[1] + 0.008 * noise(t * 0.9, 16) - 0.006 * wob + S * 0.015 * noise(t * 16, 17)
-    o.z = base[2] + 0.11 * (1 - Math.cos(o.turn)) + 0.01 * noise(t * 0.6, 18) - clamp(this.acc * 0.002, -0.02, 0.02)
+    o.ar = clamp(-k * 0.0035, -0.05, 0.05) + A * (0.012 * noise(t * 0.33, 11) + 0.004 * noise(t * 2.1, 12)) + S1 * 0.06 * noise(t * 11, 13)
+    o.x = base[0] + 0.11 * Math.sin(o.turn) + 0.012 * noise(t * 0.7, 14) - clamp(k * 0.0022, -0.03, 0.03) + S1 * 0.02 * noise(t * 12, 15)
+    o.y = base[1] + 0.008 * noise(t * 0.9, 16) - 0.006 * wob + S1 * 0.015 * noise(t * 16, 17)
+    o.z = base[2] + 0.11 * (1 - Math.cos(o.turn)) + 0.01 * noise(t * 0.6, 18) - clamp(this.acc * 0.0045, -0.045, 0.045)
     this.fov = o.zoom
     this.focus = Math.max(0.25, o.foc)
     this.glass = [-o.yaw * 0.7, o.pitch * 0.9]
@@ -519,12 +907,12 @@ export class Sim {
   }
 
   frame(c, vis = 1, tilt = 1) {
-    const f = this.path.at(c.s),
+    const f = this.net.at(c.s),
       d = c.dir ?? 1,
-      psi = Math.atan2((c.vd || 0) * d, Math.max(6, c.v)),
+      psi = c.psi ?? Math.atan2((c.vd || 0) * d, Math.max(6, c.v)),
       cs = Math.cos(psi),
       sn = Math.sin(psi),
-      p = this.path.pos(c.s, c.dir === -1 ? 9.2 + c.d : c.d, 0, f)
+      p = this.net.pos(c.s, c.dir === -1 ? 9.2 + c.d : c.d, 0, f)
     let F = f.t.map((v) => v * d),
       R = f.r.map((v) => v * d)
     F = F.map((v, i) => v * cs + R[i] * sn)
@@ -581,25 +969,26 @@ export class Sim {
         const i = (r * 8 + c) * 4
         for (let k = 0; k < a.length; k++) D[i + k] = a[k]
       },
-      L = this.path.L,
       inside = this.view === 'inside',
       cs = cam.s,
-      rel = (s) => mod(s - cs + L / 2, L) - L / 2
+      eye = this.frame(cam),
+      // how far ahead of the camera something is
+      rel = (f) => (f.p[0] - eye.p[0]) * eye.f[0] + (f.p[1] - eye.p[1]) * eye.f[1] + (f.p[2] - eye.p[2]) * eye.f[2]
     const near = []
     for (const c of this.cars) {
       // the wheels stay on the road; how the body leans over them is up to the shader
       const f = this.frame(c, 0, 0),
-        hide = c === this.me && inside,
+        hide = (c === this.me && inside) || c.off,
         v = f.f.map((x) => x * c.v)
       put(c.row, 0, hide ? [0, -500, 0, 0] : [...f.p, c.type])
       put(c.row, 1, [...f.f, c.brake])
-      put(c.row, 2, [...v, this.path.inTunnel(c.s) ? 1 : 0])
+      put(c.row, 2, [...v, this.net.inTunnel(c.s) ? 1 : 0])
       put(c.row, 3, [...c.col, c.s])
       put(c.row, 4, [...f.u, c.lamp])
       put(c.row, 5, [c.turn, c.roll, c.pitch + c.nod, c.up])
       put(c.row, 6, [...c.rim, c.kind])
       put(c.row, 7, [0, ...c.plate, c.flake])
-      if (!hide) near.push({ c, f, ds: rel(c.s) })
+      if (!hide) near.push({ c, f, ds: rel(f) })
     }
     put(NOBODY, 0, [0, -900, 0, 0])
     const slot = (k, row) => (D[(k * 8 + 7) * 4] = row)
@@ -619,13 +1008,13 @@ export class Sim {
       this.plain[name] = Math.max(2, rest.length)
     }
     const beams = []
-    const cf = this.frame(cam)
+    const cf = eye
     beams.push([cf, inside ? 33000 : 13000, 1.9])
     if (!inside) {
       const f = near.find((n) => n.c === this.me)
       beams.push([f.f, 26000, 2.3])
     }
-    const rv = near.find((n) => n.c === this.rival)
+    const rv = near.find((n) => n.c === this.friend)
     if (rv && rv.ds > 0 && rv.ds < 160) beams.push([rv.f, 26000, 2.3])
     // with nothing in its way his light would reach the road in front of you too, so he only has it while you look back at him
     const back = clamp((Math.abs(this.op.turn || 0) - 0.9) * 1.6, 0, 1)
@@ -642,7 +1031,7 @@ export class Sim {
         .sort((a, b) => a.ds - b.ds)
         .slice(0, 5),
       heads = near
-        .filter((n) => n.c.dir < 0 && n.ds > -6 && n.ds < 230 && !this.path.inTunnel(n.c.s) && this.tun < 0.5)
+        .filter((n) => n.c.dir < 0 && n.ds > -6 && n.ds < 230 && !this.net.inTunnel(n.c.s) && this.tun < 0.5)
         .sort((a, b) => a.ds - b.ds)
         .slice(0, 3)
     for (const n of tails) {
@@ -695,13 +1084,12 @@ export class Sim {
     u.cr.value.set(...cf.r)
     u.cu.value.set(...cf.u)
     u.cf.value.set(...cf.f)
-    u.camS.value = mod(cs, L)
-    const r = this.path.at(cs).p
+    u.camS.value = cs
+    const r = this.net.at(cs).p
     u.road.value.set(r[0], r[1], r[2], u.road.value.w)
     u.camTun.value = this.tun
     u.time.value = this.t
     const kmh = (inside ? this.me.v : this.chase.v) * 3.6
-    u.gauge.value.set(kmh / 320, (inside ? this.rpm : 5600) / 10000, 0.25 + 0.62 * (this.gas || 0) * clamp(this.rpm / 6000, 0, 1), 0)
+    u.gauge.value.set(Math.abs(kmh) / 320, (inside ? this.rpm : 3400) / 10000, inside ? 0.16 + 0.62 * this.drive.boost : 0.3, 0)
   }
 }
-const path_k = (sim, c) => sim.path.at(c.s).k
