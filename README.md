@@ -12,7 +12,7 @@ On [52in1's Lab](https://52in1.com/lab#/g/night-tape), or open `demo/night-tape.
 
 It drives itself until you take the wheel.
 
-| | |
+| Key | What it does |
 |---|---|
 | WASD or the arrows, Space | drive; Space brakes |
 | 1, 2, 3 | camcorder, 16 mm film, no camera |
@@ -30,14 +30,17 @@ Needs [Node](https://nodejs.org); 24 is what it is checked on.
 ```sh
 cd demo
 npm ci
-npm run build                                          # src/ -> night-tape.html
-npx playwright-core install chromium-headless-shell    # once, for the check and for the tools that use a browser
-npm run check                                          # does the page start and draw, with every camera?
+npm run build    # src/ -> night-tape.html
+
+# once, for the check and for the tools that use a browser
+npx playwright-core install chromium-headless-shell
+
+npm run check    # does the page start and draw, with every camera?
 ```
 
 Commit `night-tape.html` together with the source it was built from.
 
-| | |
+| Where | What |
 |---|---|
 | `demo/src/` | the demo's source, on three.js |
 | `demo/night-tape.html` | the built page. `npm run build` writes it; never edit it |
