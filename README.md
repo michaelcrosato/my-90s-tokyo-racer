@@ -21,7 +21,7 @@ It drives itself until you take the wheel.
 | Scroll | zoom |
 | M, F, I | sound, full screen, frame rate |
 
-A controller works too, and so does touch: left or right side to steer, two fingers to brake.
+A controller works too, and its right stick turns your head, as far round as the rear window. So does touch: left or right side to steer, two fingers to brake.
 
 ## Work on it
 
@@ -50,9 +50,8 @@ Commit `night-tape.html` together with the source it was built from.
 
 ## Where it stands
 
-- **Speed:** on an RTX 3060 Ti it holds 60 pictures a second with all 16 exposures in each (2026-12-24).
-- **Not tried yet:** a real phone, Safari, Firefox, and the sound through speakers.
-- **Known fault:** filmed from the car behind, the picture sometimes goes black for a few seconds, because the rival can drive through that car ([NOTES.md](demo/NOTES.md#what-it-doesnt-answer)).
+- **Speed:** on an RTX 3060 Ti it held 60 pictures a second with all 16 exposures in each (2026-12-24). That was before the cars were rebuilt. Drawn in software, the new ones cost nothing extra on an open road, and 15 to 40% more with three of them right in front of you.
+- **Not tried yet:** the new cars on a real graphics card, the right stick of a real controller, a real phone, Safari, Firefox, and the sound through speakers.
 - **For the game itself**, that same section of the notes lists what the demo leaves open: people, daylight, shadows, and a design that holds more than one road.
 
 ## Whose work is inside

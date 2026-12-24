@@ -1,4 +1,5 @@
-// npm run check: does the built page start, draw a night with lamps in it, and keep the console clean? With every camera.
+// npm run check: does the built page start, draw a night with lamps in it, and keep the console clean? With every camera,
+// and once with the head turned, because the back of the cabin is only drawn then.
 // It draws one still picture per camera, so it also passes without a graphics card, only slower. That is how GitHub runs it.
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { open } from './browser.mjs'
@@ -11,9 +12,14 @@ const said = await p.evaluate(() => document.querySelector('#msg').innerText)
 if (said) wrong.push('the page says: ' + said.replace(/\s+/g, ' '))
 if (!wrong.length) {
   await p.addStyleTag({ content: '#bar, #info { display: none !important }' }) // only the picture counts
-  for (const device of ['tape', 'film', 'none']) {
-    await p.evaluate(async (device) => {
-      const D = window.D
+  for (const view of ['tape', 'film', 'none', 'back']) {
+    const turned = await p.evaluate(async (view) => {
+      const D = window.D,
+        device = view === 'back' ? 'tape' : view
+      if (view === 'back') {
+        D.sim.head = [1, 0]
+        for (let i = 0; i < 40; i++) D.sim.step(1 / 60)
+      }
       D.rec.use(device)
       D.rec.fresh = true
       // a few fields, so that the exposure settles and both halves of the picture are there
@@ -23,7 +29,9 @@ if (!wrong.length) {
       }
       D.show()
       await D.renderer.backend.device.queue.onSubmittedWorkDone()
-    }, device)
+      return D.sim.op.turn
+    }, view)
+    if (view === 'back' && !(turned > 2)) wrong.push('the head does not turn')
     const im = await loadImage(await p.screenshot({ timeout: 120000 })),
       g = createCanvas(im.width, im.height).getContext('2d')
     g.drawImage(im, 0, 0)
@@ -36,9 +44,9 @@ if (!wrong.length) {
       if (y < 60) dark++
     }
     const share = (n) => +((n * 400) / d.length).toFixed(2)
-    console.log(device.padEnd(4), '|', share(lit) + '% lit,', share(dark) + '% dark')
-    if (share(lit) < 0.1) wrong.push(device + ': no lamps in the picture')
-    if (share(dark) < 40) wrong.push(device + ': not a night picture')
+    console.log(view.padEnd(4), '|', share(lit) + '% lit,', share(dark) + '% dark')
+    if (share(lit) < 0.1) wrong.push(view + ': no lamps in the picture')
+    if (share(dark) < 40) wrong.push(view + ': not a night picture')
   }
 }
 for (const e of errors) wrong.push('console: ' + e)

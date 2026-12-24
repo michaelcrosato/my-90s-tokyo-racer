@@ -13,7 +13,7 @@ A street-racing game in 1990s Tokyo that should look filmed, not rendered. So fa
 
 ## Checks
 
-In `demo/`: `npm run build`, then `npm run check`. It opens the page, draws with all three cameras, and fails on an error in the console or a picture without lamps in it. It uses the graphics card if it can reach one, and software if not. After a change to the look, also look at a picture (`tools/shot.mjs`) and at a few seconds in motion (`tools/film.mjs`).
+In `demo/`: `npm run build`, then `npm run check`. It opens the page, draws with all three cameras and once over the back seat, and fails on an error in the console or a picture without lamps in it. It uses the graphics card if it can reach one, and software if not. After a change to the look, also look at a picture (`tools/shot.mjs`, or `tools/car.mjs` for one car from any side) and at a few seconds in motion (`tools/film.mjs`).
 
 A Claude Code cloud session is ready for this from the start: `.claude/hooks/session-start.sh` installs the packages, puts Node 24 first and points `CHROME` at the browser that is already there, so there is no browser to download.
 

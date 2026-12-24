@@ -139,9 +139,9 @@ const CARS = /* wgsl */ `
       coat = 0.045 * (1.0 - 0.8 * dirt); blur = 0.006 + 0.03 * dirt; ret = 0.006; break; }
     case 31: { // glass lets some of the exposures straight through. Averaged, that is transparency, and nothing has to be sorted
       let nv = abs(dot(N, V)); var clear = dat.z * (1.0 - min(1.0, 0.05 + 1.7 * pow(1.0 - nv, 5.0)));
-      if (dat.w > 0.5) { let w = max(dist * road.w, 0.0012); clear *= 1.0 - 0.0012 / w * exp(-sq((fract(uv.y * 14.0) - 0.5) * 0.055 / w)) * step(0.07, uv.x) * step(uv.x, 0.93); } // the heating wires of a rear window
-      if (inward) { clear = 0.86; }
-      if (pick < clear) { discard; }
+      if (dat.w > 0.5) { let w = max(dist * road.w, 0.0012); clear *= 1.0 - (1.0 - smoothstep(0.002, 0.005, w)) * 0.0012 / w * exp(-sq((fract(uv.y * 14.0) - 0.5) * 0.055 / w)) * step(0.07, uv.x) * step(uv.x, 0.93); } // the heating wires of a rear window
+      if (inward) { clear = 0.834; }
+      if (pick < clear) { discard; return vec4f(0.0); } // without the return it would still be lit first, for nothing
       alb = vec3f(0.004); rough = 0.4; f0 = 0.0; ret = 0.0; coat = 0.075; blur = 0.003; through = 1.0 / (1.0 - clear); break; }
     case 32: { // a lamp behind ribbed plastic. dat.z: 0 tail and brake, 1 amber, 2 clear, 3 only a reflector. dat.w: its width over its height
       let q = (uv * 2.0 - 1.0) * vec2f(dat.w, 1.0); let edge = min(dat.w - abs(q.x), 1.0 - abs(q.y)); let kind = i32(dat.z + 0.5); let near = clamp(1.6 - dist * road.w * 160.0, 0.0, 1.0);
@@ -155,7 +155,7 @@ const CARS = /* wgsl */ `
     case 33: { emi = vec3f(1.0, 0.05, 0.02) * 1500.0 * ext.y; alb = vec3f(0.03, 0.0, 0.0); break; }
     case 34: { let c = max(dot(N, V), 0.0); emi = tint * min(ext.z, 1.0) * (900.0 + 90000.0 * pow(c, 260.0) + 9000.0 * pow(c, 30.0)); alb = vec3f(0.3); coat = 0.05; blur = 0.004; break; }
     case 35: { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); alb = t.rgb * 0.7; emi = t.rgb * max(2.2 + 24.0 * (loc.y - dat.w), 0.0) * step(0.1, dat.w); ret = 0.12; break; } // dat.w: how high it hangs under its own little lamp
-    case 36: { alb = vec3f(0.013); rough = 0.5; ret = 0.003; if (dat.w > 0.5) { alb = vec3f(0.005); coat = 0.05; blur = 0.004; } break; }
+    case 36: { alb = vec3f(0.013); rough = 0.5; ret = 0.003; if (dat.w > 0.5) { alb = vec3f(0.005); f0 = 0.0; coat = 0.05; blur = 0.004; } break; }
     case 37: { alb = vec3f(0.05); rough = 0.3; f0 = 0.45; ret = 0.01; coat = 0.55; blur = 0.010; if (dat.w > 0.5) { alb = vec3f(0.0); f0 = 0.0; coat = 0.85; blur = 0.002; N = normalize(N + cr * (uv.x - 0.5) * 0.30 + cu * (0.5 - uv.y) * 0.16); } break; }
     case 38: { emi = tint * dat.z; alb = vec3f(0.05); break; }
     case 39: { // the box of a truck: aluminium in riveted sheets, ribbed along the sides, streaked by the rain
@@ -169,7 +169,7 @@ const CARS = /* wgsl */ `
     case 43: { alb = tint * 0.13; rough = 0.42; f0 = 0.30 * tint.r; ret = 0.004; wheel = true; break; }
     case 44: { alb = tint; rough = 0.9; ret = 0.0; seat = true; break; }
     case 45: { alb = vec3f(0.003); rough = 0.95; f0 = 0.0; ret = 0.0; break; }
-    case 46: { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); if (max(t.r, max(t.g, t.b)) < 0.3) { discard; } alb = t.rgb * tint; rough = 0.5; ret = 0.006; coat = 0.03; blur = 0.02; break; }`
+    case 46: { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); if (max(t.r, max(t.g, t.b)) < 0.3) { discard; return vec4f(0.0); } alb = t.rgb * tint; rough = 0.5; ret = 0.006; coat = 0.03; blur = 0.02; break; }`
 const surfaceFn = (cases) =>
   wgslFn(
   /* wgsl */ `
@@ -195,8 +195,8 @@ ${cases}
   if (cabin && coat > 0.0) { let r = reflect(-V, N); coat *= cabinVis(loc, vec3f(dot(r, cr), dot(r, cu), -dot(r, cf))); mirror *= step(0.001, coat); }
   var c = vec3f(0.0); let a = max(rough * rough, 0.012); let nl0 = i32(cnt.w); let nc = i32(textureDimensions(cellT).x); let c0 = i32(floor((s - 30.0) / 10.0));
   let i0 = i32(textureLoad(cellT, vec2i(((c0 % nc) + nc) % nc, 0), 0).x); let R = reflect(-V, N); let spec = select(select(1.0, 0.35, m == 50), 0.0, m == 5 || m == 51);
-  let reach = select(125.0, 26.0, m == 8 || m == 3 || m == 5 || m == 51);
-  if (m != 6 && m != 10 && m != 12 && m != 13 && m != 38) {
+  var reach = select(125.0, 26.0, m == 8 || m == 3 || m == 5 || m == 51 || m == 44 || m == 41); if (m >= 30 && m < 50) { reach = min(reach, select(70.0, 35.0, dist > 50.0)); }
+  if (m != 6 && m != 10 && m != 12 && m != 13 && m != 38 && m != 45) {
     for (var k = 0; k < 34; k++) {
       let ix = (i0 + k) % nl0; let B = textureLoad(lampT, vec2i(ix, 1), 0); var ds = B.w - s; if (ds > L * 0.5) { ds -= L; } if (ds < -L * 0.5) { ds += L; } if (ds > reach) { break; }
       let A = textureLoad(lampT, vec2i(ix, 0), 0); let C = textureLoad(lampT, vec2i(ix, 2), 0); let L0 = A.xyz - P; let hh = dot(B.xyz, B.xyz);
@@ -218,8 +218,8 @@ ${cases}
         let ah = dot(l, G.xyz) / z; let av = dot(l, U) / z; let core = exp(-(ah * ah * 70.0 + (av + 0.016) * (av + 0.016) * 900.0)) * (1.0 - 0.985 * smoothstep(-0.005, 0.012, av)); let wide = exp(-(ah * ah * 5.5 + max(av + 0.02, 0.0) * 26.0 + max(-av - 0.03, 0.0) * 3.2)) * 0.13 + exp(-(ah * ah * 3.0 + av * av * 14.0)) * 0.012;
         let E = A.w * (core + wide) / d2 * dim; let back = pow(max(dot(-l, V), 0.0), 40.0); let nl = max(dot(N, -l), 0.0);
         let hz = select(1.0, 0.55 + 0.45 * smoothstep(1.0, 9.0, sqrt(d2)), m == 0);
-        c += (alb * nl / PI + (alb / max(max(alb.r, alb.g), 0.02)) * ret * (0.25 + 0.75 * back) * hz + vec3f(ggx(N, V, -l, max(a, 0.03), f0) * select(spec, 0.10, m == 30 || m == 32 || m == 37))) * E * vec3f(1.0, 0.93, 0.78); emi += (alb / max(max(alb.r, max(alb.g, alb.b)), 0.02)) * sheet * E * pow(max(dot(-l, V), 0.0), 900.0);
-        if (coat > 0.0) { let run = dot(-D, R); if (run > 0.0) { let miss = sqrt(max(d2 - run * run, 0.0)); let soft = 0.03 + run * (blur + road.w); c += vec3f(1.0, 0.93, 0.78) * min(mirror * E * d2 * 14.0, 5000.0) * (1.0 - smoothstep(0.02, 0.09 + soft, miss)); } } } }
+        c += (alb * nl / PI + (alb / max(max(alb.r, alb.g), 0.02)) * ret * (0.25 + 0.75 * back) * hz + vec3f(ggx(N, V, -l, max(a, 0.03), f0) * select(spec, 0.10, m == 30 || m == 32 || m == 36 || m == 37))) * E * vec3f(1.0, 0.93, 0.78); emi += (alb / max(max(alb.r, max(alb.g, alb.b)), 0.02)) * sheet * E * pow(max(dot(-l, V), 0.0), 900.0);
+        if (coat > 0.0) { let run = dot(-D, R); if (run > 0.0) { let miss = sqrt(max(d2 - run * run, 0.0)); let soft = 0.01 + run * (0.6 * blur + road.w); c += vec3f(1.0, 0.93, 0.78) * min(mirror * E * d2 * 14.0, 3000.0) * (1.0 - smoothstep(0.02, 0.08 + soft, miss)); } } } }
     }
     // ---- tail-lights, oncoming headlights, the dashboard's own glow
     for (var k = 0; k < i32(cnt.y); k++) {

@@ -19,7 +19,7 @@ export const COUPES = 2,
   TRUCKS = 8,
   ROWS = COUPES + SEDANS + TRUCKS
 // Which car a model draws stands in a table of slots: [first slot, how many]. The close ones get the detailed model, the rest a plain one.
-export const SLOTS = { coupe: [0, COUPES], sedan: [2, 3], sedanFar: [5, SEDANS], truck: [16, 2], truckFar: [18, TRUCKS] }
+export const SLOTS = { coupe: [0, COUPES], sedan: [2, 3], sedanFar: [5, SEDANS], truck: [16, 2], truckFar: [18, TRUCKS], coupeFar: [26, COUPES] }
 export const NOBODY = 63 // a row of the table far below the road
 const PAINT = [
     [0.78, 0.78, 0.75], // white, white and white again: it was that decade
@@ -603,15 +603,20 @@ export class Sim {
     }
     put(NOBODY, 0, [0, -900, 0, 0])
     const slot = (k, row) => (D[(k * 8 + 7) * 4] = row)
-    for (let i = 0; i < COUPES; i++) slot(SLOTS.coupe[0] + i, i)
-    for (const [type, close, plain] of [
-      [1, SLOTS.sedan, SLOTS.sedanFar],
-      [2, SLOTS.truck, SLOTS.truckFar],
-    ]) {
+    this.plain = {}
+    for (const [type, name] of ['coupe', 'sedan', 'truck'].entries()) {
       const all = near.filter((n) => n.c.type === type).sort((a, b) => Math.abs(a.ds - 6) - Math.abs(b.ds - 6)),
-        n = all.filter(({ ds }) => ds > -30 && ds < 45).length
-      for (let i = 0; i < close[1]; i++) slot(close[0] + i, i < n ? all[i].c.row : NOBODY)
-      for (let i = 0; i < plain[1]; i++) slot(plain[0] + i, i < Math.min(n, close[1]) ? NOBODY : all[i].c.row)
+        [first, most] = SLOTS[name],
+        // on tape a car is 40 pixels wide at 24 m; zooming in brings the details back
+        far = (type ? 24 : 36) * Math.max(1, this.tele || 1),
+        n = Math.min(most, all.filter(({ ds }) => ds > -far / 2 && ds < far).length)
+      for (let i = 0; i < most; i++) slot(first + i, i < n ? all[i].c.row : NOBODY)
+      // the plain ones stand at the front of their slots, so that only as many are drawn as there are; at least two, because
+      // three.js makes a new shader when it goes from many to one
+      const rest = all.slice(n),
+        [from, room] = SLOTS[name + 'Far']
+      for (let i = 0; i < room; i++) slot(from + i, i < rest.length ? rest[i].c.row : NOBODY)
+      this.plain[name] = Math.max(2, rest.length)
     }
     const beams = []
     const cf = this.frame(cam)
@@ -622,6 +627,9 @@ export class Sim {
     }
     const rv = near.find((n) => n.c === this.rival)
     if (rv && rv.ds > 0 && rv.ds < 160) beams.push([rv.f, 26000, 2.3])
+    // with nothing in its way his light would reach the road in front of you too, so he only has it while you look back at him
+    const back = clamp((Math.abs(this.op.turn || 0) - 0.9) * 1.6, 0, 1)
+    if (rv && inside && rv.ds <= 0 && rv.ds > -80 && back) beams.push([rv.f, 26000 * back, 2.3])
     beams.forEach(([f, I, z], i) => {
       const F = f.f.map((v, k) => v - f.u[k] * 0.012)
       put(40 + i, 0, [0, 1, 2].map((k) => f.p[k] + f.f[k] * z + f.u[k] * 0.62).concat(I))

@@ -70,10 +70,13 @@ const body = (g, o, fine) => {
       return [x + nx * out, y, z + nz * out]
     },
     // the lower edge: over the wheels it follows the arch, and the ends of a car clear the road by more than its middle does
-    low = (z) => {
-      for (const a of o.axles) if (Math.abs(z - a) < arch) return Math.max(o.sill, hub + Math.sqrt(arch * arch - (z - a) ** 2))
+    foothold = (z) => {
       const k = Math.max(0, (z - o.axles[0] - arch) / (o.tail - o.axles[0] - arch), (o.axles[1] - arch - z) / (o.axles[1] - arch - o.nose))
       return o.sill + o.clear * Math.min(1, k)
+    },
+    low = (z) => {
+      for (const a of o.axles) if (Math.abs(z - a) < arch) return Math.max(o.sill, hub + Math.sqrt(arch * arch - (z - a) ** 2))
+      return foothold(z)
     }
   // where to put points: closer together round the arches and the corners
   const zs = o.tail - o.tailCorner[1],
@@ -112,7 +115,10 @@ const body = (g, o, fine) => {
       return t < 0 ? -best : best
     }),
     rows = (fine ? o.rows : o.rows.filter((_, i, l) => i % 3 === 0 || i === l.length - 1)).map((f) =>
-      T.map((t) => skin(t, lerp(low(plan(t)[1]), o.edge(plan(t)[1]), f))),
+      T.map((t) => {
+        const z = plan(t)[1]
+        return skin(t, Math.max(low(z), lerp(foothold(z), o.edge(z), f))) // rows keep their height, and stop at the edge of an arch
+      }),
     ),
     top = range(fine ? 9 : 3, (w) =>
       T.map((t, j) => {
@@ -192,7 +198,7 @@ const body = (g, o, fine) => {
         e = q.trim || 0.012,
         v0 = 0.045,
         v1 = 0.955
-      sheet(a + e, b - e, v0, v1, M.GLASS, n, fine ? 6 : 2, { z: q.clear ?? 0.62, w: q.kind || 0 })
+      sheet(a + e, b - e, v0, v1, M.GLASS, n, fine ? 6 : 2, { z: q.clear ?? 0.53, w: q.kind || 0 })
       if (!fine) return sheet(a, b, 0, v0, M.BLACK, n, 1)
       sheet(a, a + e, 0, 1, M.BLACK, 1, 5)
       sheet(b - e, b, 0, 1, M.BLACK, 1, 5)
@@ -568,10 +574,10 @@ const RACER = {
   crown: 0.046,
   bulge: [0.012, 0.03],
   windows: [
-    { t: [-1.3, 1.3], n: 14, kind: 1, clear: 0.6 },
-    { t: [2.1, 2.3], n: 3, clear: 0.45 },
+    { t: [-1.3, 1.3], n: 14, kind: 1, clear: 0.53 },
+    { t: [2.1, 2.3], n: 3, clear: 0.53 },
     { t: [2.355, 2.985], n: 9 },
-    { t: [3.42, 6.58], n: 14, trim: 0.02, clear: 0.7 },
+    { t: [3.42, 6.58], n: 14, trim: 0.02, clear: 0.53 },
   ],
   pillars: [
     [1.3, 2.1],
@@ -579,13 +585,26 @@ const RACER = {
     [2.985, 3.42],
   ],
 }
-export function coupe() {
-  const g = new Geo(),
-    o = RACER,
-    { on } = body(g, o, true)
+let bare = null // the skin of a racer is wanted twice, and it is the slowest part to make
+const racer = () => (bare ||= ((g) => ({ g, on: body(g, RACER, true).on }))(new Geo()))
+export function coupe(fine) {
+  const g = fine ? racer().g.copy() : new Geo(),
+    on = fine ? racer().on : body(g, RACER, false).on
   for (const s of [-1, 1]) {
-    wheel(g, s * 0.852, 1.27, 0.315, 0.235, 'alloy', true)
-    wheel(g, s * 0.838, -1.35, 0.315, 0.215, 'alloy', true)
+    wheel(g, s * 0.852, 1.27, 0.315, 0.235, 'alloy', fine)
+    wheel(g, s * 0.838, -1.35, 0.315, 0.215, 'alloy', fine)
+  }
+  if (!fine) {
+    const plain = { nu: 2, nv: 1, lift: 0.012 }
+    patch(g, on.back, 0, 0.707, 0.74, 0.078, { nu: 6, nv: 1, lift: 0.006, mat: M.BLACK })
+    for (const s of [-1, 1]) {
+      for (const x of [0.612, 0.352]) patch(g, on.back, s * x, 0.707, 0.117, 0.062, { ...plain, mat: M.LENS, w: 1.89 })
+      patch(g, on.nose, s * 0.55, 0.475, 0.15, 0.034, { ...plain, turn: -1, mat: M.HEAD, face: [0, 0, -1], col: [1, 0.94, 0.8] })
+    }
+    patch(g, on.back, 0, 0.462, 0.165, 0.0825, { ...plain, mat: M.PLATE, uv: uvOf('plateA'), w: 0.462 })
+    box(g, -0.7, 0.7, 1.02, 1.045, 1.92, 2.09, M.PAINT)
+    for (const s of [-1, 1]) box(g, s * 0.7, s * 0.72, 0.9, 1.045, 1.9, 2.1, M.PAINT)
+    return settle(g, { cell: 0.09, reach: 0.6 }).build()
   }
 
   // the gaps between the panels
@@ -834,11 +853,11 @@ export function sedan(fine) {
       crown: 0.04,
       bulge: [0.01, 0.022],
       windows: [
-        { t: [-1.36, 1.36], n: 12, kind: 1, clear: 0.66 },
+        { t: [-1.36, 1.36], n: 12, kind: 1, clear: 0.53 },
         { t: [2.17, 2.255], n: 2 },
         { t: [2.265, 2.565], n: 5 },
         { t: [2.6, 2.985], n: 6 },
-        { t: [3.4, 6.6], n: 12, trim: 0.02, clear: 0.7 },
+        { t: [3.4, 6.6], n: 12, trim: 0.02, clear: 0.53 },
       ],
       pillars: [
         [1.36, 2.17],
@@ -1293,9 +1312,7 @@ const flat2 = (g, s, r) => {
 
 // what somebody in a racer sees of it from the inside: the bonnet, the boot, the wing, the mirrors on the doors
 export const surroundings = (g, col) => {
-  const all = new Geo()
-  body(all, RACER, true)
-  borrow(g, all, (x, y, z) => (z < -0.98 && y > 0.5) || (z > 1.5 && y > 0.7), { mat: M.PAINT, col })
+  borrow(g, racer().g, (x, y, z) => (z < -0.98 && y > 0.5) || (z > 1.5 && y > 0.7), { mat: M.PAINT, col })
   wing(g, 2.0, 0.905, 0.135, 0.72, 0.185, col)
   mirrors(g, 0.93, 0.945, -0.74, undefined, col)
 }

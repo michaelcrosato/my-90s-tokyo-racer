@@ -69,15 +69,14 @@ export async function start(canvas, opt = {}) {
     P.needsUpdate = N.needsUpdate = true
   }
   // the plain models of a kind are drawn together, the detailed ones each by itself, and only while there is somebody for it
-  const close = []
-  for (const [geo, [first, count]] of [
-    [coupe(), SLOTS.coupe],
-    [sedan(true), SLOTS.sedan],
-    [truck(true), SLOTS.truck],
-  ])
-    for (let slot = first; slot < first + count; slot++) close.push([add(geo, sh.cars(slot), { frustumCulled: false, count: 1 }), slot])
-  add(sedan(false), sh.cars(SLOTS.sedanFar[0]), { frustumCulled: false, count: SLOTS.sedanFar[1] })
-  add(truck(false), sh.cars(SLOTS.truckFar[0]), { frustumCulled: false, count: SLOTS.truckFar[1] })
+  const close = [],
+    far = {}
+  for (const [name, model] of Object.entries({ coupe, sedan, truck })) {
+    const [first, count] = SLOTS[name],
+      fine = model(true)
+    for (let slot = first; slot < first + count; slot++) close.push([add(fine, sh.cars(slot), { frustumCulled: false, count: 1 }), slot])
+    far[name] = add(model(false), sh.cars(SLOTS[name + 'Far'][0]), { frustumCulled: false, count: 2 })
+  }
   const parts = world.chunks.map((g) => add(g, sh.world))
   const skyMesh = add(
     new THREE.SphereGeometry(1200, 24, 16)
@@ -130,10 +129,8 @@ export async function start(canvas, opt = {}) {
       turnWheel(-sim.steer * 0.62)
       // the seats are behind you until you turn round far enough
       back.visible = Math.abs(sim.op.ay) + (sim.fov * Math.PI) / 360 > 1.2 || Math.abs(sim.op.ap) > 0.3
-      for (const [mesh, slot] of close) {
-        const row = dyn[(slot * 8 + 7) * 4]
-        mesh.visible = row !== NOBODY && dyn[row * 32 + 1] > -400
-      }
+      for (const [mesh, slot] of close) mesh.visible = dyn[(slot * 8 + 7) * 4] !== NOBODY
+      for (const name in far) far[name].count = sim.plain[name]
       dynTex.needsUpdate = true
       stamp()
     },

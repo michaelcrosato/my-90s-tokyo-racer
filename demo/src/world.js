@@ -37,6 +37,9 @@ export class Geo {
     this.vert(d, n, [u0, v0], dat, col, zone)
     this.i.push(i, i + 1, i + 2, i, i + 2, i + 3)
   }
+  copy() {
+    return Object.assign(new Geo(), Object.fromEntries(Object.entries(this).map(([k, v]) => [k, v.slice()])))
+  }
   // all of it, or only some of its triangles
   build(from = 0, to = this.i.length) {
     const g = new THREE.BufferGeometry()
