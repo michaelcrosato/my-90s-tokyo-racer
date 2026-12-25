@@ -76,7 +76,9 @@ export class Sim {
     this.eyes = null // and something out there: { p, zoom, foc }
     this.auto = true
     this.idle = 99
-    this.input = { steer: 0, gas: 0, brake: 0, shift: 0, keys: false }
+    // what your hands and feet do. keys: they are all or nothing; help: the car is a good driver's (drive.js); along: it goes along with
+    // the lane by itself
+    this.input = { steer: 0, gas: 0, brake: 0, shift: 0, keys: false, help: true, along: false }
     this.head = [0, 0] // the right stick: how far you turn your head to the right, and up
     this.jolt = 0
     this.shake = 0
@@ -846,7 +848,9 @@ export class Sim {
       D.w *= 1 - 3 * dt
       this.line = { d: me.d, v: 0, lane: me.d > 0 ? R : L }
     }
-    if (I.keys) {
+    // (at the parking area there is no lane to be kept in: the wheels go where you turn them)
+    I.bend = I.askew = undefined
+    if (I.along && !this.lot.near) {
       // which way the lane goes that you are in, a moment from now, because tyres need that long. Where the road splits, the
       // left lane is the one that turns off.
       const left = me.d < -0.6,
@@ -858,11 +862,6 @@ export class Sim {
       I.bend =
         next * D.u * Math.abs(D.u) * (this.stuck ? 0.9 : 1) - 9.81 * Math.sin(f.bank) + clamp((this.keep + off - me.d) * 1.6, -2.2, 2.2)
       I.askew = me.psi - more
-      // at the parking area there is no lane to be kept in: the wheels go where you turn them
-      if (this.lot.near) {
-        I.bend = I.askew = 0
-        this.keep = undefined
-      }
     } else this.keep = undefined
     if (this.stuck) {
       I.gas = clamp((this.stuck - D.u) * 0.5 + 0.35, 0, 1)

@@ -149,7 +149,10 @@ ok('the hub hears that it has begun', await has(() => D.played === true))
 ok('it drives itself at first', await has(() => D.sim.auto))
 await push(7, 0.8)
 await wait(400)
-ok('R2: you drive, with no help on the wheel', await has(() => !D.sim.auto && D.sim.input.keys === false && D.sim.gas > 0.2))
+ok(
+  'R2: you drive, with a good hand on the wheel, but where to is up to you',
+  await has(() => !D.sim.auto && !D.sim.input.keys && D.sim.input.help && !D.sim.input.along && D.sim.gas > 0.2),
+)
 await stick(0.6, 0, 0, 0)
 await wait(400)
 ok('left stick: it turns', await has(() => D.sim.drive.r > 0.02))
@@ -225,7 +228,7 @@ await S(() => (window.deaf = false))
 // ---- keys
 await p.keyboard.down('w')
 await wait(400)
-ok('W: with keys the car helps with the bends', await has(() => D.sim.input.keys === true && D.sim.gas > 0.4))
+ok('W: with keys the car goes along with the bends', await has(() => D.sim.input.keys && D.sim.input.along && D.sim.gas > 0.4))
 await p.keyboard.up('w')
 // backwards, on a wet road and with the sound on: that is where a minus gets into everything. (With nobody behind who might be in the way.)
 await S(() => {
@@ -334,7 +337,10 @@ const cdp = await p.context().newCDPSession(p),
   touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id = 0]) => ({ x, y, id })) })
 await touch('touchStart', [400, 300])
 await wait(150)
-ok('a finger: you drive, with help', await has(() => !D.sim.auto && D.sim.input.keys === true && D.sim.input.gas > 0))
+ok(
+  'the left thumb: you drive, along with the bends',
+  await has(() => !D.sim.auto && D.sim.input.along && !D.sim.input.keys && D.sim.input.gas > 0),
+)
 await touch('touchMove', [470, 300])
 await wait(300)
 ok('to the right: it steers right', await has(() => D.sim.input.steer > 0.3))
@@ -345,7 +351,20 @@ await touch('touchMove', [400, 300])
 await touch('touchStart', [400, 300], [800, 300, 1])
 await touch('touchMove', [400, 300], [950, 300, 1])
 await wait(350)
-ok('a second finger looks around', await has(() => D.sim.op.turn > 0.4 && !D.sim.auto))
+ok('the right thumb looks around meanwhile', await has(() => D.sim.op.turn > 0.4 && !D.sim.auto))
+await touch('touchEnd')
+await wait(1700)
+await touch('touchStart', [1000, 300])
+await touch('touchMove', [840, 300])
+await wait(500)
+ok('and by itself as well: the car drives on', await has(() => D.sim.op.turn < -0.4 && D.sim.auto && D.sim.input.steer === 0))
+await touch('touchStart', [840, 300], [300, 300, 1])
+await touch('touchMove', [840, 300], [370, 300, 1])
+await wait(300)
+ok(
+  'then the left one joins in: it steers, and you still look',
+  await has(() => D.sim.op.turn < -0.4 && !D.sim.auto && D.sim.input.steer > 0.3),
+)
 await touch('touchEnd')
 await wait(1700)
 ok('let go: it drives itself', await has(() => D.sim.auto))

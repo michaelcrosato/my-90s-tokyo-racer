@@ -208,7 +208,7 @@ for (const [keys, kmh] of [
         q = net.pos(net.go(m.s, u, false), 1.72, 0).map((x, k) => x - p[k]),
         a = Math.atan2(q[0] * f.r[0] + q[1] * f.r[1] + q[2] * f.r[2], q[0] * f.t[0] + q[1] * f.t[1] + q[2] * f.t[2]) - m.psi
       S.input.steer = Math.max(-1, Math.min(1, a * 5 - S.drive.r * 1.2))
-      S.input.keys = true
+      Object.assign(S.input, { keys: true, help: true, along: true })
       S.input.gas = m.v < (S.pace_ ?? 25) ? 0.7 : 0
       S.step(T)
       S.events.length = 0

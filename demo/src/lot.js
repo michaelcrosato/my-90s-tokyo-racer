@@ -387,7 +387,7 @@ export class Lot {
   // ---------------------------------------------------------------- cars that move
   // legs: [{ P, back, top, roll }]: a way, whether it goes backwards, how fast at most, and whether it rolls on into the next one
   send(c, legs, then = null) {
-    Object.assign(c, { way: legs, along: 0, then, off: false, stuck: 0, lamp: 1, revs: 900 })
+    Object.assign(c, { way: legs, along: 0, then, off: false, stuck: 0, pause: 0, lamp: 1, revs: 900 })
   }
   // before it leaves its bay: does anybody come down the aisle?
   coming(at, c) {

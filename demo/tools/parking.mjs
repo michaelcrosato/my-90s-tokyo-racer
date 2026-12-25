@@ -220,7 +220,7 @@ for (const keys of [false, true]) {
     }
     // keys are down or up, and nobody changes them more than ten times a second
     if (keys) {
-      I.keys = true
+      Object.assign(I, { keys: true, help: true, along: true })
       if (t > tap) {
         tap = t + 0.1
         down = Math.abs(I.steer) > 0.22 ? Math.sign(I.steer) : 0
@@ -262,7 +262,7 @@ for (const nose of ['first', 'last']) {
       Object.assign(S.input, { steer: turning ? 1 : 0, gas: S.drive.u < 2.6 && nose === 'first' ? 0.12 : 0, brake: 0 })
       asleep = nose === 'last' || me.psi > 1.2
     } else Object.assign(S.input, { steer: 0, gas: 0, brake: 0 })
-    if (L.rest && me.d > 4.5) parked = true
+    if (L.rest && me.d > 3.6) parked = true
     return !(parked && !L.near)
   })
   tell(

@@ -8,7 +8,7 @@ const r = await build({
   format: 'esm',
   write: false,
 })
-const { Drive, CAR } = await import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64'))
+const { Drive, CAR, FEEL } = await import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64'))
 
 const T = 1 / 60,
   FLAT = { bank: 0, slope: 0 },
@@ -31,12 +31,7 @@ const go = (d, I, stop, most = 60) => {
 const input = (o) => ({ gas: 0, brake: 0, steer: 0, ...o })
 // a driver who feels the wheels spin, and one who knows how far to lean on the wheel for so much pull
 const foot = (d) => Math.max(0.3, Math.min(1, 2.2 - Math.max(d.on[2].slip, d.on[3].slip)))
-const lean = (ay) => {
-  const f = Math.min(1, Math.abs(ay) / 32) // how much of the front tyres' slip that takes
-  let a = 0
-  while (a < 1 && 0.22 * a + 0.78 * a ** 2.3 < f) a += 0.005
-  return Math.sign(ay) * a
-}
+const lean = (ay) => Math.sign(ay) * Math.min(1, Math.abs(ay) / (CAR.grip * 9.81 * 0.92) / FEEL.turn[0]) ** (1 / FEEL.turn[1])
 
 {
   const d = new Drive()
@@ -145,7 +140,7 @@ for (const [v, lo, hi] of [
       const go = d.u * Math.sin(head) + d.w * Math.cos(head),
         rate = (to - was) / T
       was = to
-      return { gas: 0.3, brake: 0, steer: lean((to - y) * 1.6 + (rate - go) * 2.4) }
+      return { gas: 0.3, brake: 0, steer: lean((to - y) * 1.6 + (rate - go) * 2.4), help: true }
     },
     () => false,
     6,
@@ -185,6 +180,60 @@ const bend = (then, v = 100) => {
     52,
   )
   tell('... hands and foot off in time, and it comes back', Math.abs(Math.atan2(caught.d.w, caught.d.u)) * 57.3, 'deg', 0, 6)
+}
+// ---- the same car with help, as it comes out of the box: a good driver's hands on the wheel and a careful foot
+const askew = (d) => Math.abs(Math.atan2(d.w, Math.max(3, d.u))) * 57.3
+{
+  // half the stick is half of what it can do, whatever the speed
+  const pull = [50, 90, 130, 170].map((v) => {
+    const d = new Drive()
+    let sum = 0
+    d.roll_at(v / kmh)
+    go(
+      d,
+      () => ({ gas: Math.max(0, Math.min(1, (v / kmh - d.u) * 0.6 + 0.12 + v * 0.0012)), brake: 0, steer: 0.4, help: true }),
+      (t) => ((sum += t > 3 ? (d.r * d.u) / 60 : 0), t >= 4),
+    )
+    return sum / 9.81
+  })
+  tell('with help: a stick held at 40%, at 50 to 170 km/h', Math.min(...pull), 'g', 0.45, 0.7)
+  tell('... and that is the same at every speed, but for', (Math.max(...pull) / Math.min(...pull) - 1) * 100, '%', 0, 20)
+}
+for (const [v, most] of [
+  [90, 10],
+  [130, 20],
+  [170, 30],
+]) {
+  const d = new Drive()
+  let turned = 0,
+    back = 0
+  d.roll_at(v / kmh)
+  go(
+    d,
+    (t) => ({ gas: 0.3, brake: 0, steer: t < 2 ? 0.45 : 0, help: true }),
+    (t) => {
+      if (t < 2) turned = d.r
+      else back = Math.min(back, d.r)
+      return t > 4
+    },
+  )
+  tell(`... let go of it at ${v} km/h: it swings back by`, (-back / turned) * 100, '%', 0, most)
+}
+for (const [what, v, wet, f, lo, hi] of [
+  ['second gear and all the gas in a bend: the tail steps out', 72, 0, (t) => ({ gas: t > 1 ? 1 : 0.25, brake: 0, steer: 1 }), 7, 25],
+  ['... in the rain', 60, 1, (t) => ({ gas: t > 1 ? 1 : 0.2, brake: 0, steer: 0.8 }), 2, 25],
+  ['off the gas in a quick bend, all the way over', 126, 0, (t) => ({ gas: t > 1.2 ? 0 : 0.5, brake: 0, steer: 1 }), 2, 12],
+  ['all the brake in a bend', 108, 0, (t) => ({ gas: t > 1 ? 0 : 0.4, brake: t > 1 ? 1 : 0, steer: 0.6 }), 2, 14],
+  ['left, right and hands off, in the rain', 100, 1, (t) => ({ gas: 0.3, brake: 0, steer: t < 0.6 ? -1 : t < 1.4 ? 1 : 0 }), 1, 15],
+]) {
+  const d = new Drive()
+  let most = 0
+  d.roll_at(v / kmh)
+  for (let t = 0; t < 5; t += T) {
+    d.step(T, { ...f(t), help: true }, { ...FLAT, wet })
+    if (d.u > 6) most = Math.max(most, askew(d))
+  }
+  tell('with help: ' + what, most, 'deg', lo, hi)
 }
 {
   const d = new Drive()

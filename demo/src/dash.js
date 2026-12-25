@@ -12,7 +12,7 @@ const KEPT = 'night-tape.set',
     music: 0,
     last: 6,
     shake: 2,
-    help: { pad: false, keys: true, touch: true },
+    aid: { pad: true, keys: true, touch: true }, // (`help` is what it was called when it did less, and that may still be kept somewhere)
     buzz: true,
     view: 'inside',
     gears: 'auto',
@@ -86,7 +86,7 @@ export class Dash {
     }
   }
   get helped() {
-    return this.set.help[this.hooks.hands()]
+    return this.set.aid[this.hooks.hands()]
   }
 
   // puts everything the way it is set: the dials, and what they stand for
@@ -220,7 +220,7 @@ export class Dash {
     if (name === 'key') return night.state === 'garage' ? this.hooks.start() : night.hold(false)
     if (name === 'music') s.music = s.music ? 0 : s.last || 6
     else if (['cam', 'sound', 'shake', 'lang', 'sky', 'wipe'].includes(name)) return this.turn(1, true, name)
-    else if (name === 'help') s.help[this.hooks.hands()] = !this.helped
+    else if (name === 'help') s.aid[this.hooks.hands()] = !this.helped
     else if (name === 'buzz') {
       s.buzz = !s.buzz
       if (s.buzz) this.hooks.shiver()

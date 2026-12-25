@@ -13,7 +13,7 @@ export const CAR = {
   high: 0.49, // how high the weight sits
   wheel: 0.315,
   spin: 1.3, // of one wheel
-  grip: 1.02, // on dry asphalt, under a quarter of the car
+  grip: 1.06, // on dry asphalt, under a quarter of the car
   slide: 1.4, // how much of it is left once a tyre lets go: 1 all, 2 none
   best: [0.1, 0.135], // the slip a tyre pulls hardest at: along (a share of its speed), and across (radians)
   stiff: 0.57, // the front's share of the body's stiffness in roll: more makes the front let go first
@@ -24,6 +24,19 @@ export const CAR = {
   drag: 0.39,
   lift: [0.05, -0.05], // the air takes a little weight off the front, and the wing puts some on the rear
   brake: [2750, 1560], // per axle, all the way down
+}
+// How it feels, as a driver would put it.
+export const FEEL = {
+  turn: [1.72, 1.12], // how much of the stick's way it takes to have all that the tyres can do, and how gently it begins
+  // How much the wheels are turned against a tail that comes round, for every radian, and against turning too fast, for every radian a
+  // second: with help, and without.
+  help: [0.6, 0.17],
+  alone: [0.8, 0.03],
+  over: 1.2, // without help more can be asked for than there is
+  tap: [3.2, 2.2], // how fast a key gets to all of it, by the second, and how much slower at speed, where a tap is a nudge
+  key: [8.8, 2, 1.8], // on the expressway: how hard a key pulls, until it crosses the road so fast, and how soon it is enough then
+  slip: [2.8, 0.03, 11], // with help: how much the rear wheels may spin, from how far askew on it gets less, and how much less
+  press: [0.3, 1], // and how much of the brakes is kept back in a bend, in front and behind
 }
 const G = 9.81,
   RPM = 60 / (2 * Math.PI),
@@ -131,7 +144,7 @@ export class Drive {
     if (I.keys) {
       // at speed a tap is a nudge
       const fast = clamp((this.u - 8) / 17, 0, 1)
-      this.arm += clamp(s - this.arm, -dt, dt) * (s * this.arm < 0 || !s ? 6 : 3.2 - 1.7 * fast)
+      this.arm += clamp(s - this.arm, -dt, dt) * (s * this.arm < 0 || !s ? 6 : FEEL.tap[0] - FEEL.tap[1] * fast)
     } else this.arm += (s - this.arm) * (1 - Math.exp(-11 * dt))
     if (I.shift) {
       this.auto = false
@@ -160,34 +173,44 @@ export class Drive {
     this.felt = [ax, ay]
   }
 
-  // The steering wheel. You don't set an angle, you lean on it, and the front tyres push back. Let go, and they turn to
-  // where the car is going, as they do on every car: that is what catches most slides. The harder you hold it, the less it
-  // turns by itself, and that keeps the car from swinging past its line.
+  // The steering wheel. You don't set an angle with it, you say how hard you want to be pulled to the side: so far on the stick is so
+  // much of what the tyres can do, at every speed and on every road. The front wheels are then turned as far as that takes. If the car
+  // does something else, because its tail comes round or it swings past, they are turned a little less or the other way. That is what
+  // the hands of a good driver do by themselves, and `help` says how good a driver it is.
   hands(h, I) {
-    const going = Math.atan2(this.w + CAR.nose * this.r, Math.max(4, Math.abs(this.u))),
+    const u = Math.max(4, Math.abs(this.u)),
+      L = CAR.nose + CAR.tail,
       s = this.arm,
       a = Math.abs(s),
+      most = CAR.grip * this.wet * G * (0.92 - 0.12 * (1 - this.wet)), // what the tyres can do all together, and a little in hand
       slow = clamp(1 - Math.abs(this.u) / 14, 0, 1) // at a walking pace the wheels simply go where you turn them
-    let want
-    if (I.wheel !== undefined) want = I.wheel
-    else if (I.keys) {
-      // Steering with keys all the way round a long bend is a chore, so there the car goes along with the road by itself, and a
-      // key takes you off to one side. A key can only say more, never enough: so past a brisk change of lanes it asks for no
-      // more, and once it is up the car straightens out. It is the same tyres that do it: too fast is still too fast.
-      const askew = I.askew || 0,
-        over = this.u * askew, // how fast it crosses the road
-        ask = 8.2 * s * clamp(1 - (over * Math.sign(s) - 2) / 1.8, 0, 1),
-        back = clamp(over * 2.2, -5, 5) * clamp(1 - a * 2.5, 0, 1),
-        // on a wet road it asks for as much less as there is
-        turn = clamp((I.bend || 0) + ask * this.wet - back, -8.6 * this.wet, 8.6 * this.wet)
-      want =
-        (going * (1 - 0.3 * a) + slip_for(turn / (CAR.grip * this.wet * G)) * this.best[1]) * (1 - slow) +
-        (s * 0.6 - askew * 0.8 * (1 - a)) * slow
-    } else {
-      const lean = Math.sign(s) * (0.22 * a + 0.78 * a ** 2.3) * CAR.best[1] * 1.18
-      want = (going * (1 - 0.5 * a ** 0.6) + lean) * (1 - slow) + s * 0.6 * slow
+    let ask
+    if (I.wheel !== undefined) {
+      this.wheel += clamp(clamp(I.wheel, -0.6, 0.6) - this.wheel, -1.5 * h, 1.5 * h)
+      return
     }
-    this.wheel += clamp(clamp(want, -0.6, 0.6) - this.wheel, -1.5 * h, 1.5 * h)
+    if (I.bend !== undefined) {
+      // Steering with keys all the way round a long bend is a chore, so on the expressway the car goes along with the road by itself,
+      // and a key takes you off to one side. A key can only say more, never enough: so past a brisk change of lanes it asks for no
+      // more, and once it is up the car straightens out. It is the same tyres that do it: too fast is still too fast.
+      const over = this.u * (I.askew || 0), // how fast it crosses the road
+        [hard, brisk, soon] = FEEL.key,
+        more = hard * s * clamp(1 - (over * Math.sign(s) - brisk) / soon, 0, 1),
+        back = clamp(over * 2.2, -5, 5) * clamp(1 - a * 2.5, 0, 1)
+      ask = clamp(I.bend + more * this.wet - back, -most, most)
+    } else ask = Math.sign(s) * Math.min(I.help ? 1 : FEEL.over, FEEL.turn[0] * a ** FEEL.turn[1]) * most
+    // how it goes round when all is well: how fast it turns, how far it points into the bend, and how much the wheels are turned
+    const share = ask / most,
+      round = ask / u,
+      nose_in = (CAR.tail * ask) / (u * u) - 0.6 * this.best[1] * slip_for(share * 0.94),
+      lock = (L * ask) / (u * u) + Math.sign(ask) * 0.034 * Math.abs(share) ** 6,
+      going = Math.atan2(this.w, u),
+      [tail, swing] = I.help ? FEEL.help : FEEL.alone,
+      // let go of the wheel, and it turns to where the car is going by itself, as on every car: that is what catches most slides
+      loose = I.help ? 1 : 1 + 0.35 * (1 - a) ** 2,
+      catch_it = clamp(tail * loose * (going - nose_in) - swing * (this.r - round), -0.5, 0.5),
+      want = lock * (1 - slow) + (s * 0.6 - (I.askew || 0) * 0.8 * (1 - a)) * slow + catch_it * clamp((this.u - 3) / 5, 0, 1)
+    this.wheel += clamp(clamp(want, -0.6, 0.6) - this.wheel, -1.8 * h, 1.8 * h)
   }
 
   // gears: by itself until you shift for the first time
@@ -255,10 +278,19 @@ export class Drive {
           (1 - this.gas * cut) * (14 + rpm * 0.0072) * clamp((rpm - 700) / 600, 0, 1)
         : 0
     let drive = (torque * ratio * 0.88) / 2
-    // with a key the foot is all or nothing, so it eases off by itself before the wheels are gone
-    if (I.keys && this.gas > 0) drive *= clamp((1.2 - Math.max(on[2].slip, on[3].slip)) * 2.6, 0, 1)
+    // With help the foot eases off by itself before the wheels are gone: a key at once, because it is all or nothing, and the rest
+    // later, so that a heavy foot still brings the tail out, but not round.
+    // The engine doesn't hold the rear wheels back either when they have nothing to spare.
+    if (I.help) {
+      const [most, from, less] = FEEL.slip,
+        askew = Math.abs(Math.atan2(this.w, Math.max(4, this.u))),
+        spare = drive < 0 ? 1.25 : I.keys ? 1.2 : 1 + (most - 1) * this.wet ** 2 - less * Math.max(0, askew - from)
+      drive *= clamp((spare - Math.max(on[2].slip, on[3].slip)) * 2.6, 0, 1)
+    }
     // and the same for the brake: in a bend it leaves the tyres what they need for turning
-    const press = this.foot * (I.keys ? Math.sqrt(Math.max(0.06, 1 - (this.ay / (8.6 * this.wet)) ** 2)) : 1)
+    const press = FEEL.press.map(
+      (k) => this.foot * (I.help ? Math.sqrt(Math.max(0.05, 1 - (I.keys ? 1 : k) * (this.ay / (8.6 * this.wet)) ** 2)) : 1),
+    )
     // a limited slip: the wheel that spins faster hands some of it to the other
     const share = clamp((on[2].spin - on[3].spin) * 90, -700, 700)
 
@@ -300,7 +332,14 @@ export class Drive {
         k = 1 / (heavy + h * stiff)
       let spin = t.spin + h * by_road * k
       t.let = clamp(t.let + (sx < -1.45 && Math.abs(go) > 3 ? -14 : 7) * h, 0.12, 1)
-      const grab = h * k * press * t.let * (CAR.brake[front ? 0 : 1] / 2) * (this.gear < 0 && !front ? 0.0 : 1) * (this.gear < 0 ? 0 : 1)
+      const grab =
+        h *
+        k *
+        press[front ? 0 : 1] *
+        t.let *
+        (CAR.brake[front ? 0 : 1] / 2) *
+        (this.gear < 0 && !front ? 0.0 : 1) *
+        (this.gear < 0 ? 0 : 1)
       spin = Math.abs(spin) <= grab ? 0 : spin - Math.sign(spin) * grab
       t.spin = spin
     })

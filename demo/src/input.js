@@ -323,9 +323,11 @@ export class Hands {
       p.low = low
       if (thing) on.dash.focus(thing, false)
     }
-    // the first finger drives, the second one looks around
-    p.job =
-      mode === 'drive' ? (finger && !on.job()?.looks && ![...this.touch.values()].some((q) => q.job === 'drive') ? 'drive' : 'look') : mode
+    // the left side of the screen drives, and the right side looks around: a thumb for each. The mouse only looks.
+    const box = this.stage.getBoundingClientRect(),
+      left = e.clientX - box.left < box.width / 2,
+      taken = [...this.touch.values()].some((q) => q.job === 'drive')
+    p.job = mode === 'drive' ? (finger && left && !taken && !on.job()?.looks ? 'drive' : 'look') : mode
     this.touch.set(e.pointerId, p)
   }
   drag(e) {
@@ -480,6 +482,7 @@ export class Hands {
     let steer = (K('ArrowRight', 'KeyD') ? 1 : 0) - (K('ArrowLeft', 'KeyA') ? 1 : 0),
       gas = K('ArrowUp', 'KeyW') ? 1 : 0,
       brake = K('ArrowDown', 'KeyS', 'Space') ? 1 : 0,
+      cross = false, // steering with the cross is steering with keys
       look = K('KeyC'),
       head = [0, 0]
     for (const p of this.pads()) {
@@ -493,7 +496,10 @@ export class Hands {
       if (driving) {
         if (b(6) > 0.05 || b(7) > 0.05 || Math.abs(x) > 0.2) this.use('pad')
         if (Math.abs(x) > 0.12) steer = (Math.sign(x) * (Math.abs(x) - 0.12)) / 0.88
-        if (b(14) || b(15)) steer = b(15) ? 1 : -1
+        if (b(14) || b(15)) {
+          steer = b(15) ? 1 : -1
+          cross = true
+        }
         gas = Math.max(gas, b(7), b(0) ? 1 : 0)
         brake = Math.max(brake, b(6), b(1) ? 1 : 0)
         look ||= b(10) > 0
@@ -515,7 +521,7 @@ export class Hands {
         on.awake(true)
       }
     }
-    // fingers: one drives, another looks around. The car keeps the speed you leave it at.
+    // Thumbs: the left one drives, and the right one looks around. The car keeps the speed you leave it at.
     const size = Math.min(innerWidth, innerHeight),
       reach = clamp(size * 0.2, 52, 120)
     let finger = false
@@ -546,7 +552,9 @@ export class Hands {
     I.steer = steer
     I.gas = gas
     I.brake = brake
-    I.keys = on.job()?.help ?? on.dash.helped
+    I.keys = this.last === 'keys' || cross
+    I.help = on.job()?.help ?? on.dash.helped
+    I.along = on.job()?.along ?? (I.help && this.last !== 'pad')
     s.head = head
     s.hold = look ? 'speed' : (on.job()?.hold ?? null)
     s.patience = this.last === 'touch' ? 1.2 : 9

@@ -411,7 +411,11 @@ const reading = (code) => {
 
 // ---------------------------------------------------------------- what the video deck writes on the picture
 const DEMO = { pad: 'demo.pad', keys: 'demo.keys', touch: 'demo.touch' }
-const HINTS = { pad: ['steer', 'gas', 'brake', 'look'], keys: ['steer', 'gas', 'brake', 'look'], touch: ['touch.steer', 'touch.speed'] }
+const HINTS = {
+  pad: ['steer', 'gas', 'brake', 'look'],
+  keys: ['steer', 'gas', 'brake', 'look'],
+  touch: ['touch.steer', 'touch.speed', 'touch.look'],
+}
 const titles = () => {
   const n = D.night,
     tape = D.rec.device === 'tape',

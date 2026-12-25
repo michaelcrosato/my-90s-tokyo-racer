@@ -46,6 +46,8 @@ export async function load(more = '') {
 }
 
 // ---------------------------------------------------------------- who drives in the tests
+// how far on the stick, for so much pull to the side? (drive.js, the other way round)
+export const stick = (ay) => Math.min(1, Math.abs(ay) / 9.57 / 1.72) ** (1 / 1.12)
 export const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 export function drivers(net) {
   const T = 1 / 60,
@@ -151,9 +153,7 @@ export function drivers(net) {
         S.input.steer = key
       } else {
         const want = 2 * a * u - 0.25 * (turn * u - 2 * a * u),
-          share = clamp(Math.abs(want) / 11, 0, 1) * 0.34
-        let s = 0
-        while (s < 1 && 0.22 * s + 0.78 * s ** 2.3 < share) s += 0.01
+          s = stick(want)
         shake += (-shake * 3 + (rnd() - 0.5) * 9) * T
         thumb += (Math.sign(want) * s * 0.9 + shake * 0.05 - thumb) * 14 * T
         S.input.steer = Math.abs(thumb) < 0.04 ? 0 : clamp(thumb, -1, 1)
@@ -163,7 +163,7 @@ export function drivers(net) {
           (Math.min((kmh / 3.6) * care, S.cap(m.s, 6 * care ** 3, 80, leave)) - D.u) * 0.6,
           g < 90 ? S.behind(m, g, gv, 0.8 / care ** 3, 2) : 9,
         )
-      S.input.keys = keys
+      Object.assign(S.input, { keys, help: true, along: keys })
       S.input.gas = keys ? +(need > 0) : clamp((need + D.held_back) / Math.max(1, D.reach), 0, 1)
       S.input.brake = need < -1.2 ? (keys ? 1 : clamp(-need / 9, 0, 1)) : 0
       S.step(T)

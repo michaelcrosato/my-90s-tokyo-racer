@@ -1,7 +1,7 @@
 // Tries out the short jobs with nobody looking: node tools/rounds.mjs [id ...]
 // Nobody may win one asleep, or by holding a single button down. And whoever does what it asks must be able to, with a stick and with
 // keys, also when it takes them two seconds to see what it is about.
-import { load } from './sim.mjs'
+import { load, stick } from './sim.mjs'
 const { lib, net, make } = await load("export * from './rounds.js'"),
   { Round, ROUNDS, LIST } = lib,
   T = 1 / 60,
@@ -23,7 +23,8 @@ const play = (id, keys, hands) => {
   S.head = [0, 0]
   for (let i = 0; i < LIST[id].seconds * 60 && !job.over; i++) {
     Object.assign(S.input, { steer: 0, gas: 0, brake: 0, shift: 0 }, hands(S, i * T))
-    S.input.keys = ROUNDS[id].help ?? keys
+    const help = ROUNDS[id].help ?? true
+    Object.assign(S.input, { keys, help, along: ROUNDS[id].along ?? (keys && help) })
     S.step(T)
     S.events.length = 0
     job.step(T)
@@ -119,9 +120,7 @@ const player = (id, seed, keys, wake) => {
       steer = key
     } else {
       const pull = 2 * a * u - 0.25 * (turn * u - 2 * a * u),
-        share = clamp(Math.abs(pull) / 11, 0, 1) * 0.34
-      let s = 0
-      while (s < 1 && 0.22 * s + 0.78 * s ** 2.3 < share) s += 0.01
+        s = stick(pull)
       shake += (-shake * 3 + (rnd() - 0.5) * 9) * T
       thumb += (Math.sign(pull) * s * 0.9 + shake * 0.05 - thumb) * 14 * T
       steer = Math.abs(thumb) < 0.04 ? 0 : clamp(thumb, -1, 1)

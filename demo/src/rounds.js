@@ -98,7 +98,7 @@ export const ROUNDS = {
     set: (S) => alone(S, 'bay', 1500, L, 19.4),
     // on the needle, and a hand from somebody else on the wheel
     hold: 'speed',
-    help: true,
+    along: true,
     watch: (S, o) => {
       const on = Math.abs(S.me.v * KMH - 100) < 4
       o.now = on ? (o.now || 0) + o.dt : 0

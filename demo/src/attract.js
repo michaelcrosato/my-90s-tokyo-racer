@@ -95,7 +95,7 @@ const SCENES = {
   slide: {
     long: 7.6,
     set: (Q) => {
-      Q.scene({ road: 'loop', s: 318, d: -1.33, sky: 'rain', v: 20.4, view: 'behind', clock: HOUR(3, 40), alone: true })
+      Q.scene({ road: 'loop', s: 294.45, d: -0.558, sky: 'rain', v: 21.37, view: 'behind', clock: HOUR(3, 40), alone: true })
       const { sim: S } = Q.D
       S.drive.auto = S.auto = false
       S.drive.gear = 2
@@ -369,21 +369,21 @@ export class Attract {
     night.park(this.kept.from)
     dash.wake()
   }
-  // Second gear, a wet bend, and a heavy foot. A flick of the wheel brings the tail round, and then it is held there with the gas alone:
-  // the wheel turns into the slide by itself. (The numbers are what was left of a few thousand attempts.)
+  // Second gear, a wet bend, a heavy foot, and nobody's help. A flick of the wheel brings the tail round, and then it is held there with a
+  // little lock against it and with the gas. (The numbers are what was left of some 70,000 tries on an empty road.)
   sideways(x) {
     const { sim: S } = this.D,
       { me, drive: D, input: I, net } = S,
       beta = Math.atan2(D.w, Math.max(3, D.u)),
-      off = beta + 0.386, // from how far round it should be
+      off = beta + 0.498, // from how far round it should be
       bend = net.at(net.go(me.s, 13)).k * 30
-    Object.assign(I, { keys: false, shift: 0, brake: 0 })
-    if (x < 0.225) Object.assign(I, { steer: clamp(bend - (1.33 + me.d) * 0.2, -1, 1), gas: 0.4 })
-    else if (x < 0.49) Object.assign(I, { steer: 0.53, gas: 1 })
-    else if (x < 4.55)
+    Object.assign(I, { keys: false, help: false, along: false, shift: 0, brake: 0 })
+    if (x < 0.119) Object.assign(I, { steer: clamp(bend - (0.558 + me.d) * 0.2, -1, 1), gas: 0.4 })
+    else if (x < 0.796) Object.assign(I, { steer: 0.641, gas: 1 })
+    else if (x < 5.095)
       Object.assign(I, {
-        steer: clamp(0.33 * Math.max(0, off) - 0.038 * (me.d + 1.23), -0.12, 0.5),
-        gas: clamp(0.79 + 0.83 * off + 45.6 * (off - (this.was ?? off)), 0, 1),
+        steer: clamp(1.22 * off - 0.02 - 0.125 * (me.d - 0.963), -1, 1),
+        gas: clamp(0.804 + 1.125 * off + 25.5 * (off - (this.was ?? off)), 0, 1),
       })
     else Object.assign(I, { steer: Math.abs(beta) < 0.12 ? clamp(bend - (1 + me.d) * 0.12 - me.vd * 0.1, -0.6, 0.6) : 0, gas: 0.3 })
     this.was = off

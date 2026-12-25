@@ -12,15 +12,15 @@ On [52in1](https://52in1.com/#/g/night-tape), alone or with friends, or open `de
 
 ![The cockpit in the garage before the engine starts: the radio, the dials and the switches in the middle, the key with its tag, and a gloved hand on the dial for the weather](docs/dashboard.jpg)
 
-You begin in the garage with the engine off, and what you see is what there is to set: the radio, a dial for the camera (camcorder, 16 mm film, none), one for the sound, one for how much the camera shakes, switches for steering help, vibration, filming from the car behind and the full screen, and the gear lever. The radio's right knob tunes in a language, and the two small dials beside the clock are the weather and the wipers. The driver's hand shows where you are. Turn the key, the shutter goes up, the tape is wound on, and you are on the road.
+You begin in the garage with the engine off, and what you see is what there is to set: the radio, a dial for the camera (camcorder, 16 mm film, none), one for the sound, one for how much the camera shakes, switches for help with driving, vibration, filming from the car behind and the full screen, and the gear lever. The radio's right knob tunes in a language, and the two small dials beside the clock are the weather and the wipers. The driver's hand shows where you are. Turn the key, the shutter goes up, the tape is wound on, and you are on the road.
 
 Pause, and the tape is held: the same dashboard is there. The car's book, on the left, says what every button does.
 
 | | Keys and mouse | Controller | Touch |
 |---|---|---|---|
 | On the dashboard | arrows, Enter, Q and E to turn; or the mouse and its wheel | cross or stick, ✕, L1 and R1 to turn | tap; drag a dial |
-| Steer, gas, brake | WASD or the arrows; Space brakes too | left stick, R2, L2 | slide one finger: sideways, up, down |
-| Turn your head, as far round as the rear window | drag with the mouse | right stick | slide a second finger |
+| Steer, gas, brake | WASD or the arrows; Space brakes too | left stick, R2, L2 | left thumb, on the left side: sideways, up, down |
+| Turn your head, as far round as the rear window | drag with the mouse | right stick | right thumb, on the right side |
 | A gear down, a gear up. From then on you do the shifting | Q, E | L1, R1 | the lever |
 | Let the gearbox do it again | G | cross down | the lever |
 | Pause, with the dashboard | Esc or P | Options | tap the dashboard |
@@ -30,10 +30,10 @@ Pause, and the tape is held: the same dashboard is there. The car's book, on the
 | Camcorder, 16 mm film, no camera | 1, 2, 3 | □ goes round | the left dial |
 | Film from the car behind, or from inside | V | △ | the third switch |
 | Film the speedometer, while held | C | press the left stick | |
-| At the parking area: let the night go by faster | hold D | hold the left stick to the right | slide right and hold |
+| At the parking area: let the night go by faster | hold D | hold the left stick to the right | slide the left thumb right and hold |
 | Zoom; sound, full screen, frame rate | wheel; M, F, I | | |
 
-On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time. If it had got light by then, the tape was full: it is on the shelf, and the next time is another night.
+On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. Out of the box it is a forgiving one: the tail comes out if you ask for it, and doesn't come round. Switch the help off, and it does. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time. If it had got light by then, the tape was full: it is on the shelf, and the next time is another night.
 
 ![The same instant through the three cameras: a camcorder, 16 mm film, and no camera at all](docs/three-cameras.jpg)
 
