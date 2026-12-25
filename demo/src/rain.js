@@ -1,7 +1,7 @@
 import * as THREE from 'three/webgpu'
 import { wgsl, wgslFn, uniform, uniformArray, attribute, varying, cameraIndex, vec4 } from 'three/tsl'
 import { Geo } from './world.js'
-import { block, turned, M } from './shapes.js'
+import { block, turned } from './shapes.js'
 import { BLADES } from './weather.js'
 import { ROWS } from './sim.js'
 

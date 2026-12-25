@@ -35,7 +35,6 @@ export class Weather {
     if (this.mode === 'dry') return 0
     const breath = 0.5 + 0.5 * Math.sin(clock * 0.031 + this.seed) * Math.sin(clock * 0.0127 + 2 * this.seed)
     if (this.mode === 'rain') return 0.55 + 0.4 * breath
-
     let r = 0
     for (let k = Math.floor(clock / SPELL) - 1; k <= Math.floor(clock / SPELL); k++) {
       if (h(this.seed, k) > 0.58) continue
