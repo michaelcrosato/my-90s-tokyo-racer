@@ -108,6 +108,7 @@ export class Drive {
     if (to === this.gear || to < -1 || to > 5 || to === 0 || this.shifting > 0) return false
     if (to > 0 && this.turns(to) > 8300) return false // it would take the engine apart
     this.events.push(to > this.gear ? 'up' : 'down')
+    this.went = to - this.gear
     this.gear = to
     this.shifting = to < 0 || this.u < 2 ? 0.12 : 0.24
     this.held = 0
@@ -193,9 +194,13 @@ export class Drive {
     const at = this.turns(),
       g = this.gas,
       spinning = Math.max(this.on[2].slip, this.on[3].slip) > 1.6
-    const up = 2700 + 4600 * g ** 1.3
-    if (this.gear < 5 && at > up && !(spinning && at < 7400)) this.shift(this.gear + 1)
-    else if (this.gear > 1 && at < (this.foot > 0.2 ? 2500 : 1350 + 1950 * g ** 1.5) && this.turns(this.gear - 1) < up - 700)
+    const up = 2700 + 4600 * g ** 1.3,
+      // it doesn't change its mind: after going down it stays there for a while, unless the revs climb, and the other way round
+      // unless you put your foot down or brake
+      sure = this.held > (this.went < 0 ? 2.8 : 0.45) || at > 5600,
+      wants = this.held > (this.went > 0 ? 1.8 : 0.45) || g > 0.85 || this.foot > 0.2
+    if (sure && this.gear < 5 && at > up && !(spinning && at < 7400)) this.shift(this.gear + 1)
+    else if (wants && this.gear > 1 && at < (this.foot > 0.2 ? 2500 : 1350 + 1950 * g ** 1.5) && this.turns(this.gear - 1) < up - 700)
       this.shift(this.gear - 1)
   }
 
