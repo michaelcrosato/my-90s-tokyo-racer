@@ -19,6 +19,7 @@ import {
 import { ROWS, GHOSTS } from './sim.js'
 import { PANE, BLADES } from './weather.js'
 import { FOLK_ROW } from './ways.js'
+import { uvOf } from './atlas.js'
 
 // ---------------------------------------------------------------- light, in real units
 // Lamps are in candela, surfaces in candela per square metre. The camera decides later what is "white".
@@ -51,7 +52,8 @@ fn seatVis(p: vec3f, l: vec3f) -> f32 {
 // What a polished surface shows besides the lamps: in a tunnel the walls with their pools of light, outside the glow and the windows of the city.
 // r and o are the ray and its start as the road sees them: x to the right, y up, z ahead; s is how far along the road.
 // tube is what kind of tunnel it is: x is 2 for orange lamps, y says where the first pair hangs.
-fn around(r: vec3f, o: vec2f, s: f32, tun: f32, clean: f32, tube: vec2f, up: vec3f) -> vec3f {
+fn around(r: vec3f, o: vec2f, s: f32, tun: f32, clean: f32, tube: vec2f, up: vec3f, land: bool) -> vec3f {
+  if (land) { return select(vec3f(0.030, 0.027, 0.022) + up * 0.06, vec3f(0.0075, 0.0085, 0.0125) + vec3f(0.040, 0.030, 0.023) * exp(-r.y * 9.0) * smoothstep(0.012, 0.03, r.y) + up, r.y > 0.012); }
   if (tun > 0.5) {
     let ax = max(abs(r.x), 0.001); let ay = max(abs(r.y), 0.001); let tx = (4.68 - o.x * sign(r.x)) / ax; let ty = select(o.y, 4.97 - o.y, r.y > 0.0) / ay; let t = clamp(min(tx, ty), 0.0, 90.0);
     let h = o + r.xy * t; let z = s + r.z * t; let far = tube.x > 1.5; let dz = abs(fract((z - tube.y) / 9.0 + 0.5) - 0.5) * 9.0;
@@ -95,6 +97,13 @@ fn damp(s: f32, cellT: texture_2d<f32>) -> f32 {
 struct Hit { d: vec3f, e: f32 };
 `)
 
+// a picture from the sheet of signs, as numbers for the shader: where it begins, and how far it goes
+const sheet = (n) => {
+  const [u0, v0, u1, v1] = uvOf(n, 0)
+  return { u0: u0.toFixed(6), v0: v0.toFixed(6), du: (u1 - u0).toFixed(6), dv: (v1 - v0).toFixed(6) }
+}
+const SIXTY = sheet('n60')
+
 // Every material is one case of a switch. Things of a kind share a switch, and each kind is compiled with its own only.
 const WORLD = /* wgsl */ `
     case 0: { // asphalt, with its paint, joints, wheel tracks and patches
@@ -104,7 +113,7 @@ const WORLD = /* wgsl */ `
       rough = clamp(0.60 - 0.16 * track - 0.10 * n2.x + 0.10 * (n1.y - 0.5) - 0.06 * patchy, 0.34, 0.8); alb = vec3f(a, a * 0.985, a * 0.96); ret = 0.0150 * (0.65 + 0.7 * n1.x) * (1.0 - 0.3 * patchy);
       let e = 0.012 + dist * 0.0009; var paint = max(ln(x, -3.42 * tint.x, 0.075, e), ln(x, 3.42, 0.075, e)); paint = max(paint, ln(x, 0.0, 0.075, e) * step(fract(y / 20.0), 0.42));
       let q = floor(y / 360.0); let yy = y - (q * 360.0 + 180.0);
-      if (abs(yy) < 3.0 && (tint.x > 0.97 || x > 0.0)) { let lx = abs(x) - 1.72; if (abs(lx) < 1.0) { let sx = select(lx, -lx, x < 0.0); let g = textureSampleLevel(atlas, atlasS, vec2f(0.25 + (sx * 0.5 + 0.5) * 0.0625, 0.75 - (yy / 6.0 + 0.5) * 0.25), 0.0).r; paint = max(paint, g); } }
+      if (abs(yy) < 3.0 && (tint.x > 0.97 || x > 0.0)) { let lx = abs(x) - 1.72; if (abs(lx) < 1.0) { let sx = select(lx, -lx, x < 0.0); let g = textureSampleLevel(atlas, atlasS, vec2f(${SIXTY.u0} + (sx * 0.5 + 0.5) * ${SIXTY.du}, ${SIXTY.v0} + (0.5 - yy / 6.0) * ${SIXTY.dv}), 0.0).r; paint = max(paint, g); } }
       if ((tint.y < 0.5 && x < -0.1) || (tint.z < 0.5 && x > 3.52)) { let f = fract((y + abs(x + select(0.0, -3.42, tint.z < 0.5)) * 1.4) / 2.4); paint = max(paint, smoothstep(0.0, e * 1.5, f) * (1.0 - smoothstep(0.40, 0.40 + e * 1.5, f))); }
       paint *= 0.50 + 0.5 * smoothstep(0.25, 0.6, n1.z + 0.2 * n2.z);
       alb = mix(alb, vec3f(0.62, 0.61, 0.56), paint); ret = mix(ret, 0.135, paint); rough = mix(rough, 0.5, paint);
@@ -207,7 +216,40 @@ const WORLD = /* wgsl */ `
       let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.21, 0.35), lodD * 0.5); let n2 = textureSampleLevel(noi, noiS, uv * vec2f(0.9, 0.06), 0.0); let e = 0.004 + dist * road.w; let slot = ln(fract(uv.y / 0.1) - 0.5, -0.5, 0.06, 0.05 + e * 6.0) + ln(fract(uv.y / 0.1) - 0.5, 0.5, 0.06, 0.05 + e * 6.0);
       alb = mix(vec3f(0.215, 0.225, 0.215), vec3f(0.16, 0.075, 0.035), smoothstep(0.55, 0.85, n1.x + 0.5 * exp(-uv.y * 3.0))) * (0.6 + 0.55 * n2.y) * (1.0 - 0.6 * min(slot, 1.0) * min(1.0, 0.02 / e)); rough = 0.42; f0 = 0.09; ret = 0.012; break; }
     case 28: { let k = h11(floor(time * 15.0)); emi = tint * dat.z * select(0.05, 1.0, k > 0.34 && h11(floor(time * 1.3)) > 0.22); alb = vec3f(0.02); break; }
-    case 23: { let t = textureSampleLevel(panelT, panelS, uv, clamp(lodD - 3.6, 0.0, 3.0)).rgb; emi = t * t * dat.z; alb = vec3f(0.02); break; }     // its clock, which is the one on your dashboard
+        case 23: { let t = textureSampleLevel(panelT, panelS, uv, clamp(lodD - 3.6, 0.0, 3.0)).rgb; emi = t * t * dat.z; alb = vec3f(0.02); break; }     // its clock, which is the one on your dashboard
+    // ---- the circuit
+    case 62: { // The track. uv: metres to the right and along; tint.x: where the line is that everybody takes, tint.y: how hard they brake and turn there; dat.z: 1 the pits
+      let x = uv.x; let y = uv.y; let n1 = textureSampleLevel(noi, noiS, uv * 0.15, lodD); let n2 = textureSampleLevel(noi, noiS, vec2f(x * 0.31, y * 0.021) + 0.37, max(lodD - 2.0, 0.0)); let n3 = textureSampleLevel(noi, noiS, vec2f(x * 0.93, y * 0.006) + 0.11, 0.0); let e = 0.006 + dist * road.w * 0.8;
+      var a = 0.070 + 0.034 * (n1.x - 0.5) + 0.018 * (n2.y - 0.5); var paint = 0.0; var worn = 0.0; rough = 0.68 + 0.12 * (n1.y - 0.5); ret = 0.0135 * (0.6 + 0.8 * n1.x);
+      if (dat.z < 0.5) { let off = x - (tint.x - 0.5) * 11.2; worn = clamp((0.62 * exp(-sq(off * 0.55)) + 0.30 * exp(-sq((abs(off) - 0.76) * 2.4))) * (0.35 + 0.85 * tint.y) * (0.6 + 0.8 * n2.x) + 0.45 * tint.y * smoothstep(0.60, 0.80, n3.y) * exp(-sq(off * 0.28)), 0.0, 0.85);
+        a *= 1.0 - 0.80 * worn; rough -= 0.24 * worn; ret *= 1.0 - 0.6 * worn;
+        let ey = 0.02 + dist * road.w * 5.0; let g = y - 13.0; let row = floor(g / 9.0); let f = g - row * 9.0; let own = select(-2.7, 2.7, fract(row * 0.5) > 0.25); let grid = step(0.0, row) * step(row, 7.5) * max(ln(f, 8.0, 0.075, ey) * step(abs(x - own), 1.25), ln(abs(x - own), 1.25, 0.06, e) * step(6.4, f) * step(f, 8.0));
+        paint = max(max(ln(abs(x), 5.32, 0.075, e), ln(y, 96.0, 0.17, ey)), grid) * (0.45 + 0.55 * smoothstep(0.25, 0.55, n1.z + 0.2 * n2.z)) * (1.0 - 0.5 * worn);
+      } else { a = 0.088 * (0.6 + 0.7 * n1.x) * (0.65 + 0.6 * n2.y); let slab = abs(fract(y / 6.0) - 0.5) * 6.0; a *= 1.0 - 0.4 * (1.0 - smoothstep(0.0, 0.02 + e, slab)); paint = max(ln(x, 14.6, 0.06, e), ln(x, 9.3, 0.06, e) * step(fract(y / 6.0), 0.5)) * step(34.0, y) * step(y, 330.0) * (0.4 + 0.6 * n1.z);
+        let c = vec2f(x - 17.4, (fract((y - 112.0) / 5.6) - 0.5) * 5.6); a *= 1.0 - 0.55 * exp(-dot(c, c) * 0.9) * step(112.0, y) * step(y, 301.0) * n2.z; }
+      a = mix(a, 0.56, paint); ret = mix(ret, 0.09, paint);
+      if (wx.x > 0.002) { let w = wx.x * damp(s, cellT); let deep = smoothstep(0.70 - 0.24 * wx.y, 0.84 - 0.18 * wx.y, 0.7 * n2.x + 0.3 * n1.z + 0.06 * worn); let k = clamp(0.32 + 0.22 * (n1.x - 0.4) + 0.65 * deep * (0.25 + 0.75 * wx.y), 0.0, 1.0) * (1.0 - 0.35 * paint); shine = w * k; a *= 1.0 - 0.48 * w * (1.0 - 0.5 * paint); rough = mix(rough, sqrt(mix(0.20, 0.045, k)), min(1.0, w * 1.3)); f0 = mix(f0, 0.022, w); ret *= 1.0 - 0.8 * w; }
+      alb = vec3f(a, a * 0.985, a * 0.96); break; }
+    case 63: { // a kerb: red and white, and black where wheels have been. uv.x: how far out on it
+      let n1 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.4, uv.y * 0.11), lodD); let e = 0.01 + dist * road.w * 3.0; let q = abs(fract(uv.y / 2.4) - 0.5) * 2.4; let b = smoothstep(0.6 - e, 0.6 + e, q);
+      alb = mix(vec3f(0.40, 0.030, 0.022), vec3f(0.60, 0.59, 0.55), b) * (0.55 + 0.6 * n1.x) * (1.0 - 0.55 * smoothstep(0.35, 0.75, n1.y) * (1.0 - smoothstep(0.3, 1.0, uv.x))); rough = 0.55; ret = 0.05; if (wx.x > 0.002) { let w = wx.x * damp(s, cellT); rough -= 0.3 * w; alb *= 1.0 - 0.25 * w; shine = 0.35 * w; } break; }
+    case 64: { // what grows beside it, and gravel where cars end up: tint.x says how much of it. dat.z: 2 and 3 the fields
+      let p = P.xz; let n1 = textureSampleLevel(noi, noiS, p * 0.21, lodD); let n2 = textureSampleLevel(noi, noiS, p * 0.017 + 0.3, 0.0); let n3 = textureSampleLevel(noi, noiS, p * 1.9, lodD + 1.0);
+      let g = smoothstep(0.42, 0.52, tint.x + 0.16 * (n1.y - 0.5)) * smoothstep(1.6, 2.1, abs(uv.x) - 5.6); let mown = 0.5 + 0.5 * step(0.5, fract(p.x * 0.05 + p.y * 0.03));
+      alb = mix(vec3f(0.052, 0.062, 0.021), vec3f(0.115, 0.096, 0.045), smoothstep(0.35, 0.7, n2.x + 0.3 * (n1.x - 0.5))) * (0.45 + 0.75 * n1.x) * (0.75 + 0.5 * n3.x) * (0.88 + 0.12 * mown); rough = 0.95; f0 = 0.02; ret = 0.010;
+      if (dat.z > 1.5) { let row = 0.5 + 0.5 * sin((p.x * 0.42 + p.y * 0.91) * 3.4); let lot = floor(p / vec2f(74.0, 47.0)); alb *= mix(1.0, 0.55 + 0.6 * row, clamp(1.5 - dist * 0.012, 0.0, 1.0)) * (0.55 + 0.7 * h21(lot + 9.0)); }
+      if (g > 0.0) { let wave = 0.5 + 0.5 * sin(uv.x * 5.0 + 3.0 * n1.x); alb = mix(alb, vec3f(0.150, 0.136, 0.112) * (0.45 + 0.75 * n1.x) * (0.62 + 0.76 * n3.y) * (0.78 + 0.22 * wave), g); ret = mix(ret, 0.018, g); }
+      if (wx.x > 0.002) { let w = wx.x * damp(s, cellT); alb *= 1.0 - 0.35 * w; rough -= 0.35 * w; f0 = 0.02; } break; }
+    case 65: { // Old tyres in stacks. uv.x: how high, uv.y: along them; dat.z: 1 seen from above, dat.w: 1 the other way round
+      let q = select(vec2f(uv.y, uv.x), uv, dat.w > 0.5); let c = q.x / 0.62; let id = floor(c); let f = (fract(c) - 0.5) * 2.0; let row = floor(q.y / 0.212); let v = fract(q.y / 0.212) - 0.5; let e = dist * road.w * 5.0; let near = clamp(1.3 - e * 2.0, 0.0, 1.0);
+      let kind = i32(fract(id * 0.125) * 8.0); var ink = vec3f(0.024, 0.023, 0.022); if (kind < 4 && row > 0.5 && row < 3.5) { ink = select(vec3f(0.40, 0.030, 0.022), vec3f(0.52, 0.51, 0.48), kind < 2); }
+      alb = ink * (1.0 - near * 0.75 * smoothstep(0.30, 0.5, abs(v))) * sqrt(max(0.06, 1.0 - near * f * f)); if (dat.z > 0.5) { let r = length(vec2f(f, (fract(uv.x / 0.62) - 0.5) * 2.0)); alb = ink * 0.8 * smoothstep(0.42, 0.55, r) * (1.0 - smoothstep(0.92, 1.0, r)); } rough = 0.8; ret = 0.006; break; }
+    case 66: { // cedars, black against what light there is. uv: metres across and up; dat.z: a number of its own, dat.w: how high
+      let px = max(dist * road.w, 0.01); let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.11, 0.045) + dat.z * 7.0, log2(max(px * 28.0, 1.0))); let n2 = textureSampleLevel(noi, noiS, uv * vec2f(0.021, 0.0) + dat.z * 3.0, 0.0); let cell = uv.x / 4.1 + dat.z + 0.5 * (n2.y - 0.5); let id = floor(cell); let f = abs(fract(cell) - 0.5) * 2.0; let top = dat.w * (0.55 + 0.42 * h11(id * 3.7 + dat.z * 41.0));
+      let up = uv.y / top; let half = (1.30 * (1.0 - pow(max(up, 0.0), 1.35)) + 0.75 * (n1.x - 0.5) * (1.1 - up)) * step(up, 1.0); let edge = min(1.0, min(uv.x, 0.0) + 1.0); let k = clamp((half - f) * 4.0 + 0.5 + 1.1 * (n1.y - 0.5), 0.0, 1.0) * edge * (0.86 + 0.14 * step(up, 0.7)); if (pick > k) { discard; return vec4f(0.0); }
+      alb = vec3f(0.026, 0.036, 0.018) * (0.45 + 0.9 * n1.z); N = normalize(N + vec3f(n1.x - 0.5, 0.55, n1.y - 0.5)); rough = 0.95; f0 = 0.02; ret = 0.004; break; }
+    case 67: { // a fence of wire
+      let px = max(dist * road.w, 0.002); let a = uv.x * 0.7071 + uv.y * 0.7071; let b = uv.x * 0.7071 - uv.y * 0.7071; let k = max(cover(abs(fract(a / 0.055) - 0.5) * 0.055, 0.0021, px), cover(abs(fract(b / 0.055) - 0.5) * 0.055, 0.0021, px)); if (pick > min(0.5, k)) { discard; return vec4f(0.0); } alb = vec3f(0.16); rough = 0.5; f0 = 0.1; ret = 0.01; break; }
     case 24: { // the wheel: spokes and rims of neon, and the colour walks round
       let r = length(uv); let R1 = 50.0; let a = atan2(uv.x, uv.y); let px = max(dist * road.w, 0.02); let ns = 60.0; let sa = (fract(a / 6.2831853 * ns) - 0.5) / ns * 6.2831853 * r * R1; let step1 = floor(time * 0.5);
       let rim = max(cover(abs(r - 0.965) * R1, 0.20, px), max(cover(abs(r - 0.90) * R1, 0.14, px), cover(abs(r - 0.10) * R1, 0.16, px))); let spoke = cover(abs(sa), 0.11, px) * step(0.10, r) * step(r, 0.965); let car = cover(length(vec2f((fract(a / 6.2831853 * 30.0) - 0.5) / 30.0 * 6.2831853 * R1, (r - 0.985) * R1)), 0.9, px) * 0.6;
@@ -215,7 +257,15 @@ const WORLD = /* wgsl */ `
       let id = floor(a / 6.2831853 * 12.0 + 6.0); let ring = floor(r * 4.0); let h = fract((id + ring * 2.0 + step1) / 6.0); let c = 0.5 + 0.5 * cos(6.2831853 * (h + vec3f(0.0, 0.33, 0.67)));
       emi = mix(vec3f(0.85, 1.0, 0.95), c * vec3f(1.0, 0.75, 1.0) * 1.3, 0.8) * dat.z * select(1.0, 1.8, rim > spoke); alb = vec3f(0.02); break; }`
 const SKY = /* wgsl */ `
-    case 14: { let d = -V; let n1 = textureSampleLevel(noi, noiS, d.xz / max(d.y + 0.25, 0.1) * 0.12 + 0.2, 0.0); let g = exp(-max(d.y, 0.0) * 5.5); var c = mix(vec3f(0.010, 0.011, 0.016), vec3f(0.115, 0.088, 0.072), g) * (0.65 + 0.7 * n1.x); let first = dawn(d, day) * (0.86 + 0.28 * n1.x); c += first;
+        case 14: { let d = -V; let n1 = textureSampleLevel(noi, noiS, d.xz / max(d.y + 0.25, 0.1) * 0.12 + 0.2, 0.0); let g = exp(-max(d.y, 0.0) * 5.5); var c = mix(vec3f(0.010, 0.011, 0.016), vec3f(0.115, 0.088, 0.072), g) * (0.65 + 0.7 * n1.x); let first = dawn(d, day) * (0.86 + 0.28 * n1.x); c += first;
+      if (land) { // an hour north of the city: its glow is only a rim in the south, and what one sees against the sky is a hill with two peaks, woods, and the lamps of a village
+        let az = atan2(d.x, -d.z); let south = 0.5 + 0.5 * d.z / max(length(d.xz), 0.001); c = (vec3f(0.0075, 0.0085, 0.0125) + vec3f(0.050, 0.036, 0.026) * exp(-max(d.y, 0.0) * 9.0) * (0.25 + 1.5 * south * south * south)) * (0.65 + 0.7 * n1.x) + first;
+        let q = az - 1.60; let slope = max(1.0 - abs(q + 0.004) / 0.30, 0.0); let peak = 0.058 * slope * slope * (1.35 - 0.35 * slope) + 0.0125 * exp(-sq((q + 0.027) / 0.017)) + 0.0150 * exp(-sq((q - 0.022) / 0.013)); let foot = 0.017 * exp(-sq((q + 0.42) / 0.22)) + 0.012 * exp(-sq((q - 0.55) / 0.3)); let n2 = textureSampleLevel(noi, noiS, vec2f(az * 0.9, 0.37), 0.0); let n3 = textureSampleLevel(noi, noiS, vec2f(az * 7.0, 0.61), 0.0);
+        let hill = max(peak, foot * (0.75 + 0.5 * n3.x)) + 0.0045 * (n3.y - 0.5) + 0.0012 * n2.z; let trees = 0.010 + 0.014 * n2.x * n2.x + 0.004 * n3.z; let e = road.w;
+        c = mix(c, vec3f(0.0060, 0.0062, 0.0075) + first * 0.16, smoothstep(hill + e, hill - e, d.y)); c = mix(c, vec3f(0.0030, 0.0032, 0.0035) + first * 0.035, smoothstep(trees + e, trees - e, d.y));
+        let w = az * 90.0; let id = floor(w); let on = step(0.80, h11(id * 3.3 + 2.0)); let p = vec2f((fract(w) - 0.5) / 90.0, d.y - 0.004 - 0.006 * h11(id * 7.1)) / max(road.w * 1.1, 0.0009); c += mix(vec3f(0.9, 1.0, 0.94), vec3f(1.0, 0.72, 0.36), step(0.5, h11(id + 0.5))) * on * 14.0 * h11(id * 1.9) * exp(-dot(p, p));
+        for (var k = 0; k < 2; k++) { let m = vec2f(q - select(-0.027, 0.022, k == 1), d.y - select(0.0735, 0.0765, k == 1)) / max(road.w * 1.2, 0.0010); c += vec3f(1.0, 0.08, 0.04) * 60.0 * smoothstep(-0.2, 0.7, sin(time * 2.6 + f32(k) * 1.7)) * exp(-dot(m, m)); }
+        return vec4f(c, 1.0); }
       if (d.y < 0.085 && d.y > -0.03) { // the city goes on beyond what is built here: roofs against the glow, a few windows, and the lights of the far shore
         let az = atan2(d.x, d.z); let b = floor(az * 74.0); let downtown = 0.25 + 0.75 * smoothstep(0.35, 0.8, textureSampleLevel(noi, noiS, vec2f(az * 0.31, 0.7), 0.0).x); let top = 0.006 + 0.052 * downtown * pow(h11(b * 1.9 + 11.0), 1.6);
         let roof = 1.0 - smoothstep(top - road.w, top + road.w, d.y); let w = vec2f(az * 74.0 * 7.0, d.y * 520.0); let r = h21(floor(w) + 31.0); let on = step(0.86, r) * smoothstep(0.1, 0.3, fract(w.x)) * smoothstep(0.1, 0.3, fract(w.y));
@@ -295,6 +345,7 @@ fn surface(P: vec3f, Nin: vec3f, uv: vec2f, dat: vec4f, tint: vec3f, loc: vec3f,
   time: f32, cnt: vec4f, cr: vec3f, cu: vec3f, cf: vec3f, gauge: vec4f, bake: f32, road: vec4f, at: vec2f, eye: vec2f, wx: vec4f, day: f32) -> vec4f {
   let toCam = cam - P; let dist = max(length(toCam), 0.001); let V = toCam / dist;
   var N = normalize(Nin); let inward = dot(N, V) < 0.0; if (inward) { N = -N; }
+    let land = cam.z < -8000.0; // out in the fields, where the circuit is
   let m = i32(dat.x + 0.5); let s = dat.y; let lodD = log2(max(dist * 0.10, 1.0));
   var alb = vec3f(0.1); var rough = 0.6; var f0 = 0.04; var emi = vec3f(0.0); var ret = 0.010; var sheet = 0.0; var ao = 1.0; var amb = bake; var cabin = false; var tun = ext.x;
   // for cars: coat is how much a polished surface mirrors when seen square on, blur how badly; sheen tints the broad highlight; seat and wheel are parts with a roof over them
@@ -312,7 +363,7 @@ ${cases}
   let open = select(0.2 + 0.8 * amb, 1.0, amb == 1.0); let nv1 = 1.0 - clamp(dot(N, V), 0.0, 1.0); var mirror = (coat + (1.0 - coat) * min(1.0, nv1 * nv1 * nv1 * nv1 * nv1) * step(0.0001, coat)) * smoothstep(0.05, 0.55, amb);
   // ---- lamps along the road
   if (cabin && coat > 0.0) { let r = reflect(-V, N); coat *= cabinVis(loc, vec3f(dot(r, cr), dot(r, cu), -dot(r, cf))); mirror *= step(0.001, coat); }
-  var c = vec3f(0.0); let a = max(rough * rough, 0.012); let nl0 = i32(cnt.w); let nc = i32(textureDimensions(cellT).x); let c0 = clamp(i32(floor((s + 170.0) / 10.0)), 0, nc - 1); // the table begins 200 m before the first road
+  var c = vec3f(0.0); let a = max(rough * rough, 0.012); let nl0 = i32(cnt.w); let nc = i32(textureDimensions(cellT).x); let c0 = clamp(i32(floor((s + select(170.0, 90.0, land)) / 10.0)), 0, nc - 1); // the table begins 200 m before the first road. (The lamps out there reach further.)
   let i0 = i32(textureLoad(cellT, vec2i(c0, 0), 0).x); let R = reflect(-V, N); let spec = select(select(1.0, 0.35, m == 50), 0.0, m == 5 || m == 51);
   var reach = select(125.0, 26.0, m == 8 || m == 3 || m == 5 || m == 51 || m == 44 || m == 41); if (m >= 30 && m < 50) { reach = min(reach, select(70.0, 35.0, dist > 50.0)); }
   if (m != 6 && m != 10 && m != 12 && m != 13 && (m < 15 || m == 18 || (m > 24 && m < 30 && m != 28) || m >= 30) && m != 38 && m != 45) {
@@ -330,7 +381,7 @@ ${cases}
       c += o * C.rgb;
     }
     // ---- headlights. Asphalt and paint send most of it straight back, which is why a dark road shows up at all
-    let dim = select(1.0, 0.4, m >= 30); // the flat tail of the car in front would burn out in all of it
+    let dim = select(1.0, 0.4, m >= 30 && m < 62); // the flat tail of the car in front would burn out in all of it
     if (!cabin) { for (var k = 0; k < i32(cnt.x); k++) {
       let A = textureLoad(dynT, vec2i(0, 40 + k), 0); let F = textureLoad(dynT, vec2i(1, 40 + k), 0); let G = textureLoad(dynT, vec2i(2, 40 + k), 0); let U = cross(G.xyz, F.xyz);
       for (var q = -1; q < 2; q += 2) { let D = P - (A.xyz + G.xyz * F.w * f32(q)); let d2 = dot(D, D); let l = D * inverseSqrt(d2); let z = dot(l, F.xyz); if (z < 0.05) { continue; }
@@ -350,10 +401,10 @@ ${cases}
       c += C.rgb * (alb * E * max(dot(N, ld), 0.0) / PI + vec3f(shown));
     }
     // ---- what the city sends down, or the tunnel throws around
-    let up = 0.5 + 0.5 * N.y; if (cabin || seat) { c += alb * mix(vec3f(0.10, 0.10, 0.12), vec3f(1.2, 1.16, 1.0), tun) * 0.35 * amb; } else { c += alb * mix(vec3f(0.30, 0.25, 0.24) * (0.35 + 0.65 * up), vec3f(2.9, 2.8, 2.45) * (0.6 + 0.4 * (1.0 - up)), tun) / PI * amb; }
-    if (coat > 0.0 && !cabin) { let o = P - road.xyz; c += mirror * around(vec3f(dot(R, cr), dot(R, cu), dot(R, cf)), vec2f(dot(o, cr), dot(o, cu)), s, tun, select(0.0, 1.0, m == 31 || (m == 37 && dat.w > 0.5)), textureLoad(cellT, vec2i(clamp(i32(floor((s + 200.0) / 10.0)), 0, nc - 1), 0), 0).yz, dawn(R, day)); if (m == 37 && dat.w > 0.5) { c += 0.8 * others(P, R, dynT, road.w); } }
+    let up = 0.5 + 0.5 * N.y; if (cabin || seat) { c += alb * mix(vec3f(0.10, 0.10, 0.12), vec3f(1.2, 1.16, 1.0), tun) * 0.35 * amb; } else { c += alb * mix(select(vec3f(0.30, 0.25, 0.24), vec3f(0.055, 0.052, 0.058), land) * (0.35 + 0.65 * up), vec3f(2.9, 2.8, 2.45) * (0.6 + 0.4 * (1.0 - up)), tun) / PI * amb; }
+    if (coat > 0.0 && !cabin) { let o = P - road.xyz; c += mirror * around(vec3f(dot(R, cr), dot(R, cu), dot(R, cf)), vec2f(dot(o, cr), dot(o, cu)), s, tun, select(0.0, 1.0, m == 31 || (m == 37 && dat.w > 0.5)), textureLoad(cellT, vec2i(clamp(i32(floor((s + 200.0) / 10.0)), 0, nc - 1), 0), 0).yz, dawn(R, day), land); if (m == 37 && dat.w > 0.5) { c += 0.8 * others(P, R, dynT, road.w); } }
     // ---- shadow under the cars
-    if (m == 0 || m == 25 || m == 29) { for (var k = 0; k < i32(cnt.z); k++) { let A = textureLoad(dynT, vec2i(0, 108 + k), 0); let F = textureLoad(dynT, vec2i(1, 108 + k), 0); let D = P - A.xyz; let z = abs(dot(D, F.xyz)) - A.w; let x = abs(D.x * -F.z + D.z * F.x) - F.w; let q = length(max(vec2f(x, z), vec2f(0.0))) + min(max(x, z), 0.0); ao *= 1.0 - 0.90 * (1.0 - smoothstep(-0.30, 0.55, q)); } c *= ao; }
+        if (m == 0 || m == 25 || m == 29 || m == 62 || m == 64) { for (var k = 0; k < i32(cnt.z); k++) { let A = textureLoad(dynT, vec2i(0, 108 + k), 0); let F = textureLoad(dynT, vec2i(1, 108 + k), 0); let D = P - A.xyz; let z = abs(dot(D, F.xyz)) - A.w; let x = abs(D.x * -F.z + D.z * F.x) - F.w; let q = length(max(vec2f(x, z), vec2f(0.0))) + min(max(x, z), 0.0); ao *= 1.0 - 0.90 * (1.0 - smoothstep(-0.30, 0.55, q)); } c *= ao; }
   }
   // the first light of the day comes from everywhere at once, and a little more of it from the east
   if (day > 0.0 && m != 14 && m != 15) {
@@ -362,7 +413,7 @@ ${cases}
   }
   c = (c + emi) * through;
   // the air: a little haze, and more of it when it rains
-  if (!cabin) { let haze = mix(vec3f(0.085, 0.070, 0.062) * (1.0 + 0.9 * wx.z) + dawn(vec3f(-V.x, 0.05, -V.z), day) * 0.8, vec3f(0.35, 0.34, 0.30), tun); c = mix(haze, c, exp(-dist * mix(0.0011 + 0.0021 * wx.z + 0.0004 * day, 0.0026, tun))); }
+  if (!cabin) { let haze = mix(select(vec3f(0.085, 0.070, 0.062), vec3f(0.017, 0.015, 0.014), land) * (1.0 + 0.9 * wx.z) + dawn(vec3f(-V.x, 0.05, -V.z), day) * select(0.8, 0.45, land), vec3f(0.35, 0.34, 0.30), tun); c = mix(haze, c, exp(-dist * mix(select(0.0011, 0.00032, land) + 0.0021 * wx.z + select(0.0004, 0.0002, land) * day, 0.0026, tun))); }
   c = max(c, vec3f(0.0)); return vec4f(c * min(1.0, 40000.0 / max(max(c.r, max(c.g, c.b)), 1.0)), select(select(1.0 + shine, 0.0, cabin), 3.0 + mark, mark > 0.5));      // the picture is kept in half floats, which end at 65,504
 }`,
     [lib],

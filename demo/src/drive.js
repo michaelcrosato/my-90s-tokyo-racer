@@ -83,6 +83,7 @@ export class Drive {
     this.held = 0
     this.gas = this.foot = this.arm = 0
     this.wet = 1
+    this.hold = 1 // how much grip there is under the wheels, all four together, where they aren't on asphalt
     this.best = CAR.best
     this.on = [0, 1, 2, 3].map((i) => ({
       x: i < 2 ? CAR.nose : -CAR.tail,
@@ -132,7 +133,8 @@ export class Drive {
 
   // I: gas and brake from 0 to 1, steer from -1 to 1 or `wheel`, an angle, shift +1 or -1, keys if there is no in-between,
   // and then `bend`, how hard the road pulls to the side here, and `askew`, how far the car points away from it.
-  // road: bank and slope in radians, wet from 0 to 1, and more once there is so much of it that the tyres swim
+  // road: bank and slope in radians, wet from 0 to 1, and more once there is so much of it that the tyres swim; and `under`, what each
+  // wheel stands on, if that isn't a road everywhere (track.js): how much it holds, and how much it holds back
   step(dt, I, road) {
     const n = Math.max(1, Math.round(dt * 480)),
       h = dt / n
@@ -160,6 +162,7 @@ export class Drive {
     // get to their best sooner, and past it sooner. That is what makes it treacherous.
     this.wet = 1 - 0.32 * (road.wet || 0)
     this.best = this.wet === 1 ? CAR.best : CAR.best.map((b) => b * this.wet ** 0.7)
+    this.hold = road.under ? road.under.reduce((n, [hold]) => n + hold / 4, 0) : 1
     this.box(dt, I)
     for (const t of this.on) t.slip = t.push = 0
     let ax = 0,
@@ -182,7 +185,7 @@ export class Drive {
       L = CAR.nose + CAR.tail,
       s = this.arm,
       a = Math.abs(s),
-      most = CAR.grip * this.wet * G * (0.92 - 0.12 * (1 - this.wet)), // what the tyres can do all together, and a little in hand
+      most = CAR.grip * this.wet * this.hold * G * (0.92 - 0.12 * (1 - this.wet)), // what the tyres can do all together, and a little in hand
       slow = clamp(1 - Math.abs(this.u) / 14, 0, 1) // at a walking pace the wheels simply go where you turn them
     let ask
     if (I.wheel !== undefined) {
@@ -313,14 +316,17 @@ export class Drive {
         sy = t.lean / best[1],
         both = Math.hypot(sx, sy),
         // a tyre under twice the weight has less than twice the grip
-        mu = CAR.grip * wet * (1 - 0.13 * (t.load / 3335 - 1)),
+        on_it = road.under?.[i],
+        mu = CAR.grip * wet * (on_it ? on_it[0] : 1) * (1 - 0.13 * (t.load / 3335 - 1)),
         hold = both > 1e-6 ? (mu * t.load * bite(both)) / both : mu * t.load * CAR.slide * B,
         fx = hold * sx,
         fy = hold * sy
       t.slip = Math.max(t.slip, both)
+      // grass drags on a wheel, and gravel piles up in front of it: the faster, the more
+      const drag = on_it ? on_it[1] * t.load * (0.35 + 0.65 * Math.min(1, Math.abs(go) / 14)) * Math.tanh(go * 2) : 0
       t.push = fy
-      const bx = front ? fx * c - fy * s : fx,
-        by = front ? fx * s + fy * c : fy
+      const bx = front ? (fx - drag) * c - fy * s : fx - drag,
+        by = front ? (fx - drag) * s + fy * c : fy
       X += bx
       Y += by
       N += t.x * by - t.y * bx

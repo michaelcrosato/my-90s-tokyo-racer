@@ -1,5 +1,6 @@
 import { OPEN } from './roads.js'
 import { t as line } from './lang.js'
+import { clock } from './track.js'
 
 // What is worth remembering about a drive. There is no score to look at while you drive, and nothing to win: whoever holds the
 // camera marks the moments, quiet ones and loud ones, and writes them on the card when the tape comes out. Both kinds count.
@@ -44,9 +45,20 @@ const WHERE = {
     [570, 'park'],
     [9999, 'wheel'],
   ],
+  circuit: [
+    [400, 'line'],
+    [552, 'first'],
+    [735, 'esses'],
+    [858, 'hairpin'],
+    [1124, 'arch'],
+    [1260, 'hairpin2'],
+    [1797, 'backs'],
+    [2110, 'last'],
+    [9999, 'line'],
+  ],
 }
 // the names on the signs
-export const SIGNS = { loop: '都心環状線', bay: '湾岸線', towers: '新宿線', link: '横羽線', park: '大黒PA' }
+export const SIGNS = { loop: '都心環状線', bay: '湾岸線', towers: '新宿線', link: '横羽線', park: '大黒PA', circuit: '紫峰サーキット' }
 // worth turning your head for: x, z, and from how far you can see it
 const SIGHTS = {
   tower: [-1430, 620, 1000],
@@ -86,6 +98,14 @@ const KINDS = {
   convoy: ['quiet', 1.2, 120, just('convoy')],
   dawn: ['way', 1.2, 9999, just('dawn')],
   spill: ['loud', 0.8, 60, just('spill')],
+  // the circuit
+  lap: ['quiet', 1, 60, just('lap')],
+  best: ['loud', 0.9, 30, turns('best.one', 'best.more')],
+  laps: ['quiet', 1.2, 60, just('laps')],
+  tyres: ['quiet', 0.9, 60, turns('tyres.one', 'tyres.more')],
+  taxi: ['way', 1.1, 300, just('taxi')],
+  grass: ['cost', 0.35, 40, turns('grass.one', 'grass.more')],
+  gravel: ['cost', 0.6, 40, turns('gravel.one', 'gravel.more')],
   // the weather
   rain: ['way', 0.7, 150, turns('rain.one', 'rain.more')],
   after: ['way', 0.5, 150, turns('after.one', 'after.more')],
@@ -114,7 +134,8 @@ const KINDS = {
 }
 
 // ---------------------------------------------------------------- reading the card
-export const words = (m) => m.text ?? line('mark.' + m.id, { who: m.who && line('who.' + m.who), count: m.n ?? 1, kmh: m.kmh })
+export const words = (m) =>
+  m.text ?? line('mark.' + m.id, { who: m.who && line('who.' + m.who), count: m.n ?? 1, kmh: m.kmh, time: m.time && clock(m.time) })
 export const place = (m) => (m.at ? line('place.' + m.at) : '')
 // roads used to be kept by the names on their signs
 const OLD = Object.fromEntries(Object.entries(SIGNS).map(([k, v]) => [v, k]))

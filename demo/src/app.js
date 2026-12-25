@@ -81,7 +81,7 @@ const loud = () => {
   return {
     car: (s.sound / 7) ** 1.2 * (hub()?.effects ?? 1),
     music: (s.music / 6) ** 1.4 * (hub()?.music ?? 1),
-    wind: D.night.state === 'wind' ? D.rec.search || 0.4 : Math.max(0.8 * D.sim.lot.quick, demo?.on ? D.rec.search : 0),
+    wind: D.night.state === 'wind' ? D.rec.search || 0.4 : Math.max(0.8 * D.sim.yard.quick, demo?.on ? D.rec.search : 0),
     held: D.night.state === 'held' && !D.night.live,
   }
 }
@@ -300,21 +300,26 @@ const back = () => {
   // It had got light, and the tape was full. Whoever comes back after that comes back for another night.
   if (o.clock > MORNING) return (shelve(), {})
   const r = net.road(o.S),
-    there = net.roads.includes(r) && o.S >= r.from && o.S < r.from + r.L
+    there = [...net.roads, net.circuit].includes(r) && o.S >= r.from && o.S < r.from + r.L
   return { clock: Math.max(0, o.clock), ...(there ? { S: o.S } : {}) }
 }
 
 // ---------------------------------------------------------------- the car's book: where to go, and what does what
-// The tape is wound on, and you are somewhere else. It takes a few minutes of the night, as it would have.
+// The tape is wound on, and you are somewhere else. It takes as much of the night as it would have.
 const travel = (name) => {
   const { net, night, sim } = D,
-    S = net.roads.find((r) => r.name === name).from + PLACES[name],
-    clock = night.state === 'garage' ? night.from.clock : sim.t + sim.hour + 240
+    garage = night.state === 'garage',
+    r = [...net.roads, net.circuit].find((r) => r.name === name),
+    S = r.from + PLACES[name],
+    now = garage ? night.from.clock : sim.t + sim.hour,
+    // out to the circuit it is the better part of an hour, and back again; but not so late that the night is over by then
+    far = (r === net.circuit) !== (net.road(garage ? night.from.S : sim.me.s) === net.circuit),
+    clock = now + (far ? Math.max(240, Math.min(55 * 60, MORNING - 25 * 60 - now)) : garage ? 0 : 240)
   hold(null)
   if (night.state === 'held') night.hold(false)
   night.from = { S, clock }
   awake()
-  night.wind(night.state === 'garage' ? 1.9 : undefined)
+  night.wind(garage ? 1.9 : undefined)
 }
 const map = () => {
   const { net, sim, night } = D
@@ -322,7 +327,7 @@ const map = () => {
   if (others) return
   $('#chart').replaceChildren(
     chart(net, night.state === 'garage' ? night.from.S : sim.me.s, (name) => {
-      const b = tag('button', undefined, 'sign' + (name === 'park' ? ' p' : ''))
+      const b = tag('button', undefined, 'sign' + ({ park: ' p', circuit: ' c' }[name] || ''))
       b.append(tag('span', SIGNS[name]), tag('small', t('road.' + name)))
       b.onclick = () => travel(name)
       return b
@@ -366,7 +371,7 @@ const manual = () => {
     }),
   )
   $('#notes').replaceChildren(
-    ...[...(touch ? ['touch.steer', 'touch.look', 'touch.dash'] : []), 'self', 'fork', 'park', 'rain', 'index'].map((id) =>
+    ...[...(touch ? ['touch.steer', 'touch.look', 'touch.dash'] : []), 'self', 'fork', 'park', 'circuit', 'rain', 'index'].map((id) =>
       tag('p', t('book.' + id)),
     ),
   )
@@ -430,13 +435,13 @@ const titles = () => {
   else if (n.state === 'start') lines = n.t > 1.4 ? hints() : []
   else if (n.state === 'wind') lines = [...big('▶▶'), ...hints()]
   else if (n.state === 'held') lines = [...big(t('deck.pause') + ' ❚'), ...dash.words()]
-  else if (D.sim.lot.quick > 0.1) lines = big('▶▶')
-  else if (D.sim.lot.rest?.t > 2.4 && D.sim.lot.rest.t < 9 && !D.sim.lot.rest.start)
+  else if (D.sim.yard.quick > 0.1) lines = big('▶▶')
+  else if (D.sim.yard.rest?.t > 2.4 && D.sim.yard.rest.t < 9 && !D.sim.yard.rest.start)
     lines = ['rest.go', 'rest.wind'].map((h) => ({ text: t('hint.' + (hands.last === 'touch' ? 'touch.' : '') + h) }))
   else if (n.t < 2.4) lines = big(t('deck.play') + ' ▶')
   D.rec.say(lines, { lang, dir })
   // and for those who listen to a screen
-  const text = demo?.on ? t(DEMO[hands.last]) : n.driving && !D.sim.lot.rest ? '' : plain(lines.map((l) => l.text).join(' '))
+  const text = demo?.on ? t(DEMO[hands.last]) : n.driving && !D.sim.yard.rest ? '' : plain(lines.map((l) => l.text).join(' '))
   if (text !== titles.was) $('#say').textContent = titles.was = text
 }
 

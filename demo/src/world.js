@@ -4,6 +4,7 @@ import { mod, DS, LANE, EDGE, KERB, OPEN } from './roads.js'
 import { places, DRY } from './places.js'
 import { garage } from './garage.js'
 import { parking } from './parking.js'
+import { circuit } from './circuit.js'
 
 // A pile of quads with everything the light needs to know about them.
 export class Geo {
@@ -136,7 +137,9 @@ export function makeWorld(net) {
     at = net.place,
     pos = (r, s, x, y, f = at(r, s)) => net.pos(0, x, y, f),
     // each road in pieces of about 150 m
-    pieces = new Map([...net.roads, net.garage].map((r) => [r, Array.from({ length: Math.round(r.L / 153) }, () => new Geo())])),
+    pieces = new Map(
+      [...net.roads, net.circuit, net.garage].map((r) => [r, Array.from({ length: Math.round(r.L / 153) }, () => new Geo())]),
+    ),
     geo = (r, s) => {
       const g = pieces.get(r),
         k = Math.floor((r.ring ? mod(s, r.L) : Math.min(r.L - 0.01, Math.max(0, s))) / (r.L / g.length))
@@ -472,11 +475,14 @@ export function makeWorld(net) {
   }
   const home = garage({ net, geo, strip, box, board, lamp, pos, Geo, TUBE, SOD })
   parking({ net, geo, strip, box, board, lamp, pos, MERC, TUBE })
-  // Where two roads run side by side, each one is lit by the other's lamps as well. And the loop begins where it ends.
+  const fields = circuit({ net, geo, Geo, strip, box, board, lamp, pos, MERC, SOD, TUBE })
+  // Where two roads run side by side, each one is lit by the other's lamps as well. And a ring begins where it ends.
   for (const l of lamps.slice()) {
     const copy = (r, s) => lamps.push({ ...l, r, s, S: r.from + s })
-    if (l.r === loop && l.s < 160) copy(loop, l.s + loop.L)
-    if (l.r === loop && l.s > loop.L - 160) copy(loop, l.s - loop.L)
+    for (const r of [loop, net.circuit]) {
+      if (l.r === r && l.s < 160) copy(r, l.s + r.L)
+      if (l.r === r && l.s > r.L - 160) copy(r, l.s - r.L)
+    }
     for (const f of forks) {
       if (l.r === f.road && l.s < 230) copy(f.from, f.at + l.s)
       const q = l.r === f.from ? net.past(l.r, f.at, l.s) : 999
@@ -861,7 +867,10 @@ export function makeWorld(net) {
   for (let c = 0; c < nc; c++) cells[c * 4 + 3] = Math.min(200, Math.max(-200, net.roof(c * 10 - BACK)))
   const cellTex = new THREE.DataTexture(cells, nc, 1, THREE.RGBAFormat, THREE.FloatType)
   cellTex.needsUpdate = true
-  const all = [...pieces.values()].flat().concat(spots.meshes)
+  const all = [...pieces.values()]
+    .flat()
+    .concat(spots.meshes, fields)
+    .filter((g) => g.i.length)
   return {
     chunks: all.map((g) => g.build()),
     lampTex,

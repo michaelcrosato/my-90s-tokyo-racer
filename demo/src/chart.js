@@ -2,11 +2,13 @@ import { WATER } from './places.js'
 
 // The road map in the car's book, drawn from the roads themselves. The signs on it can be pressed: then the tape is wound on until you
 // are there.
-export const PLACES = { loop: 560, bay: 1400, link: 1380, towers: 1900, park: 240 } // where one arrives, in metres along each road
+export const PLACES = { loop: 560, bay: 1400, link: 1380, towers: 1900, park: 240, circuit: 2100 } // where one arrives, in metres along each road
 const INK = { loop: '#c2541a', bay: '#1d5fa8', towers: '#7a3b96', link: '#2b7a4b', park: '#20202a' },
   // where its sign stands on the map, in metres like everything else
-  SIGN = { loop: [-60, 40], bay: [-2560, -1150], link: [420, -2790], towers: [2300, 560], park: [-2860, -2300] },
-  EDGE = [1150, 760, 450, 200], // how much there is to see around the roads: left, right, above, below
+  SIGN = { loop: [-60, 40], bay: [-2560, -1150], link: [640, -2400], towers: [2300, 560], park: [-2860, -2300], circuit: [-420, -3600] },
+  EDGE = [1150, 760, 1500, 200], // how much there is to see around the roads: left, right, above, below
+  // the circuit lies an hour further north. It has a corner of the map to itself, where it is drawn larger: its middle, and how much
+  INSET = [1730, -3370, 2],
   NS = 'http://www.w3.org/2000/svg',
   round = (v) => Math.round(v)
 const shape = (name, o, to) => {
@@ -55,13 +57,29 @@ export function chart(net, here, sign) {
       at = b
     }
   }
+  // out of town, up to the circuit. The two strokes across the road say that there is more of it than is drawn.
+  const track = net.circuit,
+    mid = [track.px, track.pz].map((a) => (Math.min(...a) + Math.max(...a)) / 2),
+    inset = (x, z) => [INSET[0] + (x - mid[0]) * INSET[2], INSET[1] + (z - mid[1]) * INSET[2]],
+    way = { stroke: '#8c8fa0', 'stroke-width': 44, fill: 'none', 'stroke-linejoin': 'round' }
+  shape('path', { ...way, d: 'M1500 -1080C1850 -1420 1990 -1900 1920 -2290M1880 -2440L1800 -2740' }, svg)
+  shape('path', { ...way, 'stroke-width': 16, d: 'M1800 -2240L2040 -2340M1770 -2380L2010 -2480' }, svg)
+  shape('rect', { x: 900, y: -3960, width: 1660, height: 1190, rx: 60, fill: '#e9ecdf', stroke: '#b9bfae', 'stroke-width': 14 }, svg)
+  {
+    const P = []
+    for (let i = 0; i < track.n; i += 6) P.push(inset(track.px[i], track.pz[i]).map(round).join(' '))
+    const d = 'M' + P.join('L') + 'Z'
+    shape('path', { d, stroke: '#fff', 'stroke-width': 84, fill: 'none', 'stroke-linejoin': 'round' }, svg)
+    shape('path', { d, stroke: '#4a3a78', 'stroke-width': 46, fill: 'none', 'stroke-linejoin': 'round' }, svg)
+  }
   // you
   const r = net.road(here)
-  if (roads.includes(r)) {
-    const [x, , z] = net.pos(here, 0, 0)
+  if (roads.includes(r) || r === track) {
+    let [x, , z] = net.pos(here, 0, 0)
+    if (r === track) [x, z] = inset(x, z)
     shape('circle', { cx: round(x), cy: round(z), r: 78, fill: '#d3231a', stroke: '#fff', 'stroke-width': 30 }, svg)
   }
-  for (const { name } of roads) {
+  for (const { name } of [...roads, track]) {
     const b = sign(name)
     if (!b) continue
     const [x, z] = SIGN[name],

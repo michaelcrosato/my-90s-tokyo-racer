@@ -12,7 +12,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
 const EARLY = -(15 * 60 + 38), // the clock in the garage, before the tape's first minute on the road
   WOUND = 2.7, // how long the tape is wound on, in seconds, and how many times faster than it was recorded
   FAST = 14,
-  HOURS = 420 // and how much further the clock runs on in one of those seconds, while you stand at the parking area
+  HOURS = 420 // and how much further the clock runs on in one of those seconds, while you stand somewhere
 export const MORNING = 2 * 3600 + 44 * 60 // by then it is light, and the tape is full
 
 export class Night {
@@ -187,11 +187,11 @@ export class Night {
     this.set('drive')
     return dt * n
   }
-  // You stand at the parking area, and push the stick to the right: the night goes by. People come and go, it rains and stops raining,
+  // You stand at the parking area or in the pits, and push the stick to the right: the night goes by. People come and go, it rains and stops raining,
   // and if you wait long enough, it gets light. Says how much time went by in this field, or nothing if it is an ordinary one.
   lapse(dt) {
     const { sim: S, rec } = this.D,
-      { lot, weather: W, input: I } = S,
+      { yard: lot, weather: W, input: I } = S,
       late = S.t + S.hour > MORNING,
       want = lot.rest && !lot.rest.start && lot.rest.t > 0.8 && I.steer > 0.45 && !this.firm && !this.live && !late
     if (!want && !lot.quick) return 0

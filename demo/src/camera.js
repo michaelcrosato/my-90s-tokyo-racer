@@ -4,7 +4,7 @@ import { MAXN } from './shade.js'
 import { block_letters, Deck } from './osd.js'
 import { fnLift, fnTall, fnWet, fnGlass } from './wet.js'
 import { BINS } from './weather.js'
-import { HEADS } from './lot.js'
+import { HEADS } from './stop.js'
 
 export const FAR = 4000 // as far as it sees
 
@@ -529,7 +529,7 @@ export class Recorder {
     u.shape.value.set(a, 0.69444 / (a * a * 0.25 + 0.25), tanX / half, tanY / (half * 0.75))
     const rainy = this.rain(S, cam.cameras[n >> 1], tanX, tanY),
       // is there somebody in it whose face is nobody's business?
-      faces = S.lot.here || this.fresh || Math.abs(S.op.turn || 0) > 0.3 || S.op.look === 'driver',
+      faces = S.yard.here || this.fresh || Math.abs(S.op.turn || 0) > 0.3 || S.op.look === 'driver',
       last = faces ? this.B0 : this.R0
     if (faces) this.u.cell.value.set(Math.max(2, Math.round(this.W / (HEADS * this.aspect))), Math.max(2, Math.round(this.H / HEADS)))
     this.run(this.qResolve, rainy ? this.Q0 : last)

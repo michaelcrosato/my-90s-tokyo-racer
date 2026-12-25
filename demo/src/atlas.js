@@ -1,9 +1,9 @@
 import * as THREE from 'three/webgpu'
 import jp from './jp.woff2'
 
-// Every sign, plate, neon and gauge face, drawn once into one picture of 2048 by 1536. Rects are in its pixels, y down.
+// Every sign, plate, neon and gauge face, drawn once into one picture of 2048 by 1792. Rects are in its pixels, y down.
 const WIDE = 2048,
-  HIGH = 1536
+  HIGH = 1792
 export const R = {
   signA: [0, 0, 512, 256],
   signB: [512, 0, 512, 256],
@@ -92,6 +92,19 @@ export const R = {
   crew: [1920, 1376, 128, 64],
   stay: [0, 1440, 1024, 72],
   bay1: [1024, 1440, 256, 72],
+  // the circuit
+  ring: [0, 1536, 1024, 96],
+  shiho: [1024, 1536, 1024, 128],
+  boxA: [0, 1632, 320, 160],
+  boxB: [320, 1632, 320, 160],
+  kaze: [640, 1632, 256, 128],
+  d0: [896, 1664, 64, 64],
+  d1: [960, 1664, 64, 64],
+  d2: [1024, 1664, 64, 64],
+  d3: [1088, 1664, 64, 64],
+  ...Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['no' + i, [1152 + i * 48, 1664, 48, 40]])),
+  oil: [1536, 1664, 256, 128],
+  pit: [1792, 1664, 256, 128],
 }
 export const uvOf = (n, pad = 1.5) => {
   const [x, y, w, h] = R[n]
@@ -767,6 +780,129 @@ export async function makeAtlas() {
     // the letters for the ground in front of the lorries
     txt('大型', w / 2, h / 2 + 3, 64, '#fff')
   })
+  // the circuit: its name, under the hill that gave it one
+  at('shiho', (w, h) => {
+    const s = g.createLinearGradient(0, 0, w, 0)
+    s.addColorStop(0, '#3a1a72')
+    s.addColorStop(0.55, '#2a1458')
+    s.addColorStop(1, '#1a0f40')
+    g.fillStyle = s
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#c9b4ff'
+    g.beginPath()
+    g.moveTo(26, 104)
+    for (const [x, y] of [
+      [74, 34],
+      [90, 54],
+      [108, 26],
+      [166, 104],
+    ])
+      g.lineTo(x, y)
+    g.fill()
+    txt('紫峰サーキット', 418, h / 2 + 4, 70, '#ffffff')
+    txt('SHIHO CIRCUIT', 844, h / 2 + 3, 40, '#d9ccff', E)
+  })
+  at('ring', (w, h) => {
+    g.fillStyle = '#0c0c0d'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#1b1b1d'
+    for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 8, 14)
+    for (let i = 0; i < 3; i++) {
+      txt('KAZE TYRES', 150 + i * 341, h / 2 + 6, 46, '#f4f4ee', E)
+      txt('風', 312 + i * 341, h / 2 + 6, 52, '#37d07a')
+    }
+  })
+  at('kaze', (w, h) => {
+    g.fillStyle = '#f4f4ee'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#0a8a48'
+    g.fillRect(0, 84, w, 44)
+    txt('KAZE', 94, 44, 62, '#111', E)
+    txt('風', 212, 44, 64, '#0a8a48')
+    txt('タイヤ', w / 2, 107, 34, '#fff')
+  })
+  at('oil', (w, h) => {
+    g.fillStyle = '#d8281c'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#ffd21c'
+    g.fillRect(0, 98, w, 12)
+    txt('オイル', w / 2, 52, 74, '#fff')
+  })
+  at('pit', (w, h) => {
+    g.fillStyle = '#f2e23a'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#111'
+    g.fillRect(6, 6, w - 12, 5)
+    g.fillRect(6, h - 11, w - 12, 5)
+    txt('ピット', 96, h / 2 + 3, 56, '#111')
+    txt('徐行', 212, h / 2 + 3, 34, '#c41c1c')
+  })
+  // so many metres to the bend
+  ;['200', '150', '100', '50'].forEach((s, i) =>
+    at('d' + i, (w, h) => {
+      g.fillStyle = '#f6f6f0'
+      g.fillRect(0, 0, w, h)
+      txt(s, w / 2, h / 2 + 2, s.length > 2 ? 34 : 44, '#0c0c0e', E)
+    }),
+  )
+  for (let i = 0; i < 8; i++)
+    at('no' + i, (w, h) => {
+      g.fillStyle = '#f0f2ee'
+      g.fillRect(0, 0, w, h)
+      txt(String(i * 2 + 1), w / 2, h / 2 + 2, 30, '#23307a', E)
+    })
+  // the back of two of the boxes: tyres on a rack, a bench with things on it, tools on the wall
+  for (const [name, seed] of [
+    ['boxA', 7],
+    ['boxB', 23],
+  ])
+    at(name, (w, h) => {
+      const s = g.createLinearGradient(0, 0, 0, h)
+      s.addColorStop(0, '#e8efe6')
+      s.addColorStop(0.7, '#aab4a8')
+      s.addColorStop(1, '#59605a')
+      g.fillStyle = s
+      g.fillRect(0, 0, w, h)
+      g.fillStyle = '#ffffff'
+      for (const x of [26, 126, 226]) g.fillRect(x, 5, 70, 5)
+      let k = seed
+      const r = () => (k = (k * 16807) % 2147483647) / 2147483647
+      // tyres on a rack
+      for (let i = 0; i < 6; i++)
+        for (const y of [44, 74, 122]) {
+          g.fillStyle = '#17181a'
+          g.beginPath()
+          g.roundRect(12 + i * 18, y - 14, 15, 27, 5)
+          g.fill()
+          g.fillStyle = '#2b2d30'
+          g.fillRect(17 + i * 18, y - 13, 2, 25)
+          g.fillRect(21 + i * 18, y - 13, 2, 25)
+        }
+      g.fillStyle = '#6a7068'
+      g.fillRect(8, 58, 112, 3)
+      g.fillRect(8, 88, 112, 3)
+      g.fillRect(8, 136, 112, 3)
+      // tools, each on its nail, and what lies on the bench
+      g.fillStyle = '#c9cfc4'
+      g.fillRect(134, 20, 118, 40)
+      for (let i = 0; i < 17; i++) {
+        g.fillStyle = r() > 0.75 ? '#a8241c' : '#5b625c'
+        g.fillRect(140 + i * 6.6, 25, 2.4, 10 + 20 * r())
+      }
+      g.fillStyle = '#6f7a70'
+      g.fillRect(126, 92, 188, 6)
+      g.fillStyle = '#454d47'
+      g.fillRect(130, 98, 180, 58)
+      for (let i = 0; i < 16; i++) {
+        g.fillStyle = `hsl(${Math.floor(r() * 360)} ${15 + 40 * r()}% ${22 + 34 * r()}%)`
+        const a = 5 + 14 * r()
+        g.fillRect(132 + i * 11, 92 - a, 5 + 5 * r(), a)
+      }
+      g.fillStyle = '#d8c23a'
+      g.fillRect(268, 26, 34, 44)
+      g.fillStyle = '#20242a'
+      g.fillRect(273, 32, 24, 18)
+    })
   const t = new THREE.CanvasTexture(c)
   t.flipY = false
   t.colorSpace = THREE.SRGBColorSpace

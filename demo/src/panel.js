@@ -23,6 +23,8 @@ const FACE = 60, // print that is lit from behind. dat.z: how brightly, dat.w: w
 // A dial has marks from -a to a degrees. The order is the order of the lights.
 // where the digits of the clock are on the sheet: the big wheel by the water shows them as well (places.js)
 export const CLOCK = uv((-0.033 + 0.125) * PX, (0.0145 + 0.012) * PX, 0.066 * PX, 0.027 * PX)
+// and the board beside the circuit, which has nothing to do with the dashboard: it only has to change now and then as well
+export const BOARD = uv(0, 1792, 1024, 214)
 const KEY = [0.182, 0.806, -0.41],
   LEVER = [0, 0.55, -0.2],
   BOOK = [-0.31, 0.825, -0.41]
@@ -748,6 +750,28 @@ export class Panel {
     g.fill()
     g.translate(52.5, 80)
     s.button?.draw(g, 40)
+    g.restore()
+    // the board at the circuit: how long the last lap took, and the best one
+    g.save()
+    g.translate(0, 1792)
+    g.fillStyle = '#050505'
+    g.fillRect(0, 0, 1024, 214)
+    for (const [i, [name, time, ink]] of [
+      ['LAST', s.laps?.last, '#ffb03a'],
+      ['BEST', s.laps?.best, '#5dff8e'],
+    ].entries()) {
+      g.fillStyle = ink
+      g.textAlign = 'left'
+      g.font = `700 40px ${SANS}`
+      g.fillText(name, 34 + i * 512, 36)
+      g.textAlign = 'center'
+      g.font = `700 118px ${SANS}`
+      g.fillText(time || `-'--"--`, 256 + i * 512, 132)
+    }
+    // it is made of lamps, in rows
+    g.fillStyle = 'rgba(0,0,0,.55)'
+    for (let x = 0; x < 1024; x += 8) g.fillRect(x, 0, 2, 214)
+    for (let y = 0; y < 214; y += 8) g.fillRect(0, y, 1024, 2)
     g.restore()
     this.sheet.needsUpdate = true
   }

@@ -1,4 +1,5 @@
-import { FOLK, FOLK_ROW, WAYS, HAS, drop } from './ways.js'
+import { FOLK, HAS } from './ways.js'
+import { Stop, people, LOT_ROW } from './stop.js'
 import { way_out, HALF, WIDE, STEP } from './turns.js'
 
 // Who is at the parking area tonight, and what goes on there. You stay in your car: you pull in, and after a moment the engine is off and
@@ -7,8 +8,6 @@ import { way_out, HALF, WIDE, STEP } from './turns.js'
 // the tape wound on, and sees the night go by.
 //
 // Everything is placed by two numbers: `at`, metres past the beginning of it, and `d`, metres to the right of the middle of the way.
-export const LOT_ROW = 64, // where its cars stand in the table
-  HEADS = 40 // the blocks over a face: so many of them are as high as the picture (camera.js)
 export const HOUSE = [70, 126], // where the rest house stands along the way
   MACHINES = [128, 1.27], // where the first one stands, and how far it is to the next
   SELL = ['cola', 'black', 'tea', 'coffee', 'soup', 'cola', 'black', 'smokes', 'tea'],
@@ -126,21 +125,16 @@ const THERE = [
   { at: bay(57) + 0.1, d: 6.1, face: 20, way: 'stand', top: [0.06, 0.05, 0.05], legs: DARK },
   { at: bay(57) + 0.7, d: 6.05, face: 16, way: 'stand', has: ['long'], top: [0.5, 0.42, 0.36], legs: [0.3, 0.26, 0.22] },
 ]
-const flat = (w) => [w.lean, w.roll, w.twist, ...w.look, ...w.L, ...w.R, ...w.legs]
 
-export class Lot {
+export class Lot extends Stop {
   constructor(sim) {
-    this.sim = sim
     const { net } = sim,
-      r = (this.road = net.park)
-    this.from = r.from + r.lot.from
+      r = net.park
+    super(sim, r, r.lot.from)
     this.long = r.lot.to - r.lot.from
     this.mid = net.pos(this.from + 115, 0, 0)
-    this.rest = null // your car stands, and its engine is off: { t, start }
-    this.quick = 0 // the tape is wound on while you stand here, from 0 to 1
     this.can = 0 // is there a can on your dashboard?
     this.nights = 0
-    this.ear = { crowd: 0, hum: 0, idle: 0, revs: 900 } // what there is to hear, and how close it is
     this.cars = [...PARKED, [0, 0, 1, 3, BLACK, 'patrol']].map(([row, k, type, kind, col, does], i) =>
       Object.assign(sim.mk(LOT_ROW + i, type, { col, kind }), {
         parked: true,
@@ -170,13 +164,7 @@ export class Lot {
       }),
     )
     this.patrol = this.cars.at(-1)
-    this.folk = THERE.slice(0, FOLK).map((o, i) => ({
-      ...o,
-      i,
-      k: (i * 0.618) % 1,
-      size: 0.95 + 0.09 * ((i * 0.37) % 1) - (o.has?.includes('long') ? 0.06 : 0),
-      hair: 0.6 + 2.2 * ((i * 0.71) % 1),
-    }))
+    this.folk = people(THERE)
     this.fresh()
   }
   // another evening here: everybody where they were at the start of it
@@ -228,43 +216,21 @@ export class Lot {
         revs: 0,
       })
     }
-    this.folk.forEach((f, i) => {
-      const o = THERE[i]
-      Object.assign(f, {
-        at: o.at,
-        d: o.d,
-        face: (o.face * Math.PI) / 180,
-        do: o.way,
-        bits: (o.has || []).reduce((n, x) => n + HAS[x], 0),
-        path: null,
-        then: null,
-        off: false,
-        leaves: false,
-        phase: 0,
-        yaw: 0,
-        nod: 0,
-        seen: 0,
-        now: flat(WAYS[o.way](0, f.k)),
-      })
-    })
+    this.gather()
   }
 
   // ---------------------------------------------------------------- where things are
-  at(c) {
-    return c.s - this.from
+  // the pavement is a step up, and the people at the machines stand under a roof
+  raised(at, d) {
+    return d < this.road.lot.left - 0.2 ? PAVED : 0
+  }
+  dry(f) {
+    return f.roof || f.d <= -11.6
   }
   // is this car on the wide part, or nearly?
   on(c, more = 0) {
     const at = c.s - this.from
     return at > -26 - more && at < this.long + 26 + more && this.sim.net.road(c.s) === this.road
-  }
-  // where something is, h above the ground there
-  spot(at, d, high = 0) {
-    return this.sim.net.pos(this.from + at, d, high + (d < this.road.lot.left - 0.2 ? PAVED : 0))
-  }
-  heading(at) {
-    const t = this.sim.net.at(this.from + at).t
-    return Math.atan2(t[0], -t[2])
   }
   // standing at the pavement, with the machines a little ahead?
   get kerbside() {
@@ -274,54 +240,6 @@ export class Lot {
   }
 
   // ---------------------------------------------------------------- your own car
-  // Stand still for a moment, and the engine goes off. Says whether your car is at rest; then nothing drives it.
-  rests(dt, I) {
-    const { sim: S } = this,
-      { drive: D } = S
-    if (!this.rest) {
-      const still = this.on(S.me, -20) && Math.abs(D.u) < 0.2 && Math.abs(D.w) < 0.2 && I.gas < 0.05 && !this.leaving
-      this.calm = still ? (this.calm || 0) + dt : 0
-      if (this.calm < 1.3) return false
-      this.calm = 0
-      this.rest = { t: 0, start: 0 }
-      S.events.push('off')
-      S.shake = Math.max(S.shake, 0.12)
-      D.roll_at(0)
-    }
-    const q = this.rest
-    q.t += dt
-    D.felt = [0, 0]
-    D.gas = D.foot = 0
-    // Somebody wants to go on. (Whoever has just stopped with a foot on the brake has to take it off first.)
-    if (S.auto || (I.gas < 0.05 && I.brake < 0.05)) q.free = true
-    if (!q.start && ((q.free && !S.auto && (I.gas > 0.15 || I.brake > 0.4)) || this.leaving)) {
-      q.start = 1e-6
-      S.events.push('starter')
-    }
-    const lit = q.start ? 1 : 0.42
-    S.lit = ease(S.lit, lit, 5, dt)
-    if (!q.start) {
-      S.engine = 0
-      S.beam = Math.max(0, S.beam - dt * 6)
-      q.rpm = 0
-      return true
-    }
-    q.start += dt
-    S.engine = 0.25
-    q.rpm = 210 + 60 * Math.sin(q.start * 37)
-    S.shake = Math.max(S.shake, 0.05)
-    if (q.start > 0.82) {
-      S.engine = 1
-      S.beam = S.lit = 1
-      S.shake = 0.18
-      S.events.push('fire')
-      this.rest = null
-      this.window = 0
-      D.auto = S.auto || D.auto
-      return false
-    }
-    return true
-  }
   // Nobody at the wheel: over to the kerb and stop there, and later out again. Says where to steer, how fast, and how far it is to go.
   aim(me) {
     const at = this.at(me)
@@ -632,52 +550,6 @@ export class Lot {
   }
 
   // ---------------------------------------------------------------- people
-  walk(f, path, then = null) {
-    f.path = path
-    f.then = then
-  }
-  person(f, dt, eyes, gone) {
-    const { sim } = this,
-      { t } = sim,
-      wet = this.wet && !f.roof && f.d > -11.6
-    if (f.path) {
-      const [at, d] = f.path[0],
-        a = at - f.at,
-        b = d - f.d,
-        far = Math.hypot(a, b),
-        go = Math.min(far, 1.38 * dt)
-      f.face += turn(Math.atan2(b, a) - f.face) * (1 - Math.exp(-7 * dt))
-      f.at += (a / (far || 1)) * go
-      f.d += (b / (far || 1)) * go
-      f.phase += (go / 0.74) * Math.PI
-      if (far < 0.08) {
-        f.path.shift()
-        if (!f.path.length) {
-          f.path = null
-          const then = f.then
-          f.then = null
-          then?.()
-        }
-      }
-    }
-    const q = this.spot(f.at, f.d),
-      road = this.heading(f.at),
-      to = Math.atan2(eyes[0] - q[0], -(eyes[2] - q[2])),
-      away = Math.hypot(eyes[0] - q[0], eyes[2] - q[2]),
-      off = turn(to - road - f.face),
-      // under an umbrella everybody does the same: stand there and hold it
-      way = f.path ? 'walk' : wet && !['sit', 'phone', 'offer'].includes(f.do) ? 'umbrella' : f.do
-    // Who isn't busy looks up when a car comes by, and after it.
-    f.seen = away < 34 && (gone > 1 || away < 9) && f.watch ? Math.min(1, f.seen + dt * 0.9) : Math.max(0, f.seen - dt * 0.4)
-    if (f.films && !f.path) f.face += off * (1 - Math.exp(-1.6 * dt))
-    const want = !f.path && (f.seen > 0.25 || f.films || f.do === 'offer') ? clamp(off, -1.25, 1.25) : 0
-    f.yaw = ease(f.yaw, want, 4.5, dt)
-    f.nod = ease(f.nod, want ? Math.atan2(eyes[1] - q[1] - 1.55, away) * 0.8 : 0, 4, dt)
-    const w = flat(way === 'walk' ? WAYS.walk(t, f.k, f.phase) : WAYS[way](t, f.k)),
-      k = 1 - Math.exp(-(way === 'walk' ? 16 : 9) * dt)
-    for (let i = 0; i < w.length; i++) f.now[i] += (w[i] - f.now[i]) * k
-    f.holds = way === 'umbrella' ? (f.bits & ~(HAS.smoke | HAS.can | HAS.baton | HAS.video | HAS.torch)) | HAS.umbrella : f.bits
-  }
   // The first of them has bought two, and one is for you.
   coffee() {
     const f = this.folk[0],
@@ -796,11 +668,6 @@ export class Lot {
     this.leave(c)
     q.n = (q.n || 0) + 1
     q.next = 4.2 + 2.5 * h(c.row + this.nights)
-  }
-
-  // only what you have seen yourself gets on the tape
-  mark(kind, q, o) {
-    if (!this.sim.auto) this.sim.tape.mark(kind, q, o)
   }
 
   // ---------------------------------------------------------------- what the one with the camera looks at
@@ -961,32 +828,6 @@ export class Lot {
   }
 
   // ---------------------------------------------------------------- into the table, for the shader
-  // people, one row each
-  table(put, cam) {
-    // how many blocks a head at one metre would be high: from that follows whether it gets large ones, small ones, or is too far off for any
-    const metre = (0.27 * HEADS) / (2 * (this.sim.tall || 0.5)),
-      level = (f, was) => (f > 1 + (was > 1 ? -0.1 : 0.1) ? 2 : f > (was ? 0.3 : 0.36) ? 1 : 0)
-    for (let i = 0; i < FOLK; i++) {
-      const f = this.folk[i],
-        row = FOLK_ROW + i
-      if (!f || !this.here || f.off) {
-        put(row, 0, [0, -900, 0, 0])
-        continue
-      }
-      const [lean, roll, twist, lx, ly, ...w] = f.now,
-        legs = w.slice(8)
-      const p = this.spot(f.at, f.d)
-      f.level = level(metre / Math.hypot(p[0] - cam[0], p[1] + 1.4 - cam[1], p[2] - cam[2]), f.level)
-      put(row, 0, [...p, this.heading(f.at) + f.face])
-      put(row, 1, [lean, roll, drop(legs), twist])
-      put(row, 2, [clamp(f.yaw + lx, -1.3, 1.3) - twist * 0.6, f.nod - ly, (f.holds ?? f.bits) + 512 * f.level, f.size])
-      put(row, 3, w.slice(0, 4))
-      put(row, 4, w.slice(4, 8))
-      put(row, 5, legs)
-      put(row, 6, [...f.top, this.from + f.at])
-      put(row, 7, [...f.legs, f.hair])
-    }
-  }
   // lamps that move about here: the headlights of whoever drives, and what turns on the roof of the patrol car
   lights(frame) {
     const L = []

@@ -668,9 +668,9 @@ export class Sound {
     set(this.bus.gain, car / top, 0.04)
     set(this.hiss.gain, (0.01 * car) / top)
     set(this.search.gain, (1.15 * wind * car) / top, 0.04)
-    const { ear } = sim.lot
+    const { ear } = sim.yard
     set(this.hum.gain, sim.parked && inside ? 0.018 : held ? 0 : 0.016 * ear.hum, 0.3)
-    if (sim.lot.here) this.lot()
+    if (sim.yard.here) this.lot()
     if (this.crowd) {
       set(this.crowd.gain, held ? 0 : 0.085 * ear.crowd, 0.2)
       set(this.other.gain, held ? 0 : ear.idle * (0.05 + 0.00003 * ear.revs), 0.08)

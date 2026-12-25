@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { curve } from './shapes.js'
+import { shape, Track } from './track.js'
 
 // The expressways. A place on them is one number, S: every road has a stretch of S to itself, so S says which road and how far
 // along it. d is how far to the right of the middle. Everybody drives on the left here, and one way: the roads leave the loop on
@@ -70,7 +71,7 @@ class Road {
       for (let i = 0; i < n; i++) kap[i] = (q[near(i - 1)] + 2 * q[i] + q[near(i + 1)]) / 4
     }
     for (let i = 0; i < n; i++) {
-      bank[i] = Math.max(-0.07, Math.min(0.07, kap[i] * 16))
+      bank[i] = o.flat ? Math.max(-0.035, Math.min(0.035, kap[i] * 1.1)) : Math.max(-0.07, Math.min(0.07, kap[i] * 16))
       const l = o.like?.(i * DS)
       if (l) bank[i] += (l[0] - bank[i]) * l[1]
     }
@@ -377,9 +378,14 @@ export function makeRoads() {
     { tunnels: [[-99, SHUTTER]], shut: true },
   )
 
+  // The circuit in the fields, an hour north of here (track.js). No road leads there either.
+  const { P: round, from } = shape(),
+    circuit = new Road('circuit', even([...round, round[0]], true), () => 0, { ring: true, quiet: true, flat: true })
+  circuit.track = new Track(circuit, from)
+
   // ---------------------------------------------------------------- S
   let S = 0
-  for (const r of [...roads, garage]) {
+  for (const r of [...roads, circuit, garage]) {
     r.from = S
     S += Math.ceil((r.L + PAD) / 420) * 420 // the decks are 42 m long, on every road
   }
@@ -387,7 +393,7 @@ export function makeRoads() {
   const road = (S) => {
     let r = roads[0]
     for (const q of roads) if (S >= q.from - PAD / 2) r = q
-    return S >= garage.from - PAD / 2 ? garage : r
+    return S >= garage.from - PAD / 2 ? garage : S >= circuit.from - PAD / 2 ? circuit : r
   }
   const at = (S, o) => {
     const r = road(S)
@@ -426,7 +432,8 @@ export function makeRoads() {
       return null
     }
   // the feet of the walls to the left and the right, as d
-  const walls = (r, s) => {
+  const walls = (r, s, d) => {
+    if (r.track) return r.track.walls(s, d)
     const t = throat(r, s),
       // the first metres after the nose, two walls share what room there is between the lines
       squeeze = (list, main) => {
@@ -473,7 +480,7 @@ export function makeRoads() {
       }
       if (j.road === r && to > r.L) return over([j.into, j.at + to - r.L], LANE)
     }
-    return walls(r, r.ring ? mod(to, r.L) : to)
+    return walls(r, r.ring ? mod(to, r.L) : to, d)
   }
 
   // ---------------------------------------------------------------- getting about
@@ -581,6 +588,7 @@ export function makeRoads() {
     loop,
     garage,
     park,
+    circuit,
     road,
     at,
     pos,

@@ -191,7 +191,7 @@ export async function start(canvas, opt = {}) {
       for (const [mesh, slot] of close) mesh.visible = dyn[(slot * 8 + 7) * 4] !== NOBODY
       for (const name in far) far[name].count = sim.plain[name]
       // (people are drawn at the very start as well, far below the road, so that the graphics card knows them before you arrive)
-      folk.visible = sim.lot.here || learn-- > 0
+      folk.visible = sim.yard.here || learn-- > 0
       dynTex.needsUpdate = true
       stamp()
     },

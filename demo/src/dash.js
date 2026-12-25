@@ -131,6 +131,7 @@ export class Dash {
       gears: D.sim.drive.auto ? 'auto' : 'hand',
       on: { help: this.helped, buzz: s.buzz, view: s.view === 'behind', full: this.hooks.isFull() },
       button: this.hooks.button('ok'),
+      laps: D.sim.laps.board,
     })
     const a = D.sim.drive
     // the lever stands in its gate, and in third, fourth or reverse while you change gear yourself
@@ -302,7 +303,7 @@ export class Dash {
     if (this.at !== 'key' || !on) W[NAMES.indexOf('key') + 1] = 2.5
     // the lamp in the roof goes out by itself, as they do
     sim.dome +=
-      ((night.state === 'garage' ? 1 : night.state === 'held' ? 0.45 : 0.7 * (sim.lot.lamp || 0)) - sim.dome) *
+      ((night.state === 'garage' ? 1 : night.state === 'held' ? 0.45 : 0.7 * (sim.yard.lamp || 0)) - sim.dome) *
       Math.min(1, dt * (on ? 5 : 1.6))
     // who films: while something on the dashboard matters it is always somebody inside, and in a job that is about looking
     const outside = (night.state === 'drive' || night.state === 'wind') && !this.paper && !this.hooks.inside?.(),
