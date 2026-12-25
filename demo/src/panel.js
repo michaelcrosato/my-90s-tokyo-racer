@@ -21,6 +21,8 @@ const FACE = 60, // print that is lit from behind. dat.z: how brightly, dat.w: w
 
 // Everything you can touch. at: its middle; zoom and lean: how it is looked at; next to what it lies is worked out from the places.
 // A dial has marks from -a to a degrees. The order is the order of the lights.
+// where the digits of the clock are on the sheet: the big wheel by the water shows them as well (places.js)
+export const CLOCK = uv((-0.033 + 0.125) * PX, (0.0145 + 0.012) * PX, 0.066 * PX, 0.027 * PX)
 const KEY = [0.182, 0.806, -0.41],
   LEVER = [0, 0.55, -0.2],
   BOOK = [-0.31, 0.825, -0.41]

@@ -1,6 +1,6 @@
 // npm run check: does the built page start, draw a night with lamps in it, and keep the console clean? With every camera, once with
-// the head turned, because the back of the cabin is only drawn then, once in the rain, once in the garage, and once in a window that
-// stands upright.
+// the head turned, because the back of the cabin is only drawn then, once in the rain, once in the garage, once at the parking area among
+// people, once in the first light, and once in a window that stands upright.
 // It draws one still picture of each, so it also passes without a graphics card, only slower.
 // At the same time controls.mjs tries every button. node tools/check.mjs pictures leaves that out.
 import { spawn } from 'node:child_process'
@@ -24,14 +24,14 @@ await p.waitForFunction(settled, null, { timeout: 120000 }).catch(() => wrong.pu
 const said = await p.evaluate(() => document.querySelector('#msg').innerText)
 if (said) wrong.push('the page says: ' + said.replace(/\s+/g, ' '))
 if (!wrong.length)
-  for (const view of ['tape', 'film', 'none', 'back', 'rain', 'garage', 'upright']) {
+  for (const view of ['tape', 'film', 'none', 'back', 'rain', 'garage', 'parking', 'morning', 'upright']) {
     if (view === 'upright') {
       await p.setViewportSize({ width: 390, height: 844 })
       await p
         .waitForFunction(() => D.rec.aspect < 1, null, { timeout: 5000 })
         .catch(() => wrong.push('the picture does not follow the window'))
     }
-    const { turned, fills, wet } = await p.evaluate(async (view) => {
+    const { turned, fills, wet, met, day } = await p.evaluate(async (view) => {
       const D = window.D,
         device = view === 'film' || view === 'none' ? view : 'tape'
       if (view === 'back') {
@@ -49,6 +49,14 @@ if (!wrong.length)
         D.sim.weather.mode = 'dry'
         D.night.park()
       }
+      if (view === 'parking') {
+        D.night.road({ S: D.net.park.from + D.net.park.lot.from + 106, d: -5.6 })
+        for (let i = 0; i < 40; i++) D.sim.step(1 / 60)
+      }
+      if (view === 'morning') {
+        D.night.road({ S: D.net.roads[1].from + 1700, d: -1.7, clock: 9800 })
+        for (let i = 0; i < 20; i++) D.sim.step(1 / 60)
+      }
       if (view === 'upright') D.night.road()
       D.rec.use(device)
       D.rec.fresh = true
@@ -63,12 +71,16 @@ if (!wrong.length)
       const c = document.querySelector('#c').getBoundingClientRect()
       return {
         turned: D.sim.op.turn,
+        met: D.sim.lot.here && D.sim.lot.folk.filter((f) => f.level).length, // people close enough to get blocks over their faces
+        day: D.sim.day,
         wet: D.sim.weather.wet > 0.8 && D.sim.weather.glass.load > 0.01 && D.rain.fall.visible,
         fills: c.width === innerWidth && c.height === innerHeight && Math.abs(D.rec.aspect - innerWidth / innerHeight) < 0.01,
       }
     }, view)
     if (view === 'back' && !(turned > 2)) wrong.push('the head does not turn')
     if (view === 'rain' && !wet) wrong.push('it does not rain')
+    if (view === 'parking' && !(met > 1)) wrong.push('there is nobody at the parking area')
+    if (view === 'morning' && !(day > 0.9)) wrong.push('it does not get light')
     if (!fills) wrong.push(view + ': the picture does not fill the window')
     const im = await loadImage(await p.screenshot({ timeout: 120000 })),
       g = createCanvas(im.width, im.height).getContext('2d')
@@ -84,7 +96,8 @@ if (!wrong.length)
     const share = (n) => +((n * 400) / d.length).toFixed(2)
     console.log(view.padEnd(7), '|', share(lit) + '% lit,', share(dark) + '% dark')
     if (share(lit) < (view === 'garage' ? 0.01 : 0.1)) wrong.push(view + ': no lamps in the picture')
-    if (share(dark) < 40) wrong.push(view + ': not a night picture')
+    if (view === 'morning' ? share(dark) > 40 : share(dark) < 40)
+      wrong.push(view + (view === 'morning' ? ': still night' : ': not a night picture'))
   }
 for (const e of errors) wrong.push('console: ' + e)
 await browser.close()

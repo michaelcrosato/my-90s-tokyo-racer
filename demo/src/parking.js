@@ -155,7 +155,7 @@ export function parking({ net, geo, strip, box, board, lamp, pos, MERC, TUBE }) 
   for (const a of [16.1, 22.3, 28.5]) block(a, -9.68, -9.62, PAVED, 1.35, 0.06, 7)
 
   // ---- masts where the two rows of cars stand back to back
-  for (const a of [14, 58, 102, 146, 190]) {
+  for (const a of [12, 48, 84, 121, 158, 194]) {
     block(a, 10.58, 10.82, 0, 11.6, 0.24, 7)
     block(a, 8.6, 12.8, 11.55, 11.68, 0.14, 7)
     for (const x of [8.7, 12.7]) lamp(r, F + a, x, 11.4, 9000, 0.42, false, MERC, 30000)

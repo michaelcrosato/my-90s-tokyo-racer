@@ -39,7 +39,6 @@ export const R = {
   g3: [640, 768, 128, 128],
   g4: [768, 768, 128, 128],
   radio: [896, 768, 128, 64],
-  clock: [896, 832, 128, 64],
   white: [1000, 1000, 16, 16],
   // the right half: which way to go where the road splits, and the signs of the tall part of town
   toBay: [1024, 0, 512, 256],
@@ -510,11 +509,6 @@ export async function makeAtlas() {
     g.fillStyle = '#04100c'
     g.fillRect(0, 0, w, h)
     txt('FM 80.2', w / 2, h / 2, 28, '#7dffd0', E)
-  })
-  at('clock', (w, h) => {
-    g.fillStyle = '#04100c'
-    g.fillRect(0, 0, w, h)
-    txt('2:47', w / 2, h / 2, 40, '#7dffd0', E)
   })
   at('white', (w, h) => {
     g.fillStyle = '#fff'

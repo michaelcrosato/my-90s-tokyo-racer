@@ -497,9 +497,10 @@ export class Sim {
       film = this.view === 'behind' // then there is a car with a camera where it would sit behind you
     let spot = mood.beside && !beside ? -15 : mood.spot
     if (film && spot < 0) spot = 30
+    const slow = this.lot.on(c, 40) // there it waits for you
     if (mood.order) spot = mood.order * (9 + me.v * 0.62)
     // on the way down to the parking area it is one behind the other, and whoever is in front goes first
-    else if (net.road(c.s).quiet && gap > 4) spot = Math.max(spot, 24)
+    else if (net.road(c.s).quiet && gap > 4) spot = slow ? 11 : Math.max(spot, 24)
     // whoever leads leaves the other some road, and doesn't slow down just because somebody behind is careful
     if (spot > 8) spot = Math.max(spot, 6 + me.v * 0.85)
     let want = mood.side ? mood.side * R : beside || (film && gap < 8) ? (me.d < 0 ? R : L) : me.lane
@@ -512,7 +513,7 @@ export class Sim {
     if (this.tick % 6 === 1) c.most = this.cap(c.s, 6.2 * care ** 3, 66, leave)
     let v = lost ? me.v : me.v + clamp((spot - gap) * 0.24, -9, 9)
     // (in a convoy the first ones don't wait for the last, or in the end they would all be standing)
-    v = Math.min(clamp(v, mood.order > 0 ? 21 : spot > 8 && gap < spot + 6 ? 24 : 12, 66), c.most || 40)
+    v = Math.min(clamp(v, mood.order > 0 ? 21 : slow ? 0 : spot > 8 && gap < spot + 6 ? 24 : 12, 66), c.most || 40)
     if (mood.cruise) {
       v = mood.cruise
       c.lane = want = c.d < 0 ? L : R
@@ -848,6 +849,11 @@ export class Sim {
       I.bend =
         next * D.u * Math.abs(D.u) * (this.stuck ? 0.9 : 1) - 9.81 * Math.sin(f.bank) + clamp((this.keep + off - me.d) * 1.6, -2.2, 2.2)
       I.askew = me.psi - more
+      // at the parking area there is no lane to be kept in: the wheels go where you turn them
+      if (this.lot.near) {
+        I.bend = I.askew = 0
+        this.keep = undefined
+      }
     } else this.keep = undefined
     if (this.stuck) {
       I.gas = clamp((this.stuck - D.u) * 0.5 + 0.35, 0, 1)
@@ -883,6 +889,7 @@ export class Sim {
       c.lamp = 1 + (flash ? (c.hurt > 0 || c.thanks > 0 ? 6 : turn ? (turn < 0 ? 2 : 4) : 0) : 0)
       if (c.thanks > 0) c.thanks -= dt
     }
+    if (this.lot.rest && !this.lot.rest.start) me.lamp = 0
     for (const c of this.ghosts) if (!c.off) this.ride(c, dt)
     this.film_it(dt)
   }
@@ -1273,7 +1280,7 @@ export class Sim {
     if (!inside || this.beam) beams.push([cf, inside ? 33000 * this.beam : 13000, 1.9])
     if (!inside) {
       const f = near.find((n) => n.c === this.me)
-      beams.push([f.f, 26000, 2.3])
+      if (this.beam) beams.push([f.f, 26000 * this.beam, 2.3])
     }
     const rv = near.find((n) => n.c === this.friend)
     if (rv && rv.ds > 0 && rv.ds < 160 && rv.c.lamp) beams.push([rv.f, 26000, 2.3])

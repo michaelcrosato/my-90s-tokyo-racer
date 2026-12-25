@@ -3,6 +3,7 @@ import { makeRoads } from './roads.js'
 import { Sim } from './sim.js'
 import { Sound } from './audio.js'
 import { Night } from './night.js'
+import { Attract } from './attract.js'
 // drives for a while with no picture at all and returns what the microphone heard
 window.hear = async (secs, o = {}) => {
   const sr = 44100,
@@ -17,6 +18,7 @@ window.hear = async (secs, o = {}) => {
         camS: v(0),
         camTun: v(0),
         time: v(0),
+        day: v(0),
         road: v(new THREE.Vector4()),
         gauge: v(new THREE.Vector4()),
       },
@@ -37,9 +39,25 @@ window.hear = async (secs, o = {}) => {
   const snd = new Sound(C),
     log = [],
     rec = { search: 0 },
-    // o.garage: the whole beginning, with the key turned after so many seconds
-    night = o.garage && new Night({ sim, rec, panel: { put() {} }, roll() {} })
+    // o.garage: the whole beginning, with the key turned after so many seconds. o.clip: one of the scenes of attract.js
+    none = () => {},
+    D = { sim, net: sim.net, rec, panel: { put: none, press: none }, roll: none },
+    night = (o.garage || o.clip) && new Night(D)
+  D.night = night
   night?.park?.()
+  let demo = null
+  if (o.clip) {
+    rec.use = (device) => (o.device = device)
+    D.dash = { set: { music: 0 }, focus: none, turn: none, press: none, wake: none, words: () => [] }
+    // the dashboard does what the scene wants of it
+    D.dash.apply = function () {
+      rec.use(this.set.cam || 'tape')
+      if (this.set.sky) sim.weather.turn(this.set.sky)
+      if (this.set.wipe) sim.weather.glass.mode = this.set.wipe
+    }
+    demo = new Attract(D, { others: () => false, close: none, changed: none })
+    demo.play(o.clip)
+  }
   if (o.radio) await snd.radio()
   // o.device, and how loud o.radio is: always the same, or by the time
   const now = (v) => (typeof v === 'function' ? v(C.currentTime) : v),
@@ -52,8 +70,11 @@ window.hear = async (secs, o = {}) => {
     if (o.drive) Object.assign(sim.input, o.drive(sim.t))
     while (later.length && later[0][0] <= C.currentTime) later.shift()[1](night, sim)
     if (night) {
-      if (night.state === 'garage' && C.currentTime > o.garage) night.key()
+      if (!demo && night.state === 'garage' && C.currentTime > o.garage) night.key()
+      demo?.step(step)
       night.step(step)
+      const view = demo && night.state === 'drive' ? D.dash.set.view : 'inside'
+      if (view && view !== sim.view) sim.film(view, night.state !== 'drive')
     } else sim.step(step)
     if (list) {
       sim.events.length = 0
@@ -63,7 +84,8 @@ window.hear = async (secs, o = {}) => {
     snd.update(sim, now(o.device) || 'tape', {
       car: o.car ?? 1,
       music: Number(now(o.radio) || 0),
-      wind: night?.state === 'wind' ? rec.search : 0,
+      // o.wind: how much the tape is wound on, by the time, for the cuts of a film
+      wind: Math.max(Number(now(o.wind) || 0), night?.state === 'wind' ? rec.search : sim.lot.quick * 0.8),
       held: night?.state === 'held',
     })
   }

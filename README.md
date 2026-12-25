@@ -1,6 +1,6 @@
 # my-90s-tokyo-racer
 
-A driving game in 1990s Tokyo that should look as if somebody filmed it back then. What is here so far is **Night Tape**: you turn the key in an underground garage, and then it is a night on four expressways in a car with some weight to it, some of it in the rain, filmed by whoever sits next to you. It is about the driving. There is no race, no menu, and nothing to win.
+A driving game in 1990s Tokyo that should look as if somebody filmed it back then. What is here so far is **Night Tape**: you turn the key in an underground garage, and then it is a night on four expressways in a car with some weight to it, some of it in the rain, filmed by whoever sits next to you. By the water there is a parking area where people with cars like this one meet, and if you stay long enough, it gets light. It is about the driving. There is no race, no menu, and nothing to win.
 
 ![Four roads on tape: the Inner Loop with the red tower ahead, the bridge on the Bayshore, neon in Shinjuku from the car behind, and the works along the Yokohane](docs/four-roads.jpg)
 
@@ -30,6 +30,7 @@ Pause, and the tape is held: the same dashboard is there. The car's book, on the
 | Camcorder, 16 mm film, no camera | 1, 2, 3 | □ goes round | the left dial |
 | Film from the car behind, or from inside | V | △ | the third switch |
 | Film the speedometer, while held | C | press the left stick | |
+| At the parking area: let the night go by faster | hold D | hold the left stick to the right | slide right and hold |
 | Zoom; sound, full screen, frame rate | wheel; M, F, I | | |
 
 On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time.
@@ -48,13 +49,31 @@ The dial on the left of the clock decides: dry, changing, or rain, at once and a
 
 ### Where to go
 
-![The four roads from above, one way each: the Inner Loop, the Bayshore over the bridge and under the harbour, Shinjuku between the towers, and the Yokohane past the works](docs/map.svg)
+![The four roads from above, one way each: the Inner Loop, the Bayshore over the bridge and under the harbour, Shinjuku between the towers, and the Yokohane past the works; and the parking area at the foot of the bridge](docs/map.svg)
 
 Where a road splits, **the left lane is the one that leaves**. Signs tell you 800 and 400 metres before, and once more over the split itself.
 
+Or open the car's book: on its second page is a road map. Press one of the signs on it, and the tape is wound on until you are there.
+
+### The parking area
+
+![Four pictures from the parking area: friends bent over a yellow coupe under the big wheel, somebody handing a can of coffee in through the window, the patrol car with its red lamp, and the bridge on the way home as it gets light](docs/parking.jpg)
+
+Right after the big bridge the left lane leads down to the water: a rest house, a row of vending machines, two rows of cars and the people who came in them. You stay in yours. Stand still for a moment, and the engine goes off and the window down. Somebody brings a coffee, which then stands on your dashboard for the rest of the night, if you drive so that it can. The other coupe backs into a bay across from you. There are four free ones, if you would rather park than stop.
+
+Sooner or later a patrol car rolls through and asks everybody to go home, and they do: down the Bayshore, one behind the other, with you among them. Or stay, steer to the right and hold it there: hours go by in seconds, the lot empties, and a little after half past four the sky begins to turn blue.
+
+Nobody on this tape has a face. The camera puts blocks over every head, as television does with people it hasn't asked.
+
+### When nobody is there
+
+After ten seconds in the garage without a hand on anything, the tape plays by itself: fourteen scenes, from neon in the rain to the bridge in the morning. Any key, button, finger or a push of the mouse ends it, and nothing of yours has changed.
+
+Every scene is one take, so they can be filmed one at a time. In the page's console, `attract.clips` lists their names, and `await attract.play('coffee')` plays one from its start until it is over. `?noui` at the end of the address leaves out everything the video deck writes; the camcorder's date stays, because it is part of the recording.
+
 ### What the tape is for
 
-Nobody keeps a score while you drive. When something is worth finding again, quiet or loud, the camcorder flashes an index mark and moves on. Take the tape out and it is all on the card in the box, in a line each and in your language: room you made for a taxi, a tunnel on one breath, a slide you caught, a wall you didn't, wipers nobody had told that the rain was over. Doing something new counts for more than doing it again, and both ways of driving make a good tape. The road notices as well: people thank you or use their horn, and the other coupe that is out tonight settles down next to you, or decides it has seen enough.
+Nobody keeps a score while you drive. When something is worth finding again, quiet or loud, the camcorder flashes an index mark and moves on. Take the tape out and it is all on the card in the box, in a line each and in your language: room you made for a taxi, a tunnel on one breath, a slide you caught, a wall you didn't, a coffee through the window, wipers nobody had told that the rain was over. Doing something new counts for more than doing it again, and both ways of driving make a good tape. The road notices as well: people thank you or use their horn, and the other coupe that is out tonight settles down next to you, or decides it has seen enough.
 
 ### With others
 
@@ -76,7 +95,8 @@ npx playwright-core install chromium-headless-shell
 
 npm run check    # does the page start, draw with every camera and at every shape, and do what every button says?
 npm test         # does the car drive like one, on a dry road and on a wet one, does a night go by without anybody hitting
-                 # anything, can the jobs be done, and are all the words there?
+                 # anything, does everybody get home from the parking area, does every scene play to its end, can the
+                 # jobs be done, and are all the words there?
 ```
 
 Commit `night-tape.html` together with the source it was built from.
@@ -94,8 +114,10 @@ Commit `night-tape.html` together with the source it was built from.
 
 - **Speed:** on an RTX 3060 Ti it held 60 pictures a second with all 16 exposures in each, at 7 to 9 ms a picture (2026-12-24). That was with one road, the old cars and a picture of 4:3. Drawn in software, a picture of the same shape takes about as long as before the garage and the dashboard came; one that fills a 16:9 window has a third more dots, and takes a third longer. Rain adds 6 to 9% on tape.
 - **On a phone:** on a Samsung Galaxy S25 it runs smoothly from 52in1, in the rain as well, and the touch controls work (2026-12-24 and 25).
-- **Not tried yet:** the garage and everything after it, the rain too, on a computer's graphics card, a real controller (a DualSense's triggers and light bar least of all), an iPhone, and Safari or Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
-- **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: people, daylight, shadows.
+- **On computers:** the owner and a friend have played it on two different ones, and with a controller (told on 2026-12-25).
+- **The parking area** costs less than the long tunnel does, measured in software: 650 to 780 ms for a picture that takes 670 to 720 on the loop and 850 in the tunnel. Everywhere else a picture costs what it did, and is the same to the dot, but for a few dozen of them.
+- **Not tried yet:** the parking area, the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
+- **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: full daylight, and shadows.
 
 ## Whose work is inside
 

@@ -124,8 +124,8 @@ for (const [name, o] of [
   )
 }
 
-// ---- somebody who parks: nose first into one of the free bays, and out again backwards
-{
+// ---- somebody who parks: nose first into one of the free bays, and out again backwards. With a stick, and with keys.
+for (const keys of [false, true]) {
   const S = arrive(net.park.lot.from + 100, -3.4),
     L = S.lot,
     D = S.drive
@@ -135,6 +135,8 @@ for (const [name, o] of [
   D.roll_at(4)
   let mode = 'in',
     since = 0
+  let tap = 0,
+    down = 0
   const seen = run(S, 100, (S, t) => {
     const { me } = S,
       I = S.input,
@@ -173,10 +175,21 @@ for (const [name, o] of [
       go(5)
       if (!L.near) return false
     }
+    // keys are down or up, and nobody changes them more than ten times a second
+    if (keys) {
+      I.keys = true
+      if (t > tap) {
+        tap = t + 0.1
+        down = Math.abs(I.steer) > 0.22 ? Math.sign(I.steer) : 0
+      }
+      I.steer = down
+      I.gas = I.gas > 0.03 ? 1 : 0
+      I.brake = I.brake > 0.2 ? 1 : 0
+    }
   })
   tell(
     mode === 'off' && !L.near && !seen.over && !seen.broken && S.heard.length < 2 && !!L.asked.neat,
-    'somebody parks between two others by hand, and backs out again',
+    `somebody parks between two others with ${keys ? 'keys' : 'a stick'}, and backs out again`,
     `${mode} at ${where(S.me.s)}, d ${S.me.d.toFixed(1)}, ${seen.over} ${S.heard.join(', ')}`,
   )
 }

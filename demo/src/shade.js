@@ -207,6 +207,7 @@ const WORLD = /* wgsl */ `
       let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.21, 0.35), lodD * 0.5); let n2 = textureSampleLevel(noi, noiS, uv * vec2f(0.9, 0.06), 0.0); let e = 0.004 + dist * road.w; let slot = ln(fract(uv.y / 0.1) - 0.5, -0.5, 0.06, 0.05 + e * 6.0) + ln(fract(uv.y / 0.1) - 0.5, 0.5, 0.06, 0.05 + e * 6.0);
       alb = mix(vec3f(0.215, 0.225, 0.215), vec3f(0.16, 0.075, 0.035), smoothstep(0.55, 0.85, n1.x + 0.5 * exp(-uv.y * 3.0))) * (0.6 + 0.55 * n2.y) * (1.0 - 0.6 * min(slot, 1.0) * min(1.0, 0.02 / e)); rough = 0.42; f0 = 0.09; ret = 0.012; break; }
     case 28: { let k = h11(floor(time * 15.0)); emi = tint * dat.z * select(0.05, 1.0, k > 0.34 && h11(floor(time * 1.3)) > 0.22); alb = vec3f(0.02); break; }
+    case 23: { let t = textureSampleLevel(panelT, panelS, uv, clamp(lodD - 3.6, 0.0, 3.0)).rgb; emi = t * t * dat.z; alb = vec3f(0.02); break; }     // its clock, which is the one on your dashboard
     case 24: { // the wheel: spokes and rims of neon, and the colour walks round
       let r = length(uv); let R1 = 50.0; let a = atan2(uv.x, uv.y); let px = max(dist * road.w, 0.02); let ns = 60.0; let sa = (fract(a / 6.2831853 * ns) - 0.5) / ns * 6.2831853 * r * R1; let step1 = floor(time * 0.5);
       let rim = max(cover(abs(r - 0.965) * R1, 0.20, px), max(cover(abs(r - 0.90) * R1, 0.14, px), cover(abs(r - 0.10) * R1, 0.16, px))); let spoke = cover(abs(sa), 0.11, px) * step(0.10, r) * step(r, 0.965); let car = cover(length(vec2f((fract(a / 6.2831853 * 30.0) - 0.5) / 30.0 * 6.2831853 * R1, (r - 0.985) * R1)), 0.9, px) * 0.6;
@@ -479,8 +480,9 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
       atlasS: sampler(T.atlas),
       noi: T.noi,
       noiS: sampler(T.noi),
-      panelT: kind === 'cabin' ? T.panel : T.atlas,
-      panelS: sampler(kind === 'cabin' ? T.panel : T.atlas),
+      // the dashboard's sheet: for the cabin, and for the clock in the big wheel
+      panelT: kind === 'cabin' || kind === 'world' ? T.panel : T.atlas,
+      panelS: sampler(kind === 'cabin' || kind === 'world' ? T.panel : T.atlas),
       time: u.time,
       cnt: u.cnt,
       cr: u.cr,

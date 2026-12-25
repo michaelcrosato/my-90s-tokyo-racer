@@ -80,7 +80,7 @@ const loud = () => {
   return {
     car: (s.sound / 7) ** 1.2 * (hub()?.effects ?? 1),
     music: (s.music / 6) ** 1.4 * (hub()?.music ?? 1),
-    wind: D.night.state === 'wind' ? D.rec.search || 0.4 : 0,
+    wind: D.night.state === 'wind' ? D.rec.search || 0.4 : Math.max(0.8 * D.sim.lot.quick, demo?.on ? D.rec.search : 0),
     held: D.night.state === 'held' && !D.night.live,
   }
 }
@@ -403,6 +403,7 @@ const reading = (code) => {
 }
 
 // ---------------------------------------------------------------- what the video deck writes on the picture
+const DEMO = { pad: 'demo.pad', keys: 'demo.keys', touch: 'demo.touch' }
 const HINTS = { pad: ['steer', 'gas', 'brake', 'look'], keys: ['steer', 'gas', 'brake', 'look'], touch: ['touch.steer', 'touch.speed'] }
 const titles = () => {
   const n = D.night,
@@ -411,7 +412,7 @@ const titles = () => {
     hints = () => [...HINTS[hands.last], 'self'].map((h) => ({ text: t('hint.' + h) }))
   let lines = []
   if (paper || bare) lines = []
-  else if (demo?.on) lines = demo.lines(hands.last === 'touch' ? 'demo.touch' : hands.last === 'pad' ? 'demo.pad' : 'demo.keys')
+  else if (demo?.on) lines = demo.lines(DEMO[hands.last])
   else if (others?.words) lines = others.words.map((text, i) => ({ text, size: i ? 1 : 1.15 }))
   else if (others) lines = n.state === 'held' ? dash.words() : []
   else if (n.state === 'garage') lines = [...(n.t < 4 ? big(t('deck.play') + ' ▶') : []), ...dash.words()]
@@ -424,7 +425,7 @@ const titles = () => {
   else if (n.t < 2.4) lines = big(t('deck.play') + ' ▶')
   D.rec.say(lines, { lang, dir })
   // and for those who listen to a screen
-  const text = n.driving ? '' : plain(lines.map((l) => l.text).join(' '))
+  const text = demo?.on ? t(DEMO[hands.last]) : n.driving && !D.sim.lot.rest ? '' : plain(lines.map((l) => l.text).join(' '))
   if (text !== titles.was) $('#say').textContent = titles.was = text
 }
 

@@ -3,9 +3,9 @@
 import { open } from './browser.mjs'
 const FILE = new URL('../night-tape.html', import.meta.url).href,
   giveUp = setTimeout(() => {
-    console.log('✗ controls: gave up after two minutes')
+    console.log('✗ controls: gave up after three minutes')
     process.exit(2)
-  }, 120000)
+  }, 180000)
 const { browser, page: p, errors } = await open(FILE + '#hold&n=2', { width: 1200, height: 675 })
 let bad = 0,
   good = 0
@@ -227,8 +227,11 @@ await p.keyboard.down('w')
 await wait(400)
 ok('W: with keys the car helps with the bends', await has(() => D.sim.input.keys === true && D.sim.gas > 0.4))
 await p.keyboard.up('w')
-// backwards, on a wet road and with the sound on: that is where a minus gets into everything
-await S(() => D.sim.drive.roll_at(0.3))
+// backwards, on a wet road and with the sound on: that is where a minus gets into everything. (With nobody behind who might be in the way.)
+await S(() => {
+  for (const c of D.sim.cars) if (c !== D.sim.me) Object.assign(c, { off: true, again: D.sim.t + 12 })
+  D.sim.drive.roll_at(0.3)
+})
 await p.keyboard.down('s')
 ok('S, once it stands: it backs up', await until(() => D.sim.me.v < -1.2, 8000))
 await p.keyboard.up('s')
@@ -362,6 +365,124 @@ await wait(60)
 ok('no winding on: a cut', (await state()) === 'drive' && (await has(() => D.sim.auto && D.clock().getMinutes() === 47)), await state())
 await p.emulateMedia({ reducedMotion: 'no-preference' })
 await S(() => localStorage.clear())
+// ---- at the parking area: stand still, let the night go by, and drive on
+const pull_in = async () => {
+  await S(() => {
+    const { sim, net, night } = D
+    night.road({ S: net.park.from + net.park.lot.from + 112, d: -6.4 })
+    sim.auto = false
+    sim.idle = 0
+    sim.me.v = 0
+    sim.drive.roll_at(0)
+  })
+  return until(() => D.sim.lot.rest?.t > 1 && D.sim.engine === 0, 15000)
+}
+const later = () => S(() => D.sim.t + D.sim.hour)
+await load('', '#n=2&road')
+for (const [what, right, on, off] of [
+  [
+    'the stick',
+    () => stick(1, 0, 0, 0),
+    () => push(7, 0.7),
+    async () => {
+      await stick(0, 0, 0, 0)
+      await push(7, 0)
+    },
+  ],
+  [
+    'D',
+    () => p.keyboard.down('d'),
+    () => p.keyboard.down('w'),
+    async () => {
+      await p.keyboard.up('d')
+      await p.keyboard.up('w')
+    },
+  ],
+  [
+    'a finger',
+    async () => {
+      await touch('touchStart', [400, 300])
+      await touch('touchMove', [520, 300])
+    },
+    async () => {
+      await touch('touchStart', [400, 400])
+      await touch('touchMove', [400, 250])
+    },
+    () => touch('touchEnd'),
+  ],
+]) {
+  await S(() => D.sim.input && (D.hands.key = {}))
+  ok(`${what}: whoever stands there gets the engine off`, await pull_in())
+  const from = await later()
+  await right()
+  ok(`${what} to the right: the night goes by`, await until(() => D.sim.lot.quick > 0.9, 8000))
+  await wait(900)
+  await off()
+  ok(`${what}, let go: it is much later`, (await until(() => D.sim.lot.quick === 0, 8000)) && (await later()) > from + 200)
+  await on()
+  ok(`${what}: and off it goes`, await until(() => !D.sim.lot.rest && D.sim.engine === 1 && D.sim.me.v > 1, 9000))
+  await off()
+}
+// ---- the map in the book: pick a place, and be there
+await S(() => {
+  D.night.road()
+  D.dash.press('book')
+})
+await wait(80)
+await press(15)
+await press(15)
+ok('the cross goes from sign to sign', await has(() => document.activeElement === document.querySelectorAll('#chart .sign')[1]))
+await press(0, 100)
+ok(
+  '✕ on a sign: the tape is wound on to there',
+  (await state()) === 'wind' && (await hidden('#book')) && (await has(() => D.net.road(D.night.from.S).name === 'bay')),
+)
+// ---- nobody there: the tape plays by itself, until somebody is
+await load()
+ok('ten seconds with nobody there: it plays by itself', await until(() => D.demo.on, 25000))
+ok('and says how to begin', /Press any/.test(await said()), await said())
+for (const [what, f] of [
+  ['a key', () => p.keyboard.press('Enter')],
+  ['a button', () => press(0)],
+  ['a stick', () => stick(0, 0.9, 0, 0)],
+  ['the right stick', () => stick(0, 0, 0.8, 0)],
+  ['the mouse', () => p.mouse.move(500 + Math.random() * 200, 300, { steps: 3 })],
+  ['a click', () => p.mouse.click(640, 340)],
+  ['the wheel', () => p.mouse.wheel(0, 120)],
+  [
+    'a finger',
+    async () => {
+      await touch('touchStart', [400, 300])
+      await touch('touchEnd')
+    },
+  ],
+]) {
+  await S(() => D.demo.loop())
+  await wait(120)
+  const on = await has(() => D.demo.on && D.night.state === 'drive')
+  await f()
+  ok(`${what} ends it, and nothing else`, on && (await until(() => !D.demo.on, 4000)) && (await state()) === 'garage', await state())
+  await stick(0, 0, 0, 0)
+  await wait(60)
+}
+ok(
+  'it leaves nothing behind',
+  await has(() => !D.sim.tape.marks.length && !localStorage.getItem('night-tape.tape') && D.dash.set.cam === 'tape'),
+)
+ok(
+  'a film crew gets one scene at a time',
+  await S(async () => {
+    const { clips, play } = window.attract,
+      one = play(clips[2])
+    await new Promise((done) => setTimeout(done, 200))
+    const on = D.demo.name === clips[2],
+      two = play(clips[1])
+    await one // the first one is over when the second one begins
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'Enter' }))
+    await two
+    return on && clips.length > 9 && !D.demo.on
+  }),
+)
 // ---- the words, in languages that only exist to find mistakes
 for (const [lang, right] of [
   ['en-XA', /^\[.*\]$/su],
@@ -391,7 +512,7 @@ for (const [lang, right] of [
     texts.push(...[...document.querySelectorAll('#list li > span')].map((e) => [e.closest('[dir]').dir, e.firstChild.textContent]))
     dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
     D.dash.press('book')
-    all('#rows li > :last-child, #notes p, #how, #shut span')
+    all('#rows li > :last-child, #notes p, #how, #shut span, #map h1, #map .far, .sign small')
     return texts
   })
   const odd = seen.filter(([dir, s]) => !right.test(s) || dir !== (lang === 'ar-XB' ? 'rtl' : 'ltr'))

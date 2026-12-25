@@ -1,4 +1,5 @@
 import { uvOf } from './atlas.js'
+import { CLOCK } from './panel.js'
 import { Geo, dice, MERC, SOD } from './world.js'
 
 // What you steer by: the bridge over the harbour, the red tower, the cranes, the big wheel, the works out by the water. Each is
@@ -284,8 +285,8 @@ export function places({ net, at, onRoad }) {
         P(7, -3.2, k),
         P(7, 3.2, k),
         P(-7, 3.2, k),
-        k > 0 ? uvOf('clock') : [uvOf('clock')[2], uvOf('clock')[1], uvOf('clock')[0], uvOf('clock')[3]],
-        dat(10, { z: 170 }),
+        k > 0 ? CLOCK : [CLOCK[2], CLOCK[1], CLOCK[0], CLOCK[3]],
+        dat(23, { z: 170 }), // it shows the same time as the one on your dashboard
         [1, 1, 1],
       )
     block(g, x, z, yaw, 46, 30, LAND, 4, 8, { z: 0.6, w: 1, vary: 7 })

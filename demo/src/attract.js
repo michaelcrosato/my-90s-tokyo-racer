@@ -73,10 +73,10 @@ const SCENES = {
   // down to the parking area at walking pace
   parking: {
     long: 13,
-    set: (Q) => Q.lot({ at: 34, d: LEFT, v: 6, clock: HOUR(3, 31), friend: [22, LEFT] }),
+    set: (Q) => Q.lot({ at: 62, d: LEFT, v: 6, clock: HOUR(3, 31), alone: true }),
     step: (Q, dt, x) => {
       const { lot } = Q.D.sim
-      Q.look(x < 3 ? null : x < 7.2 ? lot.sight('crew') : x < 11.4 ? lot.sight('machines') : null)
+      Q.look(x < 2.2 ? null : x < 7.6 ? lot.sight('crew') : x < 11.8 ? lot.sight('machines') : null)
     },
   },
   // somebody has bought two
@@ -286,7 +286,7 @@ export class Attract {
     it.step?.(this, dt, this.x)
     if (this.looping) {
       const near = Math.min(this.x, it.long - this.x),
-        quick = 1 - soft(near / APART)
+        quick = this.D.dash.still ? 0 : 1 - soft(near / APART) // (for some people a cut is better)
       if (this.name !== 'hours' || near < APART) rec.search = quick
       if (this.x >= it.long) this.begin(NAMES[(NAMES.indexOf(this.name) + 1) % NAMES.length])
     } else if (this.x >= it.long) {
