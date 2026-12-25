@@ -31,6 +31,7 @@ There is no menu, by the owner's wish: what you see is what you get. `night.js` 
 - **The hand** (`arms.js`) is made once, in two poses, and every corner of it knows both. The arm is worked out from shoulder and hand every time something moves. It comes from below, because from above it hid what it pointed at.
 - **All print on the panel** is one sheet, lit from behind; every thing on it has its own light. The sheet is drawn again only when something on it changes.
 - While the tape is held, the world stands still, only the camera moves (`Sim.still`), and there is nothing to hear but the radio and what your hand does. In a session it can't be held, so the car drives itself instead.
+- What does nothing stays dark (`dead` in `dash.js`). On 52in1 that is two things: the page stands in a frame there, whose hub picks the language and has a full screen of its own.
 - Where a system asks for less movement, there is a cut instead of the winding on, and the camera shakes less until somebody turns that dial.
 
 ## Words

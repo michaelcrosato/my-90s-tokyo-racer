@@ -27,7 +27,7 @@ A Claude Code cloud session is ready for this from the start: `.claude/hooks/ses
 The game is on the wall at https://52in1.com/#/g/night-tape, as `games/night-tape.html` in the owner's private repository `52in1`, whose own `CLAUDE.md` has the rules there. It came out of the Lab on 2026-12-24. It is a copy: a push here doesn't change it. Every finished version goes to `main` here and then there; the owner has said yes to that once and for all ("Always", 2026-12-24):
 
 1. Build and check here, and push.
-2. On 52in1's newest `main`, replace `games/night-tape.html` with the new page. If it looks different now, take its three pictures again (`covers/night-tape/`, from the running demo, with nothing over the picture).
+2. On 52in1's newest `main`, replace `games/night-tape.html` with the new page. If it looks different now, take its three pictures again (`covers/night-tape/`, 640 × 480, from the running game): first the opening view, the only one on its card, then two from the road.
 3. Its details are in the page's own head: `demo/src/hub.json` and `demo/src/rounds.json` here, written the way 52in1's `lib/hub/catalogue.md` says. `node lib/hub/catalogue-check.mjs` there reads them. The entry in its `data/overrides.json` wins over them, so it holds nothing but the day of the change. `hub:model`, the AI model that wrote the game, is the owner's to add.
 4. Add the line for players to its `PATCH-NOTES.md`, run its tests and push.
 5. Look at the live page before calling it done. The check `Workers Builds` also says success when a newer push overtook yours: then nothing was deployed yet, and the newer one's build brings it, about ten minutes later.
