@@ -90,7 +90,8 @@ const once = (id, down, f) => {
 }
 
 // ---------------------------------------------------------------- the tape comes out
-let out = false
+let out = false,
+  alone = true // was Back pressed without Menu?
 const SHELF = 'night-tape.shelf',
   shelf = () => {
     try {
@@ -330,7 +331,10 @@ function loop(now) {
   if (document.hidden) return
   for (const p of pads()) {
     const b = (i) => p.buttons[i]?.value > 0
-    once('_out', b(8), () => eject())
+    // when it comes up again, and only if it went down by itself: Back and Menu together belong to the page the demo may be in
+    if (b(8)) alone = (key._out ? alone : true) && !b(9)
+    else if (key._out && alone) eject()
+    key._out = b(8) ? 1 : 0
     if (out) {
       once('_in', b(0) || b(1), () => eject(false))
       once('_new', b(2) || b(3), renew)

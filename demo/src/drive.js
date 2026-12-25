@@ -133,7 +133,12 @@ export class Drive {
     } else this.arm += (s - this.arm) * (1 - Math.exp(-11 * dt))
     if (I.shift) {
       this.auto = false
-      this.shift(this.gear + I.shift === 0 ? this.gear + 2 * I.shift : this.gear + I.shift)
+      this.ask = I.shift
+    }
+    // asked for in the middle of another change, it comes right after
+    if (this.ask && this.shifting <= 0) {
+      this.shift(this.gear + this.ask === 0 ? this.gear + 2 * this.ask : this.gear + this.ask)
+      this.ask = 0
     }
     this.slope = road.slope
     this.box(dt, I)
