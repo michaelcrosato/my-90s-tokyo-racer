@@ -7,11 +7,11 @@ A proof that a game can look like the stills in `reference/`, that it can feel l
 ## How a picture is made
 
 1. **The person filming** (`sim.js`, `operate`): turns to the action late, never holds still, zooms, loses focus, sometimes films the speedometer. A bump or a crash shakes the camera and the tape.
-2. **Exposures** (`camera.js`, `shoot`): the scene is drawn up to 16 times per field, each at its own moment while the shutter is open and through its own point of the lens. All of them go into one texture in a single pass (`THREE.ArrayCamera`) and are averaged. That gives motion blur, focus blur and antialiasing in one go. It's affordable because a field is only 720 × 240.
+2. **Exposures** (`camera.js`, `shoot`): the scene is drawn up to 16 times per field, each at its own moment while the shutter is open and through its own point of the lens. All of them go into one texture in a single pass (`THREE.ArrayCamera`) and are averaged. That gives motion blur, focus blur and antialiasing in one go. It's affordable because a field is only 720 × 240, or 960 × 240 in a 16:9 window.
 3. **Light** (`shade.js`): real units, lamps in candela and surfaces in cd/m². Headlights have a sharp upper edge. Paint, signs and plates throw light back to where it came from. Lacquer, glass and chrome mirror every lamp, sharply, wherever the ray they send on passes it.
 4. **Lens and sensor** (`camera.js`): distortion, colour fringes, glare, streaks from a wiped windscreen, vertical smear, exposure that reacts late, noise that grows with gain, highlights that clip, colour that fades in the dark.
 5. **Tape**: about 3 MHz for brightness and a sixth of that for colour, ringing edges, jittering lines, dropouts, a torn bottom line. Then two fields, a sixtieth of a second apart, are woven into one picture.
-6. **Sound** (`audio.js`): all synthesised, then recorded through a small microphone with a pumping level, little bass, little treble and hiss. The car radio (`radio.js`) has one tune, played by code as well, and goes through the same microphone.
+6. **Sound** (`audio.js`): all synthesised, then recorded through a small microphone with a pumping level, little bass, little treble and hiss. The car radio (`radio.js`) has one tune, played by code as well, and goes through the same microphone. With no camera in between, loud and quiet are only evened out a little, as ears do.
 
 16 mm film uses the same scene with a 1/48 s shutter at 24 frames, then grain, glare, gate weave and scratches.
 
@@ -30,7 +30,8 @@ There is no menu, by the owner's wish: what you see is what you get. `night.js` 
 - **`THINGS`** in `panel.js` lists everything one can touch: where it is, how it is looked at, where the hand takes it. The way from one to the next is worked out from the places. A new switch needs an entry there, its symbol, and a line in `dash.js`.
 - **The hand** (`arms.js`) is made once, in two poses, and every corner of it knows both. The arm is worked out from shoulder and hand every time something moves. It comes from below, because from above it hid what it pointed at.
 - **All print on the panel** is one sheet, lit from behind; every thing on it has its own light. The sheet is drawn again only when something on it changes.
-- While the tape is held, the world stands still and only the camera moves (`Sim.still`). In a session it can't, so the car drives itself instead.
+- While the tape is held, the world stands still, only the camera moves (`Sim.still`), and there is nothing to hear but the radio and what your hand does. In a session it can't be held, so the car drives itself instead.
+- Where a system asks for less movement, there is a cut instead of the winding on, and the camera shakes less until somebody turns that dial.
 
 ## Words
 
@@ -73,7 +74,8 @@ A change to an English line means the nine others too. Whole sentences only: a m
 - `build.mjs` also writes the page as a game (`.build/night-tape.game.html`), and once more with its eyes shut (`night-tape.blind.html`), because the hub's tests are about rules and four copies drawn in software are hopeless. All of them passed on 2026-12-25 with one to four players.
 - A ghost is where its car is by now, going by its last speed. When word comes that this was a little wrong, it drifts there. At 30 messages a second and 150 ms of delay it never stood still and never jumped.
 - See-through is a share of the exposures again, as with glass.
-- The jobs were tuned with the modelled player of `tools/night.mjs`, made slower and clumsier. Real people have not tried them.
+- The jobs were tuned with the modelled player of `tools/night.mjs`, also when it wakes up two seconds late. `tools/rounds.mjs` keeps them honest: three of them could once be won asleep, because a bend carries you to the wall and the wall takes you where you should go, or because the steering help did all of it. Real people have not tried them.
+- Cars 2 to 8 and 15 to 17 go your way, the others come towards you. One of the three you had to pass was once one of the others.
 
 ## The cars
 
@@ -111,6 +113,7 @@ A change to an English line means the nine others too. Whole sentences only: a m
 - three.js bakes the number of cameras in an `ArrayCamera` into every shader. The demo always has 16 and switches some off with `layers`, so it can change the number of exposures without recompiling.
 - Lights without shadows shine through walls. Oncoming headlights lit our side of the median and the inside of the tunnel until I masked them by hand.
 - `navigator.getGamepads()` can throw inside a locked-down frame.
+- For a browser a controller is not a touch, so with nothing else the sound stays off. Everything scheduled until then would be heard at once when it starts, so it isn't scheduled (`asked` in `app.js`).
 - Hidden buttons still catch touches.
 - After `discard` a shader runs on to its end, and all the light on that pixel is worked out for nothing. `return` as well.
 - three.js makes a new shader when the `count` of a mesh goes from many to one. The plain cars are therefore never fewer than two.
@@ -129,10 +132,10 @@ A change to an English line means the nine others too. Whole sentences only: a m
 
 - Chrome needs all of these: `--enable-unsafe-webgpu --enable-features=Vulkan --use-webgpu-adapter=swiftshader --use-vulkan=swiftshader --use-angle=swiftshader`. With fewer, it finds an adapter that dies later. `tools/shot.mjs` takes pictures this way.
 - **About five times faster:** Dawn, Chrome's WebGPU engine, running in Node on Mesa's software driver, with no browser (`tools/stage.mjs`, `tools/film.mjs`). A field with 8 exposures took about 2 seconds instead of 9 on two CPU cores. It's also a second driver, so it catches shaders that only work by luck on the first.
-- `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram.
+- `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram. `film.mjs` writes down what happened next to its film, and with that `hear.mjs` records the sound to go with it.
 - `tools/car.mjs` walks round one car.
 - `npm run check` opens the built page, draws with each camera, over the back seat, in the garage and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the page in three test languages.
-- `npm test` needs no picture: the words (`tools/words.mjs`), the road test of `tools/handling.mjs`, and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
+- `npm test` needs no picture: the words (`tools/words.mjs`), the road test of `tools/handling.mjs`, the short jobs (`tools/rounds.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
 
 With a card, the same tools use it: on an RTX 3060 Ti three seconds of film with 16 exposures took under 3 seconds.
 

@@ -19,6 +19,7 @@ export class Night {
     this.t = 0
     this.from = null // where the drive begins, and what the camcorder's clock says then
     this.live = this.firm = false // a night with others goes on while you look at the dashboard; and in some there is no time to
+    this.cut = false // no winding on: straight from the garage to the road
     this.said = () => {} // somebody may want to know
   }
   get driving() {
@@ -124,6 +125,14 @@ export class Night {
   // Whoever plays the tape has seen the way to the expressway often enough.
   wind(long = WOUND) {
     const { sim: S, rec } = this.D
+    if (this.cut) {
+      this.road(this.from)
+      S.auto = true
+      S.idle = 99
+      S.jolt = 0.8
+      S.events.push('play')
+      return
+    }
     this.nose = 0
     this.long = long
     this.c0 = S.t + S.hour

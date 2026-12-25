@@ -776,8 +776,10 @@ export class Sim {
         [off, more] = this.bent(me, left),
         next = net.at(net.go(me.s, Math.max(0, D.u) * 0.24, left)).k - (off ? 2 * APART : 0)
       // it stays where you put it: once the key is up and it has stopped crossing the road, that is its line
-      if (I.steer || this.keep === undefined || Math.abs(me.vd - more * D.u) > 0.7) this.keep = me.d - off
-      I.bend = next * D.u * Math.abs(D.u) - 9.81 * Math.sin(f.bank) + clamp((this.keep + off - me.d) * 1.6, -2.2, 2.2)
+      if (I.steer || this.keep === undefined || this.stuck || Math.abs(me.vd - more * D.u) > 0.7) this.keep = me.d - off
+      // (with the gas stuck it runs a little wide, and somebody has to hold it in)
+      I.bend =
+        next * D.u * Math.abs(D.u) * (this.stuck ? 0.9 : 1) - 9.81 * Math.sin(f.bank) + clamp((this.keep + off - me.d) * 1.6, -2.2, 2.2)
       I.askew = me.psi - more
     } else this.keep = undefined
     if (this.stuck) {

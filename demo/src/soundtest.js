@@ -37,15 +37,31 @@ window.hear = async (secs, o = {}) => {
     night = o.garage && new Night({ sim, rec, panel: { put() {} }, roll() {} })
   night?.park?.()
   if (o.radio) await snd.radio()
+  // o.device, and how loud o.radio is: always the same, or by the time
+  const now = (v) => (typeof v === 'function' ? v(C.currentTime) : v),
+    // o.events: what happened in a film of the same scene, as tools/film.mjs wrote it down, instead of what happens here
+    list = o.events && [...o.events],
+    // o.at: things to do later on, as in { at: [[16, (night) => night.hold(true)]] }
+    later = [...(o.at || [])]
   const step = o.dt || 1 / 60
   const tick = () => {
     if (o.drive) Object.assign(sim.input, o.drive(sim.t))
+    while (later.length && later[0][0] <= C.currentTime) later.shift()[1](night, sim)
     if (night) {
       if (night.state === 'garage' && C.currentTime > o.garage) night.key()
       night.step(step)
     } else sim.step(step)
+    if (list) {
+      sim.events.length = 0
+      while (list.length && list[0][0] <= C.currentTime) sim.events.push(list.shift()[1])
+    }
     for (const e of sim.events) log.push([+C.currentTime.toFixed(2), e])
-    snd.update(sim, o.device || 'tape', { car: o.car ?? 1, music: o.radio ? 1 : 0, wind: night?.state === 'wind' ? rec.search : 0 })
+    snd.update(sim, now(o.device) || 'tape', {
+      car: o.car ?? 1,
+      music: Number(now(o.radio) || 0),
+      wind: night?.state === 'wind' ? rec.search : 0,
+      held: night?.state === 'held',
+    })
   }
   tick()
   for (let t = step; t < secs - 0.02; t += step)

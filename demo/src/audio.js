@@ -123,7 +123,15 @@ export class Sound {
     const hp = f('highpass', 130, 0.7, pres)
     const mic = (this.mic = g(1))
     mic.connect(hp)
-    mic.connect(g(0.55, direct))
+    // with no camera in between: ears get used to a quiet garage as well as to a loud road, only more gently than a camcorder does
+    const ears = C.createDynamicsCompressor()
+    ears.threshold.value = -45
+    ears.knee.value = 20
+    ears.ratio.value = 2.5
+    ears.attack.value = 0.02
+    ears.release.value = 0.7
+    mic.connect(ears)
+    ears.connect(g(0.72, direct))
     const hs = f('highpass', 2600, 0.5, taped)
     this.hiss = g(0.01, hs)
     loop(this.hiss)
@@ -404,17 +412,18 @@ export class Sound {
       this.hit({ at: at * k, hz, vol: vol * k, len: 0.07, type: 'bandpass', q: 1.4 })
   }
   // device: what records it. car: how loud everything is, music: how loud the radio is, 1 as it was mixed. wind: the tape is wound on.
-  update(sim, device, { car = 1, music = 0, wind = 0 } = {}) {
+  // held: it stands still, and then there is nothing to hear on it but what you do yourself.
+  update(sim, device, { car = 1, music = 0, wind = 0, held = false } = {}) {
     const C = this.c,
       t = C.currentTime,
       set = (p, v, k = 0.05) => p.setTargetAtTime(v, t, k),
       inside = sim.view === 'inside',
       me = sim.me,
-      v = inside ? me.v : sim.chase.v,
-      runs = inside ? sim.engine : 1,
+      v = held ? 0 : inside ? me.v : sim.chase.v,
+      runs = held ? 0 : inside ? sim.engine : 1,
       rpm = inside ? Math.max(120, sim.rpm) : 2700 + v * 22 + 300 * Math.sin(sim.t * 0.4),
-      gas = inside ? sim.gas || 0 : 0.35,
-      blow = inside ? sim.drive.boost : 0.1,
+      gas = held ? 0 : inside ? sim.gas || 0 : 0.35,
+      blow = held ? 0 : inside ? sim.drive.boost : 0.1,
       // one microphone hears both, so what counts is how loud they are for each other; the louder one says how loud it all is
       top = Math.max(car, music, 0.001)
     if (music && !this.wave) this.radio()
@@ -438,10 +447,10 @@ export class Sound {
     set(this.road.gain, Math.min(0.3, v * 0.0042), 0.1)
     set(this.wet.gain, 0.42 * sim.tun, 0.12)
     // tyres complain before they let go, and howl once they have
-    const slide = Math.max(0, Math.min(1, (sim.slip - 0.72) / 0.75)) * Math.min(1, Math.abs(me.v) / 9)
+    const slide = held ? 0 : Math.max(0, Math.min(1, (sim.slip - 0.72) / 0.75)) * Math.min(1, Math.abs(me.v) / 9)
     set(this.sq.gain, slide * 0.055, 0.06)
     set(this.sqF.frequency, 1120 - 260 * slide, 0.1)
-    set(this.grind.gain, sim.rub > 0 ? Math.min(0.3, Math.abs(me.v) * 0.012) : 0, 0.04)
+    set(this.grind.gain, sim.rub > 0 && !held ? Math.min(0.3, Math.abs(me.v) * 0.012) : 0, 0.04)
     if (this.wave) {
       // under the ground there is hardly anything to receive
       const gone = inside ? sim.tun : 1,
@@ -504,7 +513,7 @@ export class Sound {
         this.next = sim.t + 1.55
         this.beep++
       }
-    } else if (v * 3.6 < 95) this.beep = 0
+    } else if (v * 3.6 < 95 && !held) this.beep = 0
     sim.events.length = 0
   }
 }

@@ -28,7 +28,8 @@ let D,
   late = 0,
   seen = 0,
   ceiling = 16,
-  retry = 0
+  retry = 0,
+  asked = -1e9 // when the browser was last asked to let us make a sound
 const say = (h, p) => {
   const a = document.createElement('h1'),
     b = document.createElement('p')
@@ -56,6 +57,8 @@ const mode = () => {
 // ---------------------------------------------------------------- sound
 // Browsers want to be touched before they make a sound, so the first key, button or finger switches it on.
 const voice = () => {
+  if (snd?.c.state === 'running') return
+  asked = performance.now()
   if (!snd) {
     try {
       snd = new Sound()
@@ -72,6 +75,7 @@ const loud = () => {
     car: (s.sound / 7) ** 1.2 * (hub()?.effects ?? 1),
     music: (s.music / 6) ** 1.4 * (hub()?.music ?? 1),
     wind: D.night.state === 'wind' ? D.rec.search || 0.4 : 0,
+    held: D.night.state === 'held' && !D.night.live,
   }
 }
 const mute = () => {
@@ -232,7 +236,7 @@ function hold(what) {
   }
   cards.drove = D.night.state === 'drive'
   D.night.hold(true)
-  if (what === 'tape') snd?.clunk()
+  if (what === 'tape') D.sim.events.push('play')
   if (what === 'book') manual()
   paper = what
   dash.paper = true
@@ -420,8 +424,10 @@ function picture(now, el) {
       busy = false
     })
   }
-  if (snd) snd.update(D.sim, D.rec.device, loud())
-  else D.sim.events.length = 0
+  if (snd?.c.state === 'running') snd.update(D.sim, D.rec.device, loud())
+  // Not every button counts as a touch for a browser. What happens before it lets the sound start is kept for a moment and then
+  // forgotten, or it would all be heard at once.
+  else if (now - asked > 400) D.sim.events.length = 0
   hands.sense()
   pace(T)
 }
@@ -475,6 +481,8 @@ function loop(now) {
     hands: () => hands?.last ?? (coarse ? 'touch' : 'keys'),
     button: (a) => hands?.button(a),
     isFull: () => !!document.fullscreenElement,
+    noFull: () => !document.fullscreenEnabled,
+    inside: () => !!(others?.job?.it.looks || others?.job?.it.hold),
     full,
     eject,
     book: () => hold('book'),
@@ -488,6 +496,8 @@ function loop(now) {
       D.night.key()
     },
   })
+  // their system asks for less movement: a cut instead of a tape wound on
+  D.night.cut = dash.still
   hands = D.hands = new Hands(D, $('#stage'), {
     mode,
     dash,

@@ -196,8 +196,7 @@ export class Deck {
       }
       const up = text.toLocaleUpperCase(lang)
       if (blocky(up)) {
-        // whole words on each row
-        // whole dots, or there would be seams between them
+        // whole words on each row, and whole dots, or there would be seams between them
         const w = Math.max(1, Math.round(2.9 * u * size))
         const room = (right - left) / w
         const rows = ['']
@@ -231,23 +230,49 @@ export class Deck {
         }
       } else {
         const px = 25 * u * size,
-          words = plain(text)
+          [, key, rest] = text.match(/^\u0001([^\u0002]*)\u0002\s*(.*)$/s) || [],
+          words = plain(rest ?? text)
         g.font = `700 ${px}px ${SANS}`
         g.textBaseline = 'alphabetic'
         g.direction = dir
         g.textAlign = dir === 'rtl' ? 'right' : 'left'
         g.lineJoin = 'round'
+        // the button the line begins with, in its box; the words go on after it, on whichever side that is
+        let start = 0
+        if (key) {
+          const w = Math.max(1, Math.round(2.9 * u * size)),
+            h = Math.max(1, Math.round(3.1 * u * size)),
+            label = key.toLocaleUpperCase(lang),
+            ours = blocky(label),
+            wide = (ours ? dots(label) * w : g.measureText(label).width) + w * 3,
+            x = Math.round(dir === 'rtl' ? right - wide : left)
+          g.fillStyle = 'rgba(6,6,6,0.92)'
+          g.fillRect(x - w * 0.5, y - h * 2.5, wide + w, h * 12)
+          g.fillStyle = '#fff'
+          g.fillRect(x, y - h * 2, wide, h * 11)
+          if (ours) block_letters(g, label, x + Math.round(w * 1.5), Math.round(y), w, h, '#0a0a0a', null)
+          else {
+            g.fillStyle = '#0a0a0a'
+            g.fillText(label, dir === 'rtl' ? x + wide - w * 1.5 : x + w * 1.5, y + px * 0.88)
+          }
+          start = wide + px * 0.4
+        }
         const seg =
           typeof Intl.Segmenter === 'function'
             ? [...new Intl.Segmenter(lang, { granularity: 'word' }).segment(words)].map((s) => s.segment)
             : words.split(/(?<= )/)
         const rows = ['']
         for (const s of seg) {
-          if (g.measureText(rows.at(-1) + s).width > right - left && rows.at(-1).trim() && /[\p{L}\p{N}]/u.test(s)) rows.push('')
+          if (
+            g.measureText(rows.at(-1) + s).width > right - left - (rows.length > 1 ? 0 : start) &&
+            rows.at(-1).trim() &&
+            /[\p{L}\p{N}]/u.test(s)
+          )
+            rows.push('')
           rows[rows.length - 1] += s
         }
-        for (const r of rows) {
-          const x = dir === 'rtl' ? right : left
+        for (const [i, r] of rows.entries()) {
+          const x = dir === 'rtl' ? right - (i ? 0 : start) : left + (i ? 0 : start)
           g.strokeStyle = 'rgba(6,6,6,0.92)'
           g.lineWidth = 5 * u * size
           g.strokeText(r.trim(), x, y + px * 0.92)

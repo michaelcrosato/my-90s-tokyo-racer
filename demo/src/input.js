@@ -198,6 +198,7 @@ export class Hands {
       this.head = [0, 0]
     })
     const el = this.stage
+    this.arrow('default') // it may be lying there already
     el.addEventListener('pointerdown', (e) => this.press(e))
     el.addEventListener('pointermove', (e) => this.drag(e))
     for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, (e) => this.lift(e, n === 'pointercancel'))
@@ -270,6 +271,13 @@ export class Hands {
       s.drive.auto = true // the gearbox looks after itself again
     else any[code]?.()
   }
+  // the arrow is there while the mouse moves, and then it gets out of the picture
+  arrow(kind) {
+    const s = this.stage.style
+    if (s.cursor !== kind) s.cursor = kind
+    clearTimeout(this.rests)
+    this.rests = setTimeout(() => (s.cursor = 'none'), 1600)
+  }
   // what lies under a pointer
   under(e) {
     const b = this.stage.getBoundingClientRect(),
@@ -306,9 +314,9 @@ export class Hands {
       // a mouse on its way somewhere
       if (e.pointerType !== 'mouse') return
       on.awake()
-      if (on.mode() !== 'dash') return (this.stage.style.cursor = '')
+      if (on.mode() !== 'dash') return this.arrow('default')
       const { thing } = this.under(e)
-      this.stage.style.cursor = thing ? 'pointer' : 'default'
+      this.arrow(thing ? 'pointer' : 'default')
       if (thing) {
         this.use('keys')
         on.dash.focus(thing, false)

@@ -29,7 +29,7 @@ const PLACE = Object.fromEntries(
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
 export class Dash {
-  // hooks: what somebody else has to do: { eject, book, full, isFull, hands }
+  // hooks: what somebody else has to do, or knows: { eject, book, full, start, words, shiver, isFull, noFull, hands, button, inside }
   constructor(D, hooks) {
     this.D = D
     this.hooks = hooks
@@ -53,7 +53,9 @@ export class Dash {
     this.at = 'key'
     this.moved = false
     this.look = 'wide'
-    this.D.rec.still = this.D.night.state === 'held' ? 1 : 0
+    this.D.rec.still = this.D.night.state === 'held' && !this.D.night.live ? 1 : 0
+    // a car that has been parked begins with the gearbox it is set to
+    if (this.D.night.state === 'garage') this.D.sim.drive.auto = this.set.gears === 'auto'
     this.print()
   }
   camera(kind) {
@@ -140,19 +142,23 @@ export class Dash {
 
   // ---------------------------------------------------------------- the hand on it
   focus(name, near = true) {
-    if (!THINGS[name] || (name === 'lang' && !free && !near)) return
+    if (!THINGS[name] || this.dead(name)) return
     if (this.at !== name) this.D.sim.events.push('tick')
     this.at = name
     if (name !== 'key') this.moved = true
     this.look = near ? (name === 'key' ? 'wide' : 'near') : this.look
     this.print()
   }
+  // What does nothing here stays dark: the language, if whoever opened the page has chosen it, and the full screen, where there is none.
+  dead(name) {
+    return name === 'lang' ? !free : name === 'full' ? !!this.hooks.noFull?.() : false
+  }
   // to whatever lies next in that direction
   move(x, y) {
     const [u, v] = PLACE[this.at]
     let best = null
     for (const n of NAMES) {
-      if (n === this.at || (n === 'lang' && !free)) continue
+      if (n === this.at || this.dead(n)) continue
       const du = PLACE[n][0] - u,
         dv = PLACE[n][1] - v,
         along = du * x + dv * y,
@@ -169,12 +175,12 @@ export class Dash {
       step = (v, n) => (round ? (v + by + n) % n : clamp(v + by, 0, n - 1)),
       say = (e) => this.D.sim.events.push(e)
     this.busy = 0.3
+    if (this.dead(name)) return
     if (name === 'cam') s.cam = CAMS[step(CAMS.indexOf(s.cam), 3)]
     else if (name === 'sound') s.sound = step(s.sound, 11)
     else if (name === 'shake') s.shake = step(s.shake, 4)
     else if (name === 'music') s.music = step(s.music, 11)
     else if (name === 'lang') {
-      if (!free) return
       const L = languages
       speak(L[(L.indexOf(lang) + by + L.length) % L.length])
       this.hooks.words()
@@ -187,6 +193,7 @@ export class Dash {
   press(name = this.at) {
     const s = this.set,
       { night, sim } = this.D
+    if (this.dead(name)) return
     this.busy = 0.22
     if (name === 'key') return night.state === 'garage' ? this.hooks.start() : night.hold(false)
     if (name === 'music') s.music = s.music ? 0 : s.last || 6
@@ -199,8 +206,9 @@ export class Dash {
       s.view = s.view === 'inside' ? 'behind' : 'inside'
     } else if (name === 'full') this.hooks.full()
     else if (name === 'gears') {
-      s.gears = s.gears === 'auto' ? 'hand' : 'auto'
-      sim.drive.auto = s.gears === 'auto'
+      // from where the lever really is: whoever has changed gear by hand has already moved it
+      sim.drive.auto = !sim.drive.auto
+      s.gears = sim.drive.auto ? 'auto' : 'hand'
     } else if (name === 'eject') {
       this.D.panel.press('eject')
       this.D.panel.put('eject', [0, 0, 0])
@@ -267,13 +275,14 @@ export class Dash {
       beat = 1 + 0.12 * Math.sin(sim.hand * 4)
     W.fill(base)
     if (on) W[NAMES.indexOf(this.at) + 1] = (this.at === 'key' || this.at === 'book' ? 10 : 48) * beat
-    if (!free) W[NAMES.indexOf('lang') + 1] = 0.5
+    for (const n of ['lang', 'full']) if (this.dead(n)) W[NAMES.indexOf(n) + 1] = 0.5
     W[NAMES.indexOf('book') + 1] = this.at === 'book' && on ? 9 : 0.4
     if (this.at !== 'key' || !on) W[NAMES.indexOf('key') + 1] = 2.5
     // the lamp in the roof goes out by itself, as they do
     sim.dome += ((night.state === 'garage' ? 1 : night.state === 'held' ? 0.45 : 0) - sim.dome) * Math.min(1, dt * (on ? 5 : 1.6))
-    // who films: while something on the dashboard matters it is always somebody inside
-    const who = (night.state === 'drive' || night.state === 'wind') && !this.paper ? this.set.view : 'inside'
+    // who films: while something on the dashboard matters it is always somebody inside, and in a job that is about looking
+    const outside = (night.state === 'drive' || night.state === 'wind') && !this.paper && !this.hooks.inside?.(),
+      who = outside ? this.set.view : 'inside'
     if (who !== sim.view) {
       sim.film(who, night.state !== 'drive' && night.state !== 'wind')
       sim.jolt = 0.7

@@ -29,6 +29,22 @@ await p.addInitScript(() => {
   }
   navigator.getGamepads = () => [window.pad]
   window.BLIND = true
+  // a browser that keeps the sound off for as long as there is only a controller. What is made in the meantime would all be heard at once.
+  window.deaf = true
+  window.early = 0
+  const B = BaseAudioContext.prototype,
+    state = Object.getOwnPropertyDescriptor(B, 'state').get,
+    make = B.createBufferSource,
+    off = (c) => window.deaf && c instanceof AudioContext
+  Object.defineProperty(B, 'state', {
+    get() {
+      return off(this) ? 'suspended' : state.call(this)
+    },
+  })
+  B.createBufferSource = function () {
+    if (off(this)) window.early++
+    return make.call(this)
+  }
 })
 const load = async (query = '', hash = '#n=2') => {
   await p.goto('about:blank')
@@ -107,6 +123,7 @@ await press(1, 150)
 ok('○: and closes', await hidden('#book'))
 await press(1)
 ok('○: back to the key', (await at()) === 'key')
+await S(() => (window.early = 0))
 // ---- out
 await press(0)
 ok('✕: the engine starts', (await state()) === 'start')
@@ -185,6 +202,8 @@ ok(
 ok('its buttons say which button', await has(() => document.querySelector('#in kbd').textContent === '✕'))
 await press(0, 150)
 ok('✕: back in, and on', (await state()) === 'drive' && (await hidden('#tape')))
+ok('nothing piles up while the browser keeps the sound off', await has(() => window.early === 0), await S(() => window.early))
+await S(() => (window.deaf = false))
 // ---- keys
 await p.keyboard.down('w')
 await wait(400)
@@ -196,6 +215,10 @@ ok('Q: a gear by hand', await has(() => !D.sim.drive.auto))
 await p.keyboard.press('g')
 await wait(40)
 ok('G: automatic', await has(() => D.sim.drive.auto))
+await p.keyboard.press('q')
+await wait(250)
+await S(() => D.dash.press('gears'))
+ok('the lever goes to automatic from there as well', await has(() => D.sim.drive.auto && D.dash.set.gears === 'auto'))
 await p.keyboard.press('Escape')
 await wait(40)
 ok('Esc: held', (await state()) === 'held' && (await said()).includes('Enter'), await said())
@@ -223,7 +246,8 @@ await p.mouse.move(800, 300, { steps: 4 })
 await wait(400)
 ok('dragging turns the head', await has(() => D.sim.op.turn > 0.5))
 await p.mouse.up()
-await wait(700)
+await wait(1700)
+ok('the arrow gets out of the picture', await has(() => document.querySelector('#stage').style.cursor === 'none'))
 await p.mouse.click(300, 640)
 await wait(900)
 ok('a click on the dashboard: held', (await state()) === 'held')
@@ -288,6 +312,20 @@ await touch('touchEnd')
 await wait(100)
 ok('a tap on the key: on', (await state()) === 'drive')
 ok('what is set is kept', await has(() => JSON.parse(localStorage.getItem('night-tape.set')).cam === 'tape'))
+// ---- another night, with what was set in the last one, on a computer that asks for less movement
+await S(() => {
+  if (D.sim.drive.auto) D.dash.press('gears')
+})
+await p.emulateMedia({ reducedMotion: 'reduce' })
+await load()
+ok('the gearbox is still by hand', await has(() => !D.sim.drive.auto && D.dash.set.gears === 'hand'))
+await p.keyboard.press('Enter')
+await wait(60)
+await p.keyboard.press('Enter')
+await wait(60)
+ok('no winding on: a cut', (await state()) === 'drive' && (await has(() => D.sim.auto && D.clock().getMinutes() === 47)), await state())
+await p.emulateMedia({ reducedMotion: 'no-preference' })
+await S(() => localStorage.clear())
 // ---- the words, in languages that only exist to find mistakes
 for (const [lang, right] of [
   ['en-XA', /^\[.*\]$/su],

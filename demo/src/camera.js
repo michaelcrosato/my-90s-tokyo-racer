@@ -68,7 +68,7 @@ fn tape(p: vec2f, src: texture_2d<f32>, size: vec2f, t: f32, k: vec4f, cue: vec4
   dx += exp(-Y0 * 0.16) * 7.0 * (n1(t * 0.35, 9.0) - 0.35) * k.x;                                                               // the top of the picture bends
   let hs = Y0 - (H - 3.6 - h1(t * 3.3) * 0.9); if (hs > 0.0 && k.x > 0.0) { dx += 16.0 + hs * 9.0 + (h1(Y0 + t) - 0.5) * 14.0; }     // the heads switch at the bottom
   let tr = k.y; var band = 0.0; if (tr > 0.0) { let c = fract(t * 0.021) * (H + 60.0) - 30.0; band = exp(-sq((Y0 - c) / (9.0 + 14.0 * tr))) * tr; dx += band * (22.0 * (n1(Y0 * 0.35 + t * 5.0, 7.0) - 0.4) + 10.0 * (h1(Y0 * 3.1 + t) - 0.5)); }
-  var snow = 0.0; if (cue.x > 0.0) { let q = fract(Y0 / H * 3.6 + cue.y); snow = smoothstep(0.66, 0.74, q) * (1.0 - smoothstep(0.90, 0.98, q)) * cue.x; dx += ((q - 0.5) * 9.0 + (n1(Y0 * 0.5 + t * 9.0, 3.0) - 0.5) * 7.0) * cue.x; }      // wound on with the heads still reading: bars of snow
+  var snow = 0.0; if (cue.x > 0.0) { let q = fract(Y0 / H * 2.3 + cue.y); snow = smoothstep(0.76, 0.81, q) * (1.0 - smoothstep(0.92, 0.98, q)) * cue.x; dx += ((q - 0.5) * 9.0 + (n1(Y0 * 0.5 + t * 9.0, 3.0) - 0.5) * 7.0) * cue.x; }      // wound on with the heads still reading: bars of snow
   if (cue.z > 0.0) { snow = max(snow, exp(-sq((Y0 - H * 0.905) / 5.0)) * cue.z); dx += (h1(t * 17.0) - 0.5) * 0.9 * cue.z; }                                                                                          // held still: one bar, near the bottom
   let x = p.x - 0.5 + dx; let xi = floor(x); let fx = x - xi; var L = 0.0; var wl = 0.0; var S = 0.0; var ws = 0.0; var a: array<f32, 24>;
   for (var i = -9; i < 11; i++) { a[i + 9] = lum(textureLoad(src, vec2i(clamp(i32(xi) + i, 0, W), y), 0).rgb); }

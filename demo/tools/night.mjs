@@ -1,49 +1,13 @@
 // Drives for a while with no picture at all, and fails if anything happens that shouldn't: node tools/night.mjs
 // The roads have to fit together. The car, driving itself, must not touch anything, and the others must not touch each other.
 // Somebody with no idea how to drive must not break anything, and an ordinary player must be able to stay on the road.
-import { build } from 'esbuild'
-import fs from 'node:fs'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-const root = fileURLToPath(new URL('..', import.meta.url))
-globalThis.self = globalThis
-const r = await build({
-  stdin: {
-    contents:
-      "export * from './sim.js'; export * from './roads.js'; export { words, place, verdict } from './tape.js'; export * as THREE from 'three/webgpu'",
-    resolveDir: root + 'src',
-  },
-  bundle: true,
-  format: 'esm',
-  platform: 'browser',
-  write: false,
-  logLevel: 'error',
-})
-fs.mkdirSync(root + '.build', { recursive: true })
-const file = root + '.build/night.' + process.pid + '.mjs'
-fs.writeFileSync(file, r.outputFiles[0].text)
-// the lines of the card come out of the page; here they come straight from their file
-const lines = JSON.parse(fs.readFileSync(root + 'src/lines.json', 'utf8'))
-globalThis.document = { getElementById: (id) => ({ textContent: id === 'game-lines' ? JSON.stringify(lines) : '{}' }) }
-const { Sim, makeRoads, words, place, verdict, THREE } = await import(pathToFileURL(file).href)
-fs.unlinkSync(file)
+import { load } from './sim.mjs'
+const { lib, net, lines, make } = await load(),
+  { words, place, verdict } = lib
 
 const T = 1 / 60,
   HALF = [2.2, 2.32, 3.4],
   WIDE = [0.86, 0.85, 1.08],
-  net = makeRoads(),
-  v = (value) => ({ value }),
-  make = () => {
-    const uniforms = {
-      cnt: v(new THREE.Vector4()),
-      road: v(new THREE.Vector4()),
-      gauge: v(new THREE.Vector4()),
-      camS: v(0),
-      camTun: v(0),
-      time: v(0),
-    }
-    for (const k of ['cr', 'cu', 'cf']) uniforms[k] = v(new THREE.Vector3())
-    return new Sim(net, new Float32Array(8 * 64 * 4), { u: uniforms })
-  },
   where = (S) => `${net.road(S).name} ${Math.round(S - net.road(S).from)}`,
   clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647

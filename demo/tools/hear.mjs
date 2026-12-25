@@ -1,9 +1,12 @@
 // records what the camcorder's microphone hears, faster than real time: node tools/hear.mjs out.wav seconds "{ s: 900, device: 'tape' }"
+//   node tools/hear.mjs out.wav 15 "{ garage: 1 }"                      the whole beginning, the key turned after a second
+//   node tools/hear.mjs out.wav 15 "{ garage: 1 }" out.rgb.json         the same, with what happened in the film of it (film.mjs)
 import fs from 'node:fs'
 import { open, page } from './browser.mjs'
-const [out = 'sound.wav', secs = '5', opts = '{}'] = process.argv.slice(2)
+const [out = 'sound.wav', secs = '5', opts = '{}', film] = process.argv.slice(2)
 const { browser, page: p, errors } = await open(page('sound.html'))
-const r = await p.evaluate(`window.hear(${secs}, ${opts})`),
+const events = film ? `, { events: ${fs.readFileSync(film, 'utf8')} }` : '',
+  r = await p.evaluate(`window.hear(${secs}, Object.assign({}, ${opts}${events}))`),
   pcm = Buffer.from(r.pcm, 'base64'),
   h = Buffer.alloc(44)
 h.write('RIFF', 0)

@@ -66,7 +66,8 @@ npm run build    # src/ -> night-tape.html
 npx playwright-core install chromium-headless-shell
 
 npm run check    # does the page start, draw with every camera and at every shape, and do what every button says?
-npm test         # does the car drive like one, does a night go by without anybody hitting anything, are all the words there?
+npm test         # does the car drive like one, does a night go by without anybody hitting anything, can the jobs be done,
+                 # and are all the words there?
 ```
 
 Commit `night-tape.html` together with the source it was built from.

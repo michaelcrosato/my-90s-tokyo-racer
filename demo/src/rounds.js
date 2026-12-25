@@ -28,7 +28,7 @@ const alone = (S, name, s, d, v) => {
   S.idle = 0
   return r
 }
-// somebody else: which of the cars, how far ahead, in which lane, how fast
+// somebody else: which of the cars (2 to 8 are saloons and 15 to 17 trucks that go your way), how far ahead, in which lane, how fast
 const guest = (S, row, ahead, d, v) =>
   Object.assign(S.cars[row], {
     off: false,
@@ -46,6 +46,8 @@ const guest = (S, row, ahead, d, v) =>
     ds: undefined,
   })
 const touched = (S) => (S.lastBang ?? -1) > S.round.from
+// Held against a wall a car goes round every bend by itself. A graze is forgiven, that is not.
+const grinding = (S, o) => (o.along = (o.along || 0) + (S.rub > 0 ? o.dt : 0)) > 0.9
 
 export const ROUNDS = {
   exit: {
@@ -54,10 +56,10 @@ export const ROUNDS = {
       guest(S, 17, 4, L, 26.5)
       guest(S, 5, -24, L, 29)
     },
-    watch: (S) => {
+    watch: (S, o) => {
       const r = S.net.road(S.me.s)
       if (r.name === 'bay') return { score: 1 }
-      return { score: 0, lost: S.net.past(r, 2710, S.me.s - r.from) > OPEN + 6 }
+      return { score: 0, lost: grinding(S, o) || S.net.past(r, 2710, S.me.s - r.from) > OPEN + 6 }
     },
   },
   tower: {
@@ -84,10 +86,10 @@ export const ROUNDS = {
       alone(S, 'bay', 1560, R, 33)
       guest(S, 6, 48, R, 18)
       guest(S, 3, 79, L, 18)
-      guest(S, 9, 110, R, 18)
+      guest(S, 7, 110, R, 18)
     },
     watch: (S, o) => {
-      const gone = [6, 3, 9].filter((k) => S.net.between(S.me.s, 0, S.cars[k].s, 0, 400)[0] < -5).length
+      const gone = [6, 3, 7].filter((k) => S.net.between(S.me.s, 0, S.cars[k].s, 0, 400)[0] < -5).length
       o.best = Math.max(o.best || 0, gone)
       return { score: o.best, lost: touched(S) }
     },
@@ -143,7 +145,7 @@ export const ROUNDS = {
   stuck: {
     set: (S) => {
       alone(S, 'loop', 2740, R, 32)
-      S.stuck = 38.5
+      S.stuck = 37
     },
     watch: (S, o) => {
       o.t = (o.t || 0) + o.dt
@@ -153,11 +155,12 @@ export const ROUNDS = {
   fast: {
     set: (S) => {
       alone(S, 'loop', 1235, R, 22)
-      guest(S, 4, 120, L, 27)
+      guest(S, 4, 34, R, 24)
+      guest(S, 6, 150, L, 27)
     },
     watch: (S, o) => {
       o.best = Math.max(o.best || 0, S.me.v * KMH)
-      return { score: Math.min(160, Math.floor(o.best)) }
+      return { score: Math.min(160, Math.floor(o.best)), lost: grinding(S, o) }
     },
   },
 
