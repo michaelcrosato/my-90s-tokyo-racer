@@ -211,7 +211,7 @@ export class Night {
     S.hour += more
     W.late += more
     S.events = S.events.filter((e) => e === 'wind')
-    rec.search = 0.5 * quick
+    rec.search = 0.3 * quick
     if (!lot.quick) S.events.push('play')
     return dt * n
   }

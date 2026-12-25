@@ -72,7 +72,7 @@ fn shore(az: f32) -> vec4f {
 const EAST = vec2f(0.978, 0.208);
 fn dawn(d: vec3f, day: f32) -> vec3f {
   let y = max(d.y, 0.0); let to = dot(d.xz / max(length(d.xz), 0.001), EAST); let near = 0.5 + 0.5 * to;
-  return day * (mix(vec3f(1.75, 2.15, 2.85), vec3f(0.30, 0.55, 1.25), pow(y, 0.42)) * (0.55 + 0.6 * near) + vec3f(3.1, 1.65, 1.05) * exp(-y * 5.0) * near * near + vec3f(8.5, 3.1, 0.9) * exp(-y * 15.0) * pow(near, 7.0));
+  return day * (mix(vec3f(2.5, 3.3, 4.7), vec3f(0.42, 0.85, 2.05), pow(y, 0.42)) * (0.55 + 0.6 * near) + vec3f(4.6, 2.5, 1.7) * exp(-y * 5.0) * near * near + vec3f(13.0, 4.8, 1.4) * exp(-y * 15.0) * pow(near, 7.0));
 }
 // how much of a pixel w wide a line covers that is d away and t to each side
 fn cover(d: f32, t: f32, w: f32) -> f32 { return clamp((t + 0.5 * w - d) / w, 0.0, 1.0) * min(1.0, 2.0 * t / w); }
@@ -357,7 +357,7 @@ ${cases}
   // the first light of the day comes from everywhere at once, and a little more of it from the east
   if (day > 0.0 && m != 14 && m != 15) {
     let up = 0.5 + 0.5 * N.y; let sunny = max(dot(N, vec3f(EAST.x, 0.12, EAST.y)), 0.0); let own = select(alb, max(alb, tint * 0.22), m > 15 && m < 25 && m != 18);
-    c += own * day * (1.0 - tun) * ao * select((vec3f(0.85, 1.15, 1.75) * (0.30 + 0.70 * up) + vec3f(1.5, 0.85, 0.55) * sunny) * open, vec3f(0.75, 0.95, 1.35) * 0.45 * amb, cabin || seat);
+    c += own * day * (1.0 - tun) * ao * select((vec3f(1.25, 1.75, 2.75) * (0.30 + 0.70 * up) + vec3f(2.3, 1.3, 0.85) * sunny) * open, vec3f(1.1, 1.45, 2.1) * 0.45 * amb, cabin || seat);
   }
   c = (c + emi) * through;
   // the air: a little haze, and more of it when it rains

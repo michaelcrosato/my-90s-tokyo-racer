@@ -341,6 +341,15 @@ export class Lot {
   send(c, legs, then = null) {
     Object.assign(c, { way: legs, along: 0, then, off: false, stuck: 0, lamp: 1, revs: 900 })
   }
+  // before it leaves its bay: does anybody come down the aisle?
+  coming(at, c) {
+    const { me, friend } = this.sim
+    return [me, friend, ...this.cars.filter((o) => o.way || o.parked === 'aisle')].some((o) => {
+      if (o === c || o.off || o.d > 5.5 || o.d < -4) return false
+      const a = this.at(o) - at
+      return a > -16 && a < 9 && (Math.abs(o.v) > 0.4 || a > -3)
+    })
+  }
   // is there something on the next metres of its way?
   blocked(c, leg) {
     const { me, friend } = this.sim,
@@ -369,7 +378,7 @@ export class Lot {
     }
     const leg = c.way[0],
       left = (leg.P.length - 1) * STEP - c.along,
-      stop = this.blocked(c, leg)
+      stop = this.blocked(c, leg) || (leg.out && c.along < 0.6 && this.coming(this.at(c), c))
     let to = leg.roll ? leg.top : Math.min(leg.top, Math.sqrt(2 * 1.1 * Math.max(0, left)) + 0.12)
     if (stop) to = 0
     // whoever stands in the way hears about it
@@ -441,7 +450,7 @@ export class Lot {
     this.send(
       c,
       [
-        { P: out(at), top: 2.4, roll: true, wait: 0.9, pull: 1.9 },
+        { P: out(at), out: true, top: 2.4, roll: true, wait: 0.9, pull: 1.9 },
         { P: line([at + TURN, AISLE], [last, AISLE]), top: 6.4, roll: true, pull: 1.9 },
       ],
       () => this.off_it_goes(c),
@@ -468,15 +477,27 @@ export class Lot {
     // who left before you is somewhere ahead, who left after you in your mirrors
     this.convoy = [...this.convoy.filter((o) => o.out), c]
     const ahead = this.sim.net.between(sim.me.s, 0, c.s, 0, 2000)[0] > 0
-    c.mood = c.patrol
-      ? null
-      : {
-          order: ahead ? this.convoy.filter((o) => o.mood?.order > 0).length + 1 : -1 - this.convoy.filter((o) => o.mood?.order < 0).length,
-          spot: 0,
-          part: false,
-          beside: false,
-        }
+    const order = ahead ? this.convoy.filter((o) => o.mood?.order > 0).length + 1 : -1 - this.convoy.filter((o) => o.mood?.order < 0).length
+    c.mood = c.patrol ? null : this.follow(order)
     sim.cars.push(c)
+  }
+  // its place in the convoy: one to the left, one to the right, so that everybody sees the road
+  follow(order) {
+    return { order, side: (order % 2 ? -1 : 1) * (this.sim.me.d > 0 ? 1 : -1), spot: 0, part: false, beside: false }
+  }
+  // some of them on the road already, ahead of you and behind
+  line_up(orders) {
+    const { sim } = this,
+      { me, net } = sim
+    this.cars
+      .filter((c) => c.goes)
+      .slice(0, orders.length)
+      .forEach((c, i) => {
+        const mood = this.follow(orders[i])
+        Object.assign(c, { s: net.go(me.s, orders[i] * (9 + me.v * 0.62)), d: mood.side * 1.72, off: false, lamp: 1, bay: null })
+        this.off_it_goes(c)
+        Object.assign(c, { v: me.v, mood })
+      })
   }
   // somebody from the convoy has taken another way home
   gone(c) {
@@ -618,19 +639,20 @@ export class Lot {
   }
 
   // ---------------------------------------------------------------- the end of the evening
-  close() {
+  close(at = -24) {
     this.closing = { t: 0, said: 0 }
     const c = this.patrol
-    Object.assign(c, { off: false, s: this.from - 24, d: AISLE, psi: 0, v: 4, go: 4 })
+    Object.assign(c, { off: false, s: this.from + at, d: AISLE, psi: 0 })
     this.send(
       c,
       [
         // past you, and then it stops, where everybody can see it
-        { P: line([-24, AISLE], [132, AISLE]), top: 4.4 },
+        { P: line([at, AISLE], [132, AISLE]), top: 4.4 },
         { P: line([132, AISLE], [this.long + 24, AISLE]), top: 4.4, wait: 12 },
       ],
       () => this.off_it_goes(c),
     )
+    c.v = c.go = 4
     c.parked = 'aisle'
   }
   closes(dt) {
@@ -718,17 +740,24 @@ export class Lot {
       this.eye = 5 + 4 * h(this.nth * 3.1 + this.nights)
     }
     const n = this.nth ?? -1,
-      sees = [
-        () => P(133.4, -12.4, 1.35, 36),
-        () => ({ p: [-1985, 56, -2590], zoom: 58, foc: 60 }),
-        () => P(bay(47), 7.2, 1.15, 34),
-        null, // straight ahead, for a while
-        () => P(122.4, -9.5, 1.5, 30),
-        () => (this.guest === 'parked' ? P(this.at(sim.friend), sim.friend.d, 0.8, 40) : P(end + 5, -13.4, 1.0, 34)),
-        () => P(15.4 * 5.2, ROWS.lorries, 2.6, 44),
-        null,
-      ]
-    this.gaze = n < 0 ? null : (sees[n % sees.length]?.() ?? null)
+      sees = ['machines', 'wheel', 'crew', null, 'film', this.guest === 'parked' ? 'friend' : 'bench', 'lorry', null]
+    this.gaze = n < 0 ? null : this.sight(sees[n % sees.length])
+  }
+  // what there is to see here
+  sight(name) {
+    const { friend } = this.sim,
+      P = (at, d, y, zoom, foc) => ({ p: this.spot(at, d, y), zoom, foc })
+    return (
+      {
+        machines: () => P(133.4, -12.4, 1.35, 36),
+        wheel: () => ({ p: [-1985, 56, -2590], zoom: 58, foc: 60 }),
+        crew: () => P(bay(47), 7.2, 1.15, 34),
+        film: () => P(122.4, -9.5, 1.5, 30),
+        friend: () => P(this.at(friend), friend.d, 0.8, 40),
+        bench: () => P(end + 5, -13.4, 1.0, 34),
+        lorry: () => P(15.4 * 5.2, ROWS.lorries, 2.6, 44),
+      }[name]?.() ?? null
+    )
   }
 
   // ---------------------------------------------------------------- every step of the night

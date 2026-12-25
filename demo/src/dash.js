@@ -78,6 +78,7 @@ export class Dash {
     return s === 'garage' || s === 'held'
   }
   keep() {
+    if (this.guest) return // that was only the tape playing by itself
     try {
       localStorage.setItem(KEPT, JSON.stringify(this.set))
     } catch {

@@ -102,6 +102,13 @@ export class Hands {
     this.last = what
     this.on.changed()
   }
+  // There is somebody. If the tape was playing by itself, that is all this touch does: it is over, and you are in the garage.
+  stir(mode = this.on.mode()) {
+    this.on.stir()
+    if (mode !== 'demo') return false
+    this.clear()
+    return true
+  }
   // the scene has changed: what is still held down belongs to the one before
   clear() {
     this.key = {}
@@ -184,6 +191,7 @@ export class Hands {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const mode = on.mode(),
         drive = /^(Arrow|Space$|Enter$|Key[WASDQE]$)/.test(e.code)
+      if (this.stir(mode)) return e.preventDefault()
       if (mode === 'paper') {
         if (on.paper(e.code)) e.preventDefault()
         return
@@ -214,6 +222,7 @@ export class Hands {
     el.addEventListener(
       'wheel',
       (e) => {
+        if (this.stir()) return
         if (on.mode() === 'dash') {
           const { thing } = this.under(e)
           if (thing) on.dash.focus(thing, false)
@@ -297,6 +306,7 @@ export class Hands {
       finger = e.pointerType === 'touch' || e.pointerType === 'pen'
     this.use(finger ? 'touch' : 'keys')
     on.awake(true)
+    if (this.stir(mode)) return
     try {
       this.stage.setPointerCapture(e.pointerId)
     } catch {
@@ -318,8 +328,9 @@ export class Hands {
     const p = this.touch.get(e.pointerId),
       { on } = this
     if (!p) {
-      // a mouse on its way somewhere
-      if (e.pointerType !== 'mouse') return
+      // a mouse on its way somewhere. A table that shakes is nobody.
+      if (e.pointerType !== 'mouse' || Math.abs(e.movementX) + Math.abs(e.movementY) < 3) return
+      if (this.stir()) return
       on.awake()
       if (on.mode() !== 'dash') return this.arrow('default')
       const { thing } = this.under(e)
@@ -400,6 +411,7 @@ export class Hands {
         was[i] = now
       })
       if (Object.values(hit).some(Boolean) || Math.hypot(p.axes[0] || 0, p.axes[1] || 0) > 0.5) {
+        if (this.stir(mode)) return
         if (this.last !== 'pad') this.brand = /xbox|045e|xinput|microsoft/i.test(p.id) ? XB : PS
         this.use('pad')
         on.awake(true)
@@ -489,6 +501,7 @@ export class Hands {
         far = Math.hypot(hx, hy)
       if (far > 0.14) {
         const k = Math.min(1, (far - 0.14) / 0.82) / far
+        if (this.stir()) return
         head = [hx * k, -hy * k]
         on.awake(true)
       }

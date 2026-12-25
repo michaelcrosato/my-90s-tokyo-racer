@@ -6,9 +6,12 @@ import { t, lang, dir, fillPage } from './lang.js'
 import { plain } from './osd.js'
 import { words, place, way, verdict, SIGNS } from './tape.js'
 import { joining, Together, Alone } from './together.js'
+import { Attract, NAMES, WAIT } from './attract.js'
+import { chart, PLACES } from './chart.js'
 
 const $ = (s) => document.querySelector(s),
   q = new URLSearchParams(location.hash.slice(1)),
+  bare = new URLSearchParams(location.search).has('noui'), // nothing on the picture but what the camcorder has recorded
   coarse = matchMedia('(pointer: coarse)').matches,
   hub = () => globalThis.AIHubSettings // the volumes of 52in1, when the game is played there
 const LEVELS = [2, 3, 4, 6, 8, 12, 16] // exposures per picture
@@ -17,6 +20,8 @@ let D,
   hands,
   snd = null,
   others = null, // a night with others, or one of the short jobs
+  demo = null, // the tape playing by itself
+  moved = 0, // when somebody last touched something
   last = 0,
   acc = 0,
   shown = 0,
@@ -49,6 +54,7 @@ const tag = (name, text, cls) => {
 
 // ---------------------------------------------------------------- where you are
 const mode = () => {
+  if (demo?.on) return 'demo'
   if (paper) return 'paper'
   const s = D.night.state
   return others?.over ? 'watch' : s === 'drive' ? 'drive' : s === 'garage' || s === 'held' ? 'dash' : 'watch'
@@ -260,7 +266,7 @@ function renew() {
 }
 // The tape stays in the camera. Whoever comes back tomorrow finds it, and the road, where they left them.
 const leave = () => {
-  if (others || !D || (!D.night.driving && D.night.state !== 'held')) return
+  if (others || demo?.on || !D || (!D.night.driving && D.night.state !== 'held')) return
   if (D.sim.tape.m < 200) return
   store(LEFT, {
     tape: D.sim.tape.pack(),
@@ -291,8 +297,33 @@ const back = () => {
   return { clock: Math.max(0, o.clock), ...(there ? { S: o.S } : {}) }
 }
 
-// ---------------------------------------------------------------- the car's book: what does what
+// ---------------------------------------------------------------- the car's book: where to go, and what does what
+// The tape is wound on, and you are somewhere else. It takes a few minutes of the night, as it would have.
+const travel = (name) => {
+  const { net, night, sim } = D,
+    S = net.roads.find((r) => r.name === name).from + PLACES[name],
+    clock = night.state === 'garage' ? night.from.clock : sim.t + sim.hour + 240
+  hold(null)
+  if (night.state === 'held') night.hold(false)
+  night.from = { S, clock }
+  awake()
+  night.wind(night.state === 'garage' ? 1.9 : undefined)
+}
+const map = () => {
+  const { net, sim, night } = D
+  $('#map').hidden = !!others
+  if (others) return
+  $('#chart').replaceChildren(
+    chart(net, night.state === 'garage' ? night.from.S : sim.me.s, (name) => {
+      const b = tag('button', undefined, 'sign' + (name === 'park' ? ' p' : ''))
+      b.append(tag('span', SIGNS[name]), tag('small', t('road.' + name)))
+      b.onclick = () => travel(name)
+      return b
+    }),
+  )
+}
 const manual = () => {
+  map()
   const touch = hands.last === 'touch',
     pad = hands.last === 'pad',
     rows = touch
@@ -322,14 +353,14 @@ const manual = () => {
     ...rows.map(([a, id]) => {
       const li = tag('li'),
         k = tag('span')
-      for (const x of a.split(' ')) for (const s of [].concat(hands.label(x).split(/ (?=\S$)/))) k.append(tag('kbd', s), ' ')
+      for (const x of a.split(' ')) for (const s of [].concat(hands.label(x).split(/ (?=\S(?: |$))/))) k.append(tag('kbd', s), ' ')
       li.append(k, tag('span', t('book.' + id)))
       return li
     }),
   )
   $('#notes').replaceChildren(
-    ...(touch ? ['touch.steer', 'touch.look', 'touch.dash', 'self', 'fork', 'rain', 'index'] : ['self', 'fork', 'rain', 'index']).map(
-      (id) => tag('p', t('book.' + id)),
+    ...[...(touch ? ['touch.steer', 'touch.look', 'touch.dash'] : []), 'self', 'fork', 'park', 'rain', 'index'].map((id) =>
+      tag('p', t('book.' + id)),
     ),
   )
 }
@@ -350,6 +381,13 @@ const words_ = () => {
 const reading = (code) => {
   const on = document.activeElement
   if (paper === 'book') {
+    const signs = [...document.querySelectorAll('#chart .sign')],
+      i = signs.indexOf(on)
+    if (/^Arrow(Left|Right)$/.test(code) && signs.length) {
+      signs[i < 0 ? 0 : (i + (code === 'ArrowRight' ? 1 : -1) + signs.length) % signs.length].focus()
+      return true
+    }
+    if (/^(Enter|Space)$/.test(code) && i >= 0) return (on.click(), true)
     if (/^(Escape|Enter|Space|KeyB)$/.test(code)) return (hold(null), true)
     return false
   }
@@ -372,7 +410,8 @@ const titles = () => {
     big = (text) => (tape ? [{ text, size: 1.15 }, { text: '' }] : []),
     hints = () => [...HINTS[hands.last], 'self'].map((h) => ({ text: t('hint.' + h) }))
   let lines = []
-  if (paper) lines = []
+  if (paper || bare) lines = []
+  else if (demo?.on) lines = demo.lines(hands.last === 'touch' ? 'demo.touch' : hands.last === 'pad' ? 'demo.pad' : 'demo.keys')
   else if (others?.words) lines = others.words.map((text, i) => ({ text, size: i ? 1 : 1.15 }))
   else if (others) lines = n.state === 'held' ? dash.words() : []
   else if (n.state === 'garage') lines = [...(n.t < 4 ? big(t('deck.play') + ' ▶') : []), ...dash.words()]
@@ -421,6 +460,7 @@ function picture(now, el) {
   do {
     hands.read(now)
     D.advance(T, (dt) => {
+      demo.step(dt)
       gone = D.night.step(dt)
       dash.step(dt)
       others?.step(dt)
@@ -430,6 +470,8 @@ function picture(now, el) {
   } while (acc >= T && steps < 5)
   if (acc > T) acc = 0
   late += ((steps > 1 ? 1 : 0) - late) * 0.04
+  if (!demo.on && !others && !paper && D.night.state === 'garage' && D.night.t > WAIT && performance.now() - moved > WAIT * 1000)
+    demo.loop()
   titles()
   const t0 = performance.now()
   draw(...gone)
@@ -531,6 +573,10 @@ function loop(now) {
     paper: reading,
     skip: () => D.night.skip(),
     job: () => others?.job?.it,
+    stir: () => {
+      moved = performance.now()
+      demo?.stop()
+    },
     scroll: (y) => ($('#' + paper).scrollTop += y),
     zoom: (k) => (D.sim.tele = Math.min(4, Math.max(1, (D.sim.tele || 1) * k))),
     lamp,
@@ -543,8 +589,15 @@ function loop(now) {
     },
   })
   dash.apply()
+  demo = D.demo = new Attract(D, {
+    others: () => !!others,
+    close: () => paper && hold(null),
+    changed: () => hands.clear(),
+  })
+  D.rec.bare = bare
   D.night.said = (state) => {
     hands.clear()
+    if (demo.on) return // nobody is playing
     if (state === 'drive') {
       awake()
       if (!D.played) {
@@ -577,7 +630,7 @@ function loop(now) {
     if (document.hidden) {
       leave()
       // nobody is watching the road
-      if (D.night.driving && !D.sim.auto) D.night.hold(true)
+      if (D.night.driving && !D.sim.auto && !demo.on) D.night.hold(true)
       snd?.c.suspend()
     } else {
       snd?.c.resume()
@@ -606,7 +659,10 @@ function loop(now) {
   await dev.queue.onSubmittedWorkDone()
   $('#load').hidden = true
   document.body.dataset.ready = '1'
+  // for whoever films it: one scene at a time
+  if (!others) window.attract = { clips: [...NAMES], play: (name) => demo.play(name) }
   if (q.has('hold')) return
+  moved = performance.now()
   since = last = performance.now()
   if (dealt) others.ready()
   requestAnimationFrame(loop)

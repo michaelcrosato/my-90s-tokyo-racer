@@ -1,0 +1,392 @@
+import { Tape } from './tape.js'
+import { t } from './lang.js'
+
+// What the tape shows when nobody comes. After ten seconds in the garage without a hand on anything, it plays by itself: one scene
+// after the other, wound on in between, until somebody touches something. Then you are back in the garage, and nothing has happened:
+// your tape, your weather and your dashboard are as you left them.
+//
+// Every scene is one take, with no cut in it, so that it can also be filmed by itself: attract.clips has their names, and
+// attract.play(name) plays one from its beginning and says when it is over (that is how my-game-matrix asks for it).
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
+  soft = (x) => {
+    const k = clamp(x, 0, 1)
+    return k * k * (3 - 2 * k)
+  },
+  // from one value to the next, at the times given: [[when, what], ...]
+  over = (P, x) => {
+    let i = 0
+    while (i < P.length - 2 && x > P[i + 1][0]) i++
+    const [a, u] = P[i],
+      [b, v] = P[i + 1]
+    return u + (v - u) * soft((x - a) / (b - a))
+  },
+  LEFT = -1.72,
+  RIGHT = 1.72,
+  HOUR = (h, m) => (h - 2) * 3600 + (m - 47) * 60 - 11 // what the camcorder's clock says, in seconds after the tape's first minute
+export const WAIT = 10 // seconds with nobody there
+const APART = 0.45 // how long it is wound on between two scenes, on either side of the cut
+
+// set: where it is and what is going on. step(dt, t): what happens in it. long: how many seconds.
+const SCENES = {
+  // between the towers in the rain, with all their signs on the road
+  neon: {
+    long: 10,
+    set: (Q) => Q.scene({ road: 'towers', s: 2150, d: RIGHT, sky: 'rain', pace: 23, clock: HOUR(2, 58) }),
+  },
+  // out of the garage
+  garage: {
+    long: 6.4,
+    set: (Q) => {
+      Q.home({ cam: 'tape' })
+      Q.D.night.key()
+    },
+  },
+  // side by side over the big bridge
+  bridge: {
+    long: 11,
+    set: (Q) => {
+      Q.scene({ road: 'bay', s: 1500, d: LEFT, pace: 27, clock: HOUR(3, 12), friend: [6, RIGHT] })
+      const { sim: S } = Q.D
+      Object.assign(S.mood, { beside: true, spot: 1.5, until: 1e9, n: 3 })
+    },
+    step: (Q, dt, x) =>
+      (Q.D.sim.head = [
+        over(
+          [
+            [0, 0],
+            [3.4, 0],
+            [5, 0.62],
+            [8, 0.62],
+            [9.6, 0],
+          ],
+          x,
+        ),
+        0,
+      ]),
+  },
+  // the long tunnel, on film, with the needle where it shouldn't be
+  tunnel: {
+    long: 9,
+    set: (Q) => Q.scene({ road: 'loop', s: 1290, d: RIGHT, pace: 47, v: 38, cam: 'film', clock: HOUR(3, 20), friend: [34, RIGHT] }),
+    step: (Q, dt, x) => (Q.D.sim.op.look = x > 3.4 && x < 6.2 ? 'speed' : 'road'),
+  },
+  // down to the parking area at walking pace
+  parking: {
+    long: 13,
+    set: (Q) => Q.lot({ at: 34, d: LEFT, v: 6, clock: HOUR(3, 31), friend: [22, LEFT] }),
+    step: (Q, dt, x) => {
+      const { lot } = Q.D.sim
+      Q.look(x < 3 ? null : x < 7.2 ? lot.sight('crew') : x < 11.4 ? lot.sight('machines') : null)
+    },
+  },
+  // somebody has bought two
+  coffee: {
+    long: 9.5,
+    set: (Q) => {
+      Q.lot({ at: 114.4, d: -6.45, rest: true, clock: HOUR(3, 34) })
+      const { lot } = Q.D.sim,
+        f = lot.folk[0]
+      Object.assign(f, { at: 120.4, d: -10.6 })
+      lot.coffee()
+      lot.stood = 4
+    },
+  },
+  // sideways, in second, in the rain
+  slide: {
+    long: 7.6,
+    set: (Q) => {
+      Q.scene({ road: 'loop', s: 318, d: -1.33, sky: 'rain', v: 20.4, view: 'behind', clock: HOUR(3, 40), alone: true })
+      const { sim: S } = Q.D
+      S.drive.auto = S.auto = false
+      S.drive.gear = 2
+      S.loner = true
+      Q.was = undefined
+    },
+    step: (Q, dt, x) => Q.sideways(x),
+  },
+  // the works at night, filmed from the car behind
+  works: {
+    long: 10,
+    set: (Q) => Q.scene({ road: 'link', s: 860, d: LEFT, pace: 30, view: 'behind', cam: 'film', clock: HOUR(3, 47), friend: [30, RIGHT] }),
+  },
+  // whatever is on the dashboard does what it says
+  dashboard: {
+    long: 10,
+    set: (Q) => Q.home({ cam: 'tape' }),
+    step: (Q, dt, x) => {
+      const { dash } = Q.D
+      Q.at(x, dt, [
+        [0.8, () => dash.focus('cam')],
+        [2.2, () => dash.turn(1)],
+        [3.7, () => dash.turn(1)],
+        [5.0, () => dash.focus('sky')],
+        [6.2, () => dash.turn(1)],
+        [7.4, () => dash.focus('view')],
+        [8.6, () => dash.press('view')],
+      ])
+    },
+  },
+  // out of the tunnel, and there is the red tower
+  tower: {
+    long: 9,
+    set: (Q) => Q.scene({ road: 'loop', s: 2150, d: LEFT, pace: 25, clock: HOUR(3, 55) }),
+    step: (Q, dt, x) => Q.look(x > 2.2 && x < 7.6 ? { p: [-1430, 170, 620], zoom: 48, foc: 60 } : null),
+  },
+  // everybody go home, please
+  patrol: {
+    long: 12,
+    set: (Q) => {
+      Q.lot({ at: 114.4, d: -6.45, rest: true, clock: HOUR(4, 2) })
+      const { lot } = Q.D.sim
+      lot.can = 1
+      lot.close(88)
+      lot.closing.said = 1
+    },
+    step: (Q, dt, x) => Q.at(x, dt, [[0.4, () => Q.D.sim.events.push('speaker')]]),
+  },
+  // and down the Bayshore, one behind the other
+  convoy: {
+    long: 11,
+    set: (Q) => {
+      Q.scene({ road: 'bay', s: 3800, d: LEFT, pace: 26, view: 'behind', clock: HOUR(4, 9), alone: true })
+      Q.D.sim.lot.line_up([1, 2, 3, 4, 5])
+    },
+    // through a long lens, so that they come together
+    step: (Q, dt, x) => {
+      Q.D.sim.tele = over(
+        [
+          [0, 2.6],
+          [11, 1.5],
+        ],
+        x,
+      )
+    },
+  },
+  // hours at the parking area, in seconds
+  hours: {
+    long: 11,
+    set: (Q) => {
+      Q.lot({ at: 114.4, d: -6.45, rest: true, clock: HOUR(4, 24) })
+      const { lot } = Q.D.sim
+      lot.can = 1
+      lot.rest.t = 5
+      lot.asked = { coffee: 'yours', friend: true, rev: -99, ship: true, car0: true, car1: true }
+      lot.stood = 30
+      lot.stays = 0 // everybody goes home in the meantime
+    },
+    step: (Q, dt, x) => (Q.D.sim.input.steer = x < 10 ? 1 : 0),
+  },
+  // and home over the bridge, when it gets light
+  morning: {
+    long: 11,
+    set: (Q) => {
+      Q.scene({ road: 'bay', s: 1540, d: LEFT, pace: 25, clock: HOUR(5, 31), friend: [28, LEFT] })
+      Q.D.sim.lot.can = 1
+    },
+  },
+}
+export const NAMES = Object.keys(SCENES)
+
+export class Attract {
+  // told: { others(), paper(), close(), changed() }: is this a night with others, is there something to read, put it away, and it has begun
+  // or ended
+  constructor(D, told) {
+    Object.assign(this, { D, told, on: false, name: null, x: 0, looping: false, done: null, idle: 0, kept: null })
+  }
+  // how many seconds the scene on the screen takes
+  get long() {
+    return SCENES[this.name]?.long ?? 0
+  }
+  // ---------------------------------------------------------------- from outside
+  // One scene, whatever is on the screen. The promise is kept when it is over, or when somebody touches something.
+  play(name) {
+    if (!SCENES[name]) return Promise.reject(new Error(`There is no clip called ${name}. There are: ${NAMES.join(', ')}.`))
+    if (this.told.others()) return Promise.reject(new Error('This is a night with others.'))
+    this.looping = false
+    this.done?.()
+    this.begin(name)
+    return new Promise((done) => (this.done = done))
+  }
+  // all of them, over and over
+  loop() {
+    if (this.on || this.told.others()) return
+    this.looping = true
+    this.begin(NAMES[0])
+  }
+  // somebody is there
+  stop() {
+    if (!this.on) return
+    const { sim: S, night, dash, rec } = this.D,
+      k = this.kept,
+      { done } = this
+    Object.assign(this, { on: false, looping: false, name: null, done: null, kept: null })
+    S.tape = k.tape
+    S.t = Math.max(S.t, k.t)
+    Object.assign(S, { pace: 28, loner: false, hold: null, eyes: null, tele: k.tele, head: [0, 0] })
+    Object.assign(S.input, { steer: 0, gas: 0, brake: 0, shift: 0 })
+    Object.assign(S.weather, k.weather)
+    Object.assign(S.mood, { beside: false, cruise: 0, until: 0, part: false })
+    S.lot.can = k.can
+    dash.guest = false
+    dash.set = k.set
+    rec.search = 0
+    dash.apply()
+    night.park(k.from)
+    dash.wake()
+    S.events.push('play')
+    this.told.changed()
+    done?.()
+  }
+
+  // ---------------------------------------------------------------- from one scene to the next
+  begin(name) {
+    const { sim: S, night, dash } = this.D
+    this.told.close()
+    if (!this.on) {
+      // what belongs to whoever sits here is put away, and there is another tape in the camera
+      const { mode, seed, late } = S.weather
+      this.kept = {
+        set: structuredClone(dash.set),
+        tape: S.tape,
+        t: S.t,
+        weather: { mode, seed, late, hold: null, door: 0 },
+        can: S.lot.can,
+        tele: S.tele,
+        from: night.state === 'garage' ? night.from : { S: S.me.s, clock: S.t + S.hour },
+      }
+      S.tape = new Tape(S)
+      this.on = true
+      dash.guest = true // nothing is kept of what it does to the dashboard
+      this.told.changed()
+    }
+    this.name = name
+    this.x = 0
+    this.idle = 0
+    S.lot.can = 0
+    SCENES[name].set(this)
+    // the camera is used to the light already
+    this.meter ??= S.meter
+    S.meter = [this.meter[0], 0.5, 0.5]
+    S.jolt = 0
+    S.events.length = 0
+  }
+  // before every step of the night
+  step(dt) {
+    if (!this.on) return
+    const { sim: S, rec } = this.D,
+      it = SCENES[this.name]
+    this.x += dt
+    if (this.x > 0.15) S.meter = this.meter
+    if (this.idle) {
+      // nobody has asked for another one: back to the garage
+      this.idle += dt
+      if (this.idle > 4) this.stop()
+      return
+    }
+    it.step?.(this, dt, this.x)
+    if (this.looping) {
+      const near = Math.min(this.x, it.long - this.x),
+        quick = 1 - soft(near / APART)
+      if (this.name !== 'hours' || near < APART) rec.search = quick
+      if (this.x >= it.long) this.begin(NAMES[(NAMES.indexOf(this.name) + 1) % NAMES.length])
+    } else if (this.x >= it.long) {
+      this.idle = dt
+      const { done } = this
+      this.done = null
+      done?.()
+    }
+  }
+  // what the video deck writes on it
+  lines(any) {
+    if (!this.looping) return this.name === 'dashboard' ? this.D.dash.words() : []
+    if (this.x > SCENES[this.name].long - APART) return [{ text: '▶▶', size: 1.15 }]
+    if (this.name === 'dashboard') return this.D.dash.words()
+    return this.name === NAMES[0] || this.x < 3.4 ? [{ text: 'NIGHT TAPE', size: 1.5 }, { text: '' }, { text: t(any) }] : [{ text: t(any) }]
+  }
+
+  // ---------------------------------------------------------------- what the scenes are made with
+  // things that happen at a certain moment
+  at(x, dt, list) {
+    for (const [when, f] of list) if (x >= when && x - dt < when) f()
+  }
+  look(at) {
+    this.D.sim.eyes = at || null
+  }
+  // the dashboard, set for this scene
+  dials({ cam = 'tape', view = 'inside', sky = 'dry' }) {
+    const { dash, sim: S } = this.D
+    dash.set = { ...structuredClone(this.kept.set), cam, view, sky, wipe: 'auto', shake: 2, gears: 'auto' }
+    Object.assign(S, { eyes: null, hold: null, head: [0, 0], tele: 1, gaze: null, loner: false, stuck: 0 })
+    Object.assign(S.input, { steer: 0, gas: 0, brake: 0, shift: 0 })
+    dash.apply()
+  }
+  // Somewhere on the road. The same dice every time, so it is the same scene every time.
+  scene(o) {
+    const { sim: S, net, night, dash } = this.D,
+      { weather: W } = S,
+      r = net.roads.find((q) => q.name === o.road)
+    this.dials(o)
+    S.t = 2000 + 100 * NAMES.indexOf(this.name)
+    S.pace = o.pace ?? 28
+    Object.assign(S.mood, { spot: 24, beside: false, until: 1e9, cruise: 0, part: false, order: 0 })
+    Object.assign(W, { mode: o.sky || 'dry', seed: 11, late: 0, hold: null, door: 0 })
+    night.road({ S: r.from + o.s, d: o.d, clock: o.clock })
+    S.stops = 0
+    S.me.v = o.v ?? Math.min(S.pace, S.me.v)
+    S.drive.roll_at(S.me.v)
+    S.auto = true
+    S.idle = 99
+    const { friend } = S
+    if (o.friend) {
+      const [ahead, d] = o.friend
+      Object.assign(friend, { off: false, s: net.go(S.me.s, ahead), d, lane: d, v: S.me.v, over: undefined, vo: 0 })
+    } else if (o.alone || o.sky === 'rain') Object.assign(friend, { off: true, again: 1e9 })
+    if (o.alone) for (const c of S.cars.slice(2)) if (c.dir > 0) Object.assign(c, { off: true, again: S.t + 30 })
+    if (S.view !== dash.set.view) S.film(dash.set.view, false)
+    S.drive.auto = true
+    Object.assign(S.op, { look: 'road', until: 1e9 }) // nobody looks at anything unless the scene says so
+  }
+  // at the parking area
+  lot(o) {
+    this.scene({ road: 'park', s: this.D.net.park.lot.from + o.at, ...o })
+    const { sim: S } = this.D,
+      { lot } = S
+    lot.stays = 1e9 // nobody comes before their time
+    if (!o.rest) return
+    S.friend.off = true
+    S.friend.again = 1e9
+    Object.assign(S.me, { v: 0, psi: 0 })
+    S.drive.roll_at(0)
+    lot.rest = { t: 3, start: 0, rpm: 0 }
+    lot.stop = o.at
+    Object.assign(S, { engine: 0, beam: 0, lit: 0.42 })
+    for (let i = 0; i < 40; i++) S.step(1 / 60)
+  }
+  // in the garage
+  home(o) {
+    const { night, dash } = this.D
+    this.dials(o)
+    night.park(this.kept.from)
+    dash.wake()
+  }
+  // Second gear, a wet bend, and a heavy foot. A flick of the wheel brings the tail round, and then it is held there with the gas alone:
+  // the wheel turns into the slide by itself. (The numbers are what was left of a few hundred attempts.)
+  sideways(x) {
+    const { sim: S } = this.D,
+      { me, drive: D, input: I, net } = S,
+      beta = Math.atan2(D.w, Math.max(3, D.u)),
+      off = beta + 0.386, // from how far round it should be
+      bend = net.at(net.go(me.s, 13)).k * 30
+    Object.assign(I, { keys: false, shift: 0, brake: 0 })
+    if (x < 0.225) Object.assign(I, { steer: clamp(bend - (1.33 + me.d) * 0.2, -1, 1), gas: 0.4 })
+    else if (x < 0.49) Object.assign(I, { steer: 0.53, gas: 1 })
+    else if (x < 4.55)
+      Object.assign(I, {
+        steer: clamp(0.33 * Math.max(0, off) - 0.038 * (me.d + 1.23), -0.12, 0.5),
+        gas: clamp(0.79 + 0.83 * off + 45.6 * (off - (this.was ?? off)), 0, 1),
+      })
+    else Object.assign(I, { steer: Math.abs(beta) < 0.12 ? clamp(bend - (1 + me.d) * 0.12 - me.vd * 0.1, -0.6, 0.6) : 0, gas: 0.3 })
+    this.was = off
+    S.idle = 0
+  }
+}

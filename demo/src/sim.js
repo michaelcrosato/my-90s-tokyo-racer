@@ -74,6 +74,7 @@ export class Sim {
     this.day = 0 // how light it has got, from 0 to 1
     this.sweep = 0 // the needles go all the way up once when you turn the key
     this.gaze = null // something in the cabin to look at: { at, zoom, lean }
+    this.eyes = null // and something out there: { p, zoom, foc }
     this.auto = true
     this.idle = 99
     this.input = { steer: 0, gas: 0, brake: 0, shift: 0, keys: false }
@@ -501,7 +502,7 @@ export class Sim {
     else if (net.road(c.s).quiet && gap > 4) spot = Math.max(spot, 24)
     // whoever leads leaves the other some road, and doesn't slow down just because somebody behind is careful
     if (spot > 8) spot = Math.max(spot, 6 + me.v * 0.85)
-    let want = beside || (film && gap < 8) ? (me.d < 0 ? R : L) : me.lane
+    let want = mood.side ? mood.side * R : beside || (film && gap < 8) ? (me.d < 0 ? R : L) : me.lane
     if (left < 200) want = R
     else if (n && n.far < 330) want = leave && n.here ? L : R
     const [g, gv] = this.gapAhead(c, c.lane, 90)
@@ -1040,7 +1041,7 @@ export class Sim {
     if (!inside || !this.auto || own) o.look = 'road'
     if (this.hold && inside) o.look = this.hold
     if (own) o.mine = t + 5 // whoever turns the head themselves is left alone for a while
-    const place = inside && !own && !this.hold && !(o.mine > t) && this.lot.gaze
+    const place = inside && !own && !this.hold && (this.eyes || (!(o.mine > t) && this.lot.gaze))
     if (this.gaze) o.look = 'thing'
     else if (place) o.look = 'place'
     else if (o.look === 'thing' || o.look === 'place') o.look = 'road'

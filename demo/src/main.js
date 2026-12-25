@@ -138,7 +138,7 @@ export async function start(canvas, opt = {}) {
         on = m && (sim.t - m.from > 1.5 || (sim.t - m.from) % 0.5 < 0.32)
       rec.stamp(
         ['AM ' + d.getHours() + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()), 'OCT.18.1993'],
-        on ? 'INDEX ' + two(m.no) : '',
+        on && !rec.bare ? 'INDEX ' + two(m.no) : '',
       )
     }
   // the picture fills the window. While somebody drags its edge the picture stretches along, and gets its new shape once they let go.

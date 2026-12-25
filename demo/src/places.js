@@ -4,14 +4,14 @@ import { Geo, dice, MERC, SOD } from './world.js'
 // What you steer by: the bridge over the harbour, the red tower, the cranes, the big wheel, the works out by the water. Each is
 // a handful of plain shapes; what makes them a place at night is where the lights are, and those are in the shader.
 const SEA = -5,
-  LAND = -4,
-  // the water: x from, to, z from, to. The quays lie between them.
-  WATER = [
-    [-4200, -1480, -2150, -680],
-    [-4200, -2080, -4200, -2150],
-    [-2080, 900, -4200, -2760],
-    [-1480, -1080, -2150, -960],
-  ]
+  LAND = -4
+// the water: x from, to, z from, to. The quays lie between them.
+export const WATER = [
+  [-4200, -1480, -2150, -680],
+  [-4200, -2080, -4200, -2150],
+  [-2080, 900, -4200, -2760],
+  [-1480, -1080, -2150, -960],
+]
 export const DRY = (x, z) => !WATER.some(([a, b, c, d]) => x > a && x < b && z > c && z < d)
 const WHITE = [1, 0.98, 0.92],
   RED = [1, 0.1, 0.05]

@@ -83,7 +83,7 @@ export async function open(N) {
   const r = await build({
     stdin: {
       contents:
-        "export { start } from './src/main.js'; export { Dash } from './src/dash.js'; export { Hands } from './src/input.js'; export * as lang from './src/lang.js'; export * as tape from './src/tape.js'",
+        "export { start } from './src/main.js'; export { Dash } from './src/dash.js'; export { Hands } from './src/input.js'; export { Attract, NAMES } from './src/attract.js'; export * as lang from './src/lang.js'; export * as tape from './src/tape.js'",
       resolveDir: root,
     },
     bundle: true,
