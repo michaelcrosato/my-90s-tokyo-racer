@@ -6,7 +6,7 @@ A driving game in 1990s Tokyo that should look as if somebody filmed it back the
 
 ## Play it
 
-On [52in1's Lab](https://52in1.com/lab#/g/night-tape), or open `demo/night-tape.html` from this folder: it is one file that loads nothing from anywhere else. It needs WebGPU, so an up-to-date Chrome or Edge on a computer with a graphics card. The picture fills the window, whatever shape that has, and the game speaks ten languages.
+On [52in1](https://52in1.com/#/g/night-tape), alone or with friends, or open `demo/night-tape.html` from this folder: it is one file that loads nothing from anywhere else. It needs WebGPU, so an up-to-date Chrome or Edge on a computer with a graphics card. The picture fills the window, whatever shape that has, and the game speaks ten languages.
 
 ### The dashboard is the menu
 
@@ -49,9 +49,9 @@ Nobody keeps a score while you drive. When something is worth finding again, qui
 
 ### With others
 
-The code for playing together is in the page, for [52in1](https://52in1.com), which brings the players: everybody drives the same night on their own machine and the tape with the most moments is the one to watch, with the others see-through on the road or not there at all; or one of fifteen short jobs, from ten seconds (find the red tower, slide sideways, stop at the barrels) to ten minutes. As long as Night Tape is a tech demo there, 52in1 does not deal it to several players. `"release": "game"` in `demo/src/hub.json` changes that.
+[52in1](https://52in1.com) brings up to four people together, each on their own machine. Everybody drives the same night, with the others see-through on the road or not there at all, and the tape with the most moments is the one to watch. Or it deals one of fifteen short jobs, from ten seconds (find the red tower, slide sideways, stop at the barrels) to ten minutes.
 
-You can try the jobs without anybody: add `#play=all` to the address of the page, or `#play=` and a name from `demo/src/rounds.json`.
+You can try the jobs without it: add `#play=all` to the address of the page, or `#play=` and a name from `demo/src/rounds.json`.
 
 ## Work on it
 
@@ -74,7 +74,7 @@ Commit `night-tape.html` together with the source it was built from.
 
 | Where | What |
 |---|---|
-| `demo/src/` | the source, on three.js |
+| `demo/src/` | the source, on three.js. The folder is called `demo` because that is what it once was |
 | `demo/src/lines.json`, `translations/` | every word players read, and the nine translations |
 | `demo/night-tape.html` | the built page. `npm run build` writes it; never edit it |
 | `demo/tools/` | take pictures, films and sound recordings of it. Each file starts with how to use it |
@@ -85,8 +85,8 @@ Commit `night-tape.html` together with the source it was built from.
 
 - **Speed:** on an RTX 3060 Ti it held 60 pictures a second with all 16 exposures in each, at 7 to 9 ms a picture (2026-12-24). That was with one road, the old cars and a picture of 4:3. Drawn in software, a picture of the same shape takes about as long as before the garage and the dashboard came; one that fills a 16:9 window has a third more dots, and takes a third longer.
 - **Not tried yet:** any of this on a real graphics card, a real controller (a DualSense's triggers and light bar least of all) or a real phone, in Safari or Firefox, and through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
-- **For the game itself**, [the notes](demo/NOTES.md#what-it-doesnt-answer) list what is still open: people, daylight, shadows.
+- **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: people, daylight, shadows.
 
 ## Whose work is inside
 
-[three.js](https://threejs.org) (MIT), and a subset of Noto Sans JP for the signs (SIL Open Font License 1.1, [demo/src/OFL.txt](demo/src/OFL.txt)). Both notices travel inside the built page. For sessions, [52in1's client](https://52in1.com/lib/hub/session.js) is here unchanged (MIT, [demo/src/aihub/LICENSE.txt](demo/src/aihub/LICENSE.txt)), and `lang.js` follows the example in its language guide. Everything else was made for this project.
+[three.js](https://threejs.org) (MIT), and a subset of Noto Sans JP for the signs (SIL Open Font License 1.1, [demo/src/OFL.txt](demo/src/OFL.txt)). For sessions, [52in1's client](https://52in1.com/lib/hub/session.js) is in it unchanged (MIT, [demo/src/aihub/LICENSE.txt](demo/src/aihub/LICENSE.txt)). All three notices travel inside the built page, and `lang.js` follows the example in its language guide. Everything else was made for this project.

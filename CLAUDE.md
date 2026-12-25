@@ -1,6 +1,6 @@
 # Working in this repo
 
-A driving game in 1990s Tokyo that should look filmed, not rendered. So far there is only `demo/`, called Night Tape: a garage with a dashboard that is the menu, four expressways at night, a car with weight, and a tape that remembers the drive. `README.md` says how to run and build it. `demo/NOTES.md` says how the picture is made and what went wrong on the way: read it before changing the look.
+A driving game in 1990s Tokyo that should look filmed, not rendered. The game is Night Tape, and it lives in `demo/`, which is what it once was: a garage with a dashboard that is the menu, four expressways at night, a car with weight, and a tape that remembers the drive. `README.md` says how to run and build it. `demo/NOTES.md` says how the picture is made and what went wrong on the way: read it before changing the look.
 
 ## Rules
 
@@ -18,16 +18,16 @@ A driving game in 1990s Tokyo that should look filmed, not rendered. So far ther
 
 ## Checks
 
-In `demo/`: `npm run build`, then `npm run check` (about a minute) and `npm test` (half of that). The check opens the page, draws with all three cameras, over the back seat, in the garage and upright, tries every control, and fails on an error in the console or a picture without lamps in it. It uses the graphics card if it can reach one, and software if not. The tests need no picture: the words in ten languages, a road test of the car against figures of the time, a night in fast forward in which nobody may hit anything, and the short jobs, which nobody may win asleep. After a change to `together.js` or `rounds.js`, also run the hub's own test (`scripts/hub-check.mjs` in 52in1) on `.build/night-tape.blind.html`. After a change to the roads, also run `node tools/map.mjs`. After a change to the look, also look at a picture (`tools/shot.mjs`, or `tools/car.mjs` for one car from any side) and at a few seconds in motion (`tools/film.mjs`).
+In `demo/`: `npm run build`, then `npm run check` (about a minute) and `npm test` (half of that). The check opens the page, draws with all three cameras, over the back seat, in the garage and upright, tries every control, and fails on an error in the console or a picture without lamps in it. It uses the graphics card if it can reach one, and software if not. The tests need no picture: the words in ten languages, a road test of the car against figures of the time, a night in fast forward in which nobody may hit anything, and the short jobs, which nobody may win asleep. After a change to `together.js` or `rounds.js`, or to 52in1's session client (`demo/src/aihub/session.js` is a copy of its `lib/hub/session.js`), also run the hub's own test (`scripts/hub-check.mjs` in 52in1) on `.build/night-tape.blind.html`. After a change to the roads, also run `node tools/map.mjs`. After a change to the look, also look at a picture (`tools/shot.mjs`, or `tools/car.mjs` for one car from any side) and at a few seconds in motion (`tools/film.mjs`).
 
 A Claude Code cloud session is ready for this from the start: `.claude/hooks/session-start.sh` installs the packages, puts Node 24 first and points `CHROME` at the browser that is already there, so there is no browser to download.
 
 ## The copy on 52in1
 
-The demo is in the Lab at https://52in1.com/lab#/g/night-tape, as `games/night-tape.html` in the owner's private repository `52in1`, whose own `CLAUDE.md` has the rules there. It is a copy: a push here doesn't change it. To update it, when the owner asks:
+The game is on the wall at https://52in1.com/#/g/night-tape, as `games/night-tape.html` in the owner's private repository `52in1`, whose own `CLAUDE.md` has the rules there. It came out of the Lab on 2026-12-24. It is a copy: a push here doesn't change it. Every finished version goes to `main` here and then there; the owner has said yes to that once and for all ("Always", 2026-12-24):
 
 1. Build and check here, and push.
 2. On 52in1's newest `main`, replace `games/night-tape.html` with the new page. If it looks different now, take its three pictures again (`covers/night-tape/`, from the running demo, with nothing over the picture).
-3. Its details are the `night-tape` entry in `data/overrides.json`: change what is no longer true.
+3. Its details are in the page's own head: `demo/src/hub.json` and `demo/src/rounds.json` here, written the way 52in1's `lib/hub/catalogue.md` says. `node lib/hub/catalogue-check.mjs` there reads them. The entry in its `data/overrides.json` wins over them, so it holds nothing but the day of the change. `hub:model`, the AI model that wrote the game, is the owner's to add.
 4. Add the line for players to its `PATCH-NOTES.md`, run its tests and push.
 5. Look at the live page before calling it done. The check `Workers Builds` also says success when a newer push overtook yours: then nothing was deployed yet, and the newer one's build brings it, about ten minutes later.

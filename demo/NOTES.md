@@ -71,7 +71,7 @@ A change to an English line means the nine others too. Whole sentences only: a m
 
 `together.js` follows 52in1's [session protocol](https://52in1.com/lib/hub/README.md), with the hub's own client in `src/aihub/`, which must stay exactly as it came. `rounds.json` and `rounds.js` are the fifteen short jobs: what they ask, how everybody stands at the start, and how far you have got.
 
-- `build.mjs` also writes the page as a game (`.build/night-tape.game.html`), and once more with its eyes shut (`night-tape.blind.html`), because the hub's tests are about rules and four copies drawn in software are hopeless. All of them passed on 2026-12-25 with one to four players.
+- `build.mjs` writes the page once more with its eyes shut (`.build/night-tape.blind.html`), because the hub's tests are about rules and four copies drawn in software are hopeless. All of them passed on 2026-12-25 with one to four players.
 - A ghost is where its car is by now, going by its last speed. When word comes that this was a little wrong, it drifts there. At 30 messages a second and 150 ms of delay it never stood still and never jumped.
 - See-through is a share of the exposures again, as with glass.
 - The jobs were tuned with the modelled player of `tools/night.mjs`, also when it wakes up two seconds late. `tools/rounds.mjs` keeps them honest: three of them could once be won asleep, because a bend carries you to the wall and the wall takes you where you should go, or because the steering help did all of it. Real people have not tried them.
