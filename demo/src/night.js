@@ -37,6 +37,8 @@ export class Night {
     this.from = { S: sim.net.loop.from + 560, clock: 0, ...from }
     sim.park()
     sim.hour = EARLY + this.from.clock - sim.t
+    sim.weather.hold = null
+    sim.weather.settle(EARLY + this.from.clock)
     sim.jolt = 0.7
     rec.search = rec.still = 0
     rec.fresh = true
@@ -140,6 +142,9 @@ export class Night {
     S.auto = true
     S.idle = 99
     S.jolt = 1
+    // whatever it did in between: what counts is the weather it had when the drive began
+    S.weather.hold = this.from.clock
+    S.weather.settle(this.from.clock)
     rec.fresh = true
     S.events.length = 0
     S.events.push('wind')
@@ -164,6 +169,7 @@ export class Night {
     if (this.t < this.long) return dt * n
     rec.search = 0
     S.hour = this.from.clock - S.t
+    S.weather.hold = null
     S.jolt = Math.max(S.jolt, 0.8)
     S.events.push('play')
     this.set('drive')
@@ -175,6 +181,8 @@ export class Night {
     this.from = { S: S.net.loop.from + 560, clock: 0, ...from }
     S.jump(this.from.S, this.from.d)
     S.hour = this.from.clock - S.t
+    S.weather.hold = null
+    S.weather.settle(this.from.clock)
     rec.search = rec.still = 0
     rec.fresh = true
     this.set('drive')

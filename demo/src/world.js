@@ -849,6 +849,8 @@ export function makeWorld(net) {
       for (let c = Math.floor((r.from + a + BACK) / 10); c <= (r.from + b + BACK) / 10; c++)
         cells.set([i + 1, (r.from + a + 4) % 9], c * 4 + 1)
     })
+  // and how far it is to the edge of the next roof: more than nothing in the open, less under it (rain, and wet roads)
+  for (let c = 0; c < nc; c++) cells[c * 4 + 3] = Math.min(200, Math.max(-200, net.roof(c * 10 - BACK)))
   const cellTex = new THREE.DataTexture(cells, nc, 1, THREE.RGBAFormat, THREE.FloatType)
   cellTex.needsUpdate = true
   const all = [...pieces.values()].flat().concat(spots.meshes)

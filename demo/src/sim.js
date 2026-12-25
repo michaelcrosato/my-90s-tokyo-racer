@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { mod, LANE, OPEN, APART, BAY } from './roads.js'
 import { Drive, CAR } from './drive.js'
 import { Tape } from './tape.js'
+import { Weather } from './weather.js'
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   lerp = (a, b, t) => a + (b - a) * t,
@@ -81,6 +82,7 @@ export class Sim {
     this.meter = [0.052, 0.045, 0.1]
     this.maxGain = 1 / 25
     this.drive = new Drive()
+    this.weather = new Weather(net)
     this.tape = new Tape(this)
     this.pace = 28 // how fast the car likes to go when it drives itself
     const mk = (row, type, o) => ({
@@ -203,6 +205,7 @@ export class Sim {
       k = 0
     for (const c of this.cars) if (c !== me && c !== friend) this.place(c, c.dir > 0 ? 90 + 88 * i++ : 120 + 70 * k++, 60)
     this.tun = net.inTunnel(S) ? 1 : 0
+    this.weather.over = this.weather.open(S)
     this.step(1 / 60)
     this.step(1 / 60)
   }
@@ -381,7 +384,8 @@ export class Sim {
     } else if (n.here && n.far < 90) c.leave = c.lane < 0 // too late to change your mind: the lane you are in decides
     const leave = !!c.fork && c.leave,
       r = net.road(c.s),
-      own = c.own * (r.name === 'towers' ? 0.82 : r.name === 'bay' ? 1.08 : 1) * (c.hurt > 0 ? 0.55 : 1),
+      care = this.weather.care(c.s),
+      own = c.own * care * (r.name === 'towers' ? 0.82 : r.name === 'bay' ? 1.08 : 1) * (c.hurt > 0 ? 0.55 : 1),
       [g, gv] = this.gapAhead(c, c.lane, 70)
     const left = this.runs(c, leave)
     let want = L
@@ -397,11 +401,11 @@ export class Sim {
         c.wait = 0
       }
     }
-    if ((this.tick + c.row) % 10 === 0) c.most = this.cap(c.s, 2.6, 40, leave)
+    if ((this.tick + c.row) % 10 === 0) c.most = this.cap(c.s, 2.6 * care * care, 40, leave)
     let v = Math.min(own, c.most || own)
     // no way over, and the lane runs out: slower, until there is a gap
     if (c.lane < 0 && left < 200) v = Math.min(v, Math.sqrt(5 * Math.max(0, left - 14)))
-    const a = clamp(Math.min((v - c.v) * 1.1, g < 70 ? this.behind(c, g, gv, 0.9, 1.5) : 9), -8, 1.5)
+    const a = clamp(Math.min((v - c.v) * 1.1, g < 70 ? this.behind(c, g, gv, 0.9 / care ** 3, 1.5) : 9), -8, 1.5)
     c.v = Math.max(0, c.v + a * dt)
     c.brake = ease(c.brake, a < -1.1 ? 1 : 0, 12, dt)
     c.hurt = Math.max(0, c.hurt - dt)
@@ -471,7 +475,8 @@ export class Sim {
     const [g, gv] = this.gapAhead(c, c.lane, 90)
     if (g < c.v * 0.9 && gv < me.v - 2 && !(n && n.far < 330)) want = -c.lane
     if (want !== c.lane && Math.abs(c.d - c.lane) < 0.4 && !(want < 0 && left < 200) && this.clear(c, want, 6.5)) c.lane = want
-    if (this.tick % 6 === 1) c.most = this.cap(c.s, 6.2, 66, leave)
+    const care = this.weather.care(c.s)
+    if (this.tick % 6 === 1) c.most = this.cap(c.s, 6.2 * care ** 3, 66, leave)
     let v = lost ? me.v : me.v + clamp((spot - gap) * 0.24, -9, 9)
     v = Math.min(clamp(v, spot > 8 && gap < spot + 6 ? 24 : 12, 66), c.most || 40)
     if (mood.cruise) {
@@ -479,7 +484,7 @@ export class Sim {
       c.lane = want = c.d < 0 ? L : R
     }
     if (c.lane < 0 && left < 200) v = Math.min(v, Math.sqrt(8 * Math.max(0, left - 14)))
-    const a = clamp(Math.min((v - c.v) * 1.5, g < 80 ? this.behind(c, g, gv, 0.28, 4) : 9), -9, 4.6 * (1 - c.v / 90))
+    const a = clamp(Math.min((v - c.v) * 1.5, g < 80 ? this.behind(c, g, gv, 0.28 / care ** 3, 4) : 9), -9, 4.6 * (1 - c.v / 90))
     c.v = Math.max(0, c.v + a * dt)
     c.brake = ease(c.brake, a < -1.6 ? 1 : 0, 14, dt)
     this.slide(c, leave, dt, 0.8, 2.3)
@@ -693,15 +698,17 @@ export class Sim {
     // the line it drives moves from lane to lane in about four seconds
     q.v += ((q.lane - q.d) * 1.45 - 2.4 * q.v) * dt
     q.d += q.v * dt
-    if (this.tick % 5 === 0) q.most = this.cap(me.s, 3.5, this.pace + 3, leave)
+    // on a wet road everybody takes it a little easier, and leaves more room
+    const care = this.weather.care(me.s)
+    if (this.tick % 5 === 0) q.most = this.cap(me.s, 3.5 * care * care, this.pace + 3, leave)
     const [g, gv] = this.gapAhead(me, q.lane, 110),
       [off, more] = this.bent(me, leave),
       ahead = net.at(net.go(me.s, v * 0.3, leave)).k - (off ? 2 * APART : 0),
       bend = ahead + ((q.d + off - me.d) * 1.7 + (q.v + more * v - me.vd) * 2.5) / (v * v),
       L0 = CAR.nose + CAR.tail
-    let to = Math.min(this.pace + 1.6 * noise(this.t * 0.05, 40), q.most ?? 99)
+    let to = Math.min(this.pace * care + 1.6 * noise(this.t * 0.05, 40), q.most ?? 99)
     if (q.lane < 0 && left < 240) to = Math.min(to, Math.sqrt(6 * Math.max(0, left - 16)))
-    const a = clamp(Math.min((to - D.u) * 0.55, g < 90 ? this.behind(me, g, gv, 0.8, 1.5) : 9), -7, 1.3),
+    const a = clamp(Math.min((to - D.u) * 0.55, g < 90 ? this.behind(me, g, gv, 0.8 / care ** 3, 1.5) : 9), -7 * D.wet, 1.3),
       need = a + D.held_back
     return {
       steer: 0,
@@ -752,8 +759,9 @@ export class Sim {
       this.line = { d: me.d, v: me.vd, lane: me.d > 0 ? R : L }
       this.way = null
     }
+    this.weather.step(dt, this.t + this.hour, this.cam)
     const f = net.at(me.s),
-      road = { bank: f.bank, slope: Math.asin(clamp(f.t[1], -1, 1)) * Math.cos(me.psi) }
+      road = { bank: f.bank, slope: Math.asin(clamp(f.t[1], -1, 1)) * Math.cos(me.psi), wet: this.weather.slick(me.s, me.v) }
     // Slow and pointing at a wall, or the wrong way after a spin: the gas swings the car round. Nobody wants to do a three-point
     // turn on an expressway.
     const askew = Math.abs(me.psi),
@@ -864,6 +872,8 @@ export class Sim {
     ])
       Object.assign(this.cars[row], { off: false, s: g + back, d, lane: d, dir: 1 })
     this.tun = 1
+    this.weather.over = 0
+    this.weather.glass.fill(0)
     this.jn = undefined
     this.prev = null
     this.still(1 / 60)
@@ -874,6 +884,7 @@ export class Sim {
   still(dt) {
     this.prev = this.cur
     if (this.parked) this.t += dt
+    this.weather.step(dt, this.t + this.hour, this.cam, !this.parked)
     this.shake *= Math.exp(-dt * 3.2)
     this.jolt *= Math.exp(-dt * 1.6)
     this.film_it(dt)
@@ -883,7 +894,8 @@ export class Sim {
     const { net, me, drive: D } = this
     this.prev = this.cur
     this.t += dt
-    D.step(dt, I, { bank: 0, slope: Math.asin(net.at(me.s).t[1]) })
+    this.weather.step(dt, this.t + this.hour, me)
+    D.step(dt, I, { bank: 0, slope: Math.asin(net.at(me.s).t[1]), wet: this.weather.slick(me.s, me.v) })
     me.s = net.go(me.s, D.u * dt)
     me.v = D.u
     this.feel(dt)

@@ -10,6 +10,7 @@ import { Panel } from './panel.js'
 import { Sim, SLOTS, NOBODY } from './sim.js'
 import { Recorder, FAR } from './camera.js'
 import { Night } from './night.js'
+import { Rain } from './rain.js'
 import { TUBES } from './garage.js'
 
 export async function start(canvas, opt = {}) {
@@ -119,7 +120,8 @@ export async function start(canvas, opt = {}) {
     { frustumCulled: false },
   )
   const sim = new Sim(net, dyn, sh),
-    rec = new Recorder(renderer, scene, sh)
+    rec = new Recorder(renderer, scene, sh),
+    rain = new Rain(sh, add)
   if (opt.N) rec.N = opt.N
   const start0 = new Date(1993, 9, 18, 2, 47, 11),
     two = (n) => String(n).padStart(2, '0'),
@@ -184,9 +186,12 @@ export async function start(canvas, opt = {}) {
       dynTex.needsUpdate = true
       stamp()
     },
-    shoot = (dt, open) => rec.shoot(sim, dt, open),
+    shoot = (dt, open) => {
+      rain.step(sim, open || (rec.device === 'film' ? 1 / 48 : 1 / 60), rec.n)
+      rec.shoot(sim, dt, open)
+    },
     show = () => rec.show(canvas.width, canvas.height)
-  const D = { renderer, scene, net, world, sim, rec, sh, panel, roll }
+  const D = { renderer, scene, net, world, sim, rec, sh, panel, roll, rain }
   D.night = new Night(D)
   return Object.assign(D, { advance, shoot, show, size, stamp, clock })
 }

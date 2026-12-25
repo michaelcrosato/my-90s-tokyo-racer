@@ -69,6 +69,7 @@ export class Drive {
     this.shifting = 0
     this.held = 0
     this.gas = this.foot = this.arm = 0
+    this.wet = 1
     this.on = [0, 1, 2, 3].map((i) => ({
       x: i < 2 ? CAR.nose : -CAR.tail,
       y: (i % 2 ? 0.5 : -0.5) * CAR.track,
@@ -117,7 +118,7 @@ export class Drive {
 
   // I: gas and brake from 0 to 1, steer from -1 to 1 or `wheel`, an angle, shift +1 or -1, keys if there is no in-between,
   // and then `bend`, how hard the road pulls to the side here, and `askew`, how far the car points away from it.
-  // road: bank and slope in radians, wet from 0 to 1
+  // road: bank and slope in radians, wet from 0 to 1, and more once there is so much of it that the tyres swim
   step(dt, I, road) {
     const n = Math.max(1, Math.round(dt * 480)),
       h = dt / n
@@ -141,6 +142,7 @@ export class Drive {
       this.ask = 0
     }
     this.slope = road.slope
+    this.wet = 1 - 0.32 * (road.wet || 0) // how much of their grip a wet road leaves the tyres
     this.box(dt, I)
     for (const t of this.on) t.slip = t.push = 0
     let ax = 0,
@@ -172,8 +174,11 @@ export class Drive {
         over = this.u * askew, // how fast it crosses the road
         ask = 8.2 * s * clamp(1 - (over * Math.sign(s) - 2) / 1.8, 0, 1),
         back = clamp(over * 2.2, -5, 5) * clamp(1 - a * 2.5, 0, 1),
-        turn = clamp((I.bend || 0) + ask - back, -8.6, 8.6)
-      want = (going * (1 - 0.3 * a) + slip_for(turn / (CAR.grip * G)) * CAR.best[1]) * (1 - slow) + (s * 0.6 - askew * 0.8 * (1 - a)) * slow
+        // on a wet road it asks for as much less as there is
+        turn = clamp((I.bend || 0) + ask * this.wet - back, -8.6 * this.wet, 8.6 * this.wet)
+      want =
+        (going * (1 - 0.3 * a) + slip_for(turn / (CAR.grip * this.wet * G)) * CAR.best[1]) * (1 - slow) +
+        (s * 0.6 - askew * 0.8 * (1 - a)) * slow
     } else {
       const lean = Math.sign(s) * (0.22 * a + 0.78 * a ** 2.3) * CAR.best[1] * 1.18
       want = (going * (1 - 0.5 * a ** 0.6) + lean) * (1 - slow) + s * 0.6 * slow
@@ -249,7 +254,7 @@ export class Drive {
     // with a key the foot is all or nothing, so it eases off by itself before the wheels are gone
     if (I.keys && this.gas > 0) drive *= clamp((1.2 - Math.max(on[2].slip, on[3].slip)) * 2.6, 0, 1)
     // and the same for the brake: in a bend it leaves the tyres what they need for turning
-    const press = this.foot * (I.keys ? Math.sqrt(Math.max(0.06, 1 - (this.ay / 8.6) ** 2)) : 1)
+    const press = this.foot * (I.keys ? Math.sqrt(Math.max(0.06, 1 - (this.ay / (8.6 * this.wet)) ** 2)) : 1)
     // a limited slip: the wheel that spins faster hands some of it to the other
     const share = clamp((on[2].spin - on[3].spin) * 90, -700, 700)
 
@@ -258,7 +263,7 @@ export class Drive {
       N = 0
     const c = Math.cos(this.wheel),
       s = Math.sin(this.wheel),
-      wet = 1 - 0.32 * (road.wet || 0)
+      wet = this.wet
     on.forEach((t, i) => {
       const front = i < 2,
         vx = this.u - this.r * t.y,

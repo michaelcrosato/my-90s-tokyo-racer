@@ -2,6 +2,8 @@ import * as THREE from 'three/webgpu'
 import { wgsl, wgslFn, texture, sampler, uniform, screenCoordinate } from 'three/tsl'
 import { MAXN } from './shade.js'
 import { block_letters, Deck } from './osd.js'
+import { fnLift, fnTall, fnWet, fnGlass } from './wet.js'
+import { BINS } from './weather.js'
 
 export const FAR = 4000 // as far as it sees
 
@@ -18,10 +20,10 @@ fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.30, 0.59, 0.11)); }
 
 const fnResolve = wgslFn(/* wgsl */ `
 fn resolve(p: vec2f, atlas: texture_2d<f32>, sm: sampler, grid: vec4f, size: vec2f, lens: vec4f, shape: vec4f) -> vec4f {
-  let q = p / size; let c = (q - 0.5) * vec2f(shape.x, 1.0); let r2 = dot(c, c) * shape.y; let f = (1.0 + lens.x * r2) / (1.0 + lens.x * 0.69444); var col = vec3f(0.0); let n = i32(grid.z); let hp = 0.5 / size; let g = vec2f(grid.x, grid.y);
+  let q = p / size; let c = (q - 0.5) * vec2f(shape.x, 1.0); let r2 = dot(c, c) * shape.y; let f = (1.0 + lens.x * r2) / (1.0 + lens.x * 0.69444); var col = vec3f(0.0); var wet = 0.0; let n = i32(grid.z); let hp = 0.5 / size; let g = vec2f(grid.x, grid.y);
   let b = c * f / vec2f(shape.x, 1.0); let uR = clamp(b * (1.0 - lens.y) + 0.5, hp, 1.0 - hp); let uG = clamp(b + 0.5, hp, 1.0 - hp); let uB = clamp(b * (1.0 + lens.y) + 0.5, hp, 1.0 - hp);
-  for (var i = 0; i < n; i++) { let o = vec2f(f32(i % i32(grid.x)), f32(i / i32(grid.x))); let G = textureSampleLevel(atlas, sm, (o + uG) / g, 0.0).rgb; if (lens.y > 0.0) { col += vec3f(textureSampleLevel(atlas, sm, (o + uR) / g, 0.0).r, G.g, textureSampleLevel(atlas, sm, (o + uB) / g, 0.0).b); } else { col += G; } }
-  return vec4f(col / f32(n) * (1.0 - lens.z * r2 * r2 * 2.2), 1.0);
+  for (var i = 0; i < n; i++) { let o = vec2f(f32(i % i32(grid.x)), f32(i / i32(grid.x))); let S = textureSampleLevel(atlas, sm, (o + uG) / g, 0.0); let G = S.rgb; wet += S.a; if (lens.y > 0.0) { col += vec3f(textureSampleLevel(atlas, sm, (o + uR) / g, 0.0).r, G.g, textureSampleLevel(atlas, sm, (o + uB) / g, 0.0).b); } else { col += G; } }
+    return vec4f(col / f32(n) * (1.0 - lens.z * r2 * r2 * 2.2), wet / f32(n));
 }`)
 const fnDown = wgslFn(/* wgsl */ `
 fn down(p: vec2f, src: texture_2d<f32>, sm: sampler, size: vec2f) -> vec4f { let t = 0.25 / size; let u = p / size; return vec4f(min((textureSampleLevel(src, sm, u + vec2f(-t.x, -t.y), 0.0).rgb + textureSampleLevel(src, sm, u + vec2f(t.x, -t.y), 0.0).rgb + textureSampleLevel(src, sm, u + vec2f(-t.x, t.y), 0.0).rgb + textureSampleLevel(src, sm, u + vec2f(t.x, t.y), 0.0).rgb) * 0.25, vec3f(30000.0)), 1.0); }`)
@@ -167,6 +169,7 @@ export class Recorder {
     this.plain = 4 // exposures with no camera in between: these only smooth the edges
     this.search = this.still = 0 // how much the tape is being wound on, or held
     this.sets = {}
+    this.learn = true // a kind of camera goes through all it can do once, before it is needed
     this.safe = [0, 0, 0, 0] // how much of the picture a notch or a rounded corner covers: top, right, bottom, left
     this.u = {
       t: uniform(0),
@@ -181,7 +184,16 @@ export class Recorder {
       meter: uniform(new THREE.Vector4()),
       lim: uniform(new THREE.Vector2()),
       shift: uniform(new THREE.Vector2()),
+      // for the rain: half of what the lens sees, which way is up from the road, and where the camera is in the car
+      cone: uniform(new THREE.Vector2(1, 1)),
+      up: uniform(new THREE.Vector3(0, 1, 0)),
+      eye: [0, 1, 2, 3].map(() => uniform(new THREE.Vector3())),
+      water: uniform(new THREE.Vector4()),
+      drops: uniform(new THREE.Vector4()),
     }
+    // how much had come down when each piece of the windscreen was last wiped
+    this.wiped = new THREE.DataTexture(new Float32Array(BINS), BINS, 1, THREE.RedFormat, THREE.FloatType)
+    this.wiped.needsUpdate = true
     this.osdT = canvasTexture(720, 240)
     this.deckT = canvasTexture(1280, 960)
     this.deck = new Deck(this.deckT.image)
@@ -256,8 +268,14 @@ export class Recorder {
     Object.assign(S, { W, H })
     put(S.atlas, W * S.cols, H * S.rows)
     put(S.R0, W, H)
-    if (d === 'none') return
     const sz = this.steps()
+    put(S.Q0, W, H)
+    put(S.Q1, W, H)
+    put(S.fine, W, Math.ceil(H / S.by))
+    put(S.tall, Math.ceil(W / 4), Math.ceil(H / S.by / 4))
+    S.pre.forEach((t, i) => put(t, ...sz[i]))
+    S.p2.forEach((v, i) => v.value.set(...sz[i]))
+    if (d === 'none') return
     S.dn.forEach((t, i) => put(t, ...sz[i]))
     S.up.forEach((t, i) => put(t, ...sz[i]))
     S.v2.forEach((v, i) => v.value.set(...sz[i]))
@@ -294,6 +312,63 @@ export class Recorder {
     const at = tx(S.atlas)
     S.R0 = target(W, H)
     S.qResolve = this.pass(fnResolve({ p, atlas: at, sm: sampler(at), grid: u.grid, size: u.size, lens: u.lens, shape: u.shape }))
+    // two steps more when it is wet: the road as a mirror, and what is on the glass (wet.js)
+    {
+      const sz = this.steps().slice(0, 5)
+      S.by = d === 'tape' ? 6 : d === 'none' ? 18 : 10
+      S.Q0 = target(W, H)
+      S.Q1 = target(W, H)
+      S.fine = target(W, Math.ceil(H / S.by))
+      S.tall = target(Math.ceil(W / 4), Math.ceil(H / S.by / 4))
+      S.p2 = sz.map((a) => uniform(new THREE.Vector2(...a)))
+      S.pre = sz.map((s) => target(...s))
+      const q0 = tx(S.Q0),
+        q1 = tx(S.Q1),
+        fine = tx(S.fine),
+        m = S.pre.map(tx)
+      S.qLift = this.pass(fnLift({ p, src: q0, by: uniform(S.by) }))
+      S.qTall = this.pass(fnTall({ p, src: fine }))
+      S.qWet = this.pass(
+        fnWet({
+          p,
+          src: q0,
+          fine,
+          tall: tx(S.tall),
+          sm: sampler(fine),
+          size: u.size,
+          cone: u.cone,
+          lens: u.lens,
+          shape: u.shape,
+          up: u.up,
+        }),
+      )
+      S.qPre = sz.map((_, i) => {
+        const a = i ? tx(S.pre[i - 1]) : q1
+        return this.pass(fnDown({ p, src: a, sm: sampler(a), size: S.p2[i] }))
+      })
+      S.qGlass = this.pass(
+        fnGlass({
+          p,
+          src: q1,
+          m1: m[0],
+          m2: m[1],
+          m3: m[3],
+          m4: m[4],
+          sm: sampler(m[0]),
+          wiped: texture(this.wiped),
+          size: u.size,
+          cone: u.cone,
+          lens: u.lens,
+          shape: u.shape,
+          O: u.eye[0],
+          X: u.eye[1],
+          Y: u.eye[2],
+          Z: u.eye[3],
+          w: u.water,
+          k: u.drops,
+        }),
+      )
+    }
     if (d === 'none') {
       const s = tx(S.R0)
       S.qShow = this.pass(fnPlain({ p, out: u.out, f: s, sm: sampler(s), deck }))
@@ -361,6 +436,7 @@ export class Recorder {
     return S
   }
   use(device, N = this.N) {
+    if (!this.sets[device]) this.learn = true
     const S = (this.sets[device] ||= this.build(device))
     if (device !== this.device) this.fresh = true
     Object.assign(this, S, { device, N, n: device === 'none' ? Math.min(this.plain, N >= 12 ? 4 : N >= 6 ? 2 : 1) : N })
@@ -434,7 +510,15 @@ export class Recorder {
     const a = this.aspect,
       half = Math.tan((S.fov * Math.PI) / 360)
     u.shape.value.set(a, 0.69444 / (a * a * 0.25 + 0.25), tanX / half, tanY / (half * 0.75))
-    this.run(this.qResolve, this.R0)
+    const rainy = this.rain(S, cam.cameras[n >> 1], tanX, tanY)
+    this.run(this.qResolve, rainy ? this.Q0 : this.R0)
+    if (rainy) {
+      this.run(this.qLift, this.fine)
+      this.run(this.qTall, this.tall)
+      this.run(this.qWet, this.Q1)
+      for (let i = 0; i < 5; i++) this.run(this.qPre[i], this.pre[i])
+      this.run(this.qGlass, this.R0)
+    }
     if (this.device === 'none') return
     for (let i = 0; i < 6; i++) this.run(this.qDown[i], this.dn[i])
     for (let i = 4; i >= 0; i--) this.run(this.qUp[i], this.up[i])
@@ -458,6 +542,27 @@ export class Recorder {
       u.opt.value.set(0.1, 0, 0, 1)
       this.run(this.qFilm[e], this.frame)
     }
+  }
+  // What the rain needs to know about this picture. Says whether there is anything of it to be seen.
+  rain(S, c, tanX, tanY) {
+    const { weather } = S,
+      { glass } = weather,
+      { u } = this
+    if (!this.learn && weather.wet < 0.004 && glass.water - glass.free < 0.004) return false
+    this.learn = false
+    u.cone.value.set(tanX, tanY)
+    u.up.value.set(...S.net.at(S.cam.s).u).transformDirection(c.matrixWorldInverse)
+    const [ay, ap, ar, x, y, z] = S.cur.a,
+      M = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(ap, -ay, ar, 'YXZ'))
+    u.eye[0].value.set(x, y, z)
+    M.extractBasis(u.eye[1].value, u.eye[2].value, u.eye[3].value)
+    u.water.value.set(glass.water, glass.free, glass.flow, weather.rain)
+    // how far a drop on the glass is smeared, with the lens looking at something else
+    const near = 0.62
+    u.drops.value.set(this.device === 'none' ? 0 : S.lens * Math.abs(1 - near / S.focus), 0, 0, this.device === 'none' ? 1e4 : 34)
+    this.wiped.image.data.set(glass.last)
+    this.wiped.needsUpdate = true
+    return true
   }
   // how much its glass bends the picture, splits its colours and darkens its corners
   glass() {

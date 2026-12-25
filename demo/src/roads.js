@@ -514,6 +514,17 @@ export function makeRoads() {
     }
     return best
   }
+  // metres to the edge of the nearest roof along the road: more than nothing in the open, less under it
+  const roof = (S) => {
+    const r = road(S),
+      s = S - r.from
+    let d = 400
+    for (const [a, b] of r.tunnels) {
+      if (s >= a && s <= b) return -Math.min(s - a, b - s)
+      for (const e of [a, b]) d = Math.min(d, r.ring ? Math.abs(mod(s - e + r.L / 2, r.L) - r.L / 2) : Math.abs(s - e))
+    }
+    return d
+  }
   return {
     roads,
     forks,
@@ -533,6 +544,7 @@ export function makeRoads() {
     go,
     between,
     ahead,
+    roof,
     inTunnel: (S) => ((r) => r.tunnel(S - r.from))(road(S)),
   }
 }
