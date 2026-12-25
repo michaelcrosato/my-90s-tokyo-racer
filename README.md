@@ -113,10 +113,10 @@ Commit `night-tape.html` together with the source it was built from.
 ## Where it stands
 
 - **Speed:** on an RTX 3060 Ti it held 60 pictures a second with all 16 exposures in each, at 7 to 9 ms a picture (2026-12-24). That was with one road, the old cars and a picture of 4:3. Drawn in software, a picture of the same shape takes about as long as before the garage and the dashboard came; one that fills a 16:9 window has a third more dots, and takes a third longer. Rain adds 6 to 9% on tape.
-- **On a phone:** on a Samsung Galaxy S25 it runs smoothly from 52in1, in the rain as well, and the touch controls work (2026-12-24 and 25).
+- **On a phone:** on a Samsung Galaxy S25 it runs smoothly from 52in1, in the rain and at the parking area as well, and the touch controls work (2026-12-24 and 25).
 - **On computers:** the owner and a friend have played it on two different ones, and with a controller (told on 2026-12-25).
 - **The parking area** costs less than the long tunnel does, measured in software: 650 to 780 ms for a picture that takes 670 to 720 on the loop and 850 in the tunnel. Everywhere else a picture costs what it did, and is the same to the dot, but for a few dozen of them.
-- **Not tried yet:** the parking area, the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
+- **Not tried yet:** the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
 - **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: full daylight, and shadows.
 
 ## Whose work is inside
