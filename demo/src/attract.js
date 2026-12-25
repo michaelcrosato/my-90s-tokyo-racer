@@ -370,7 +370,7 @@ export class Attract {
     dash.wake()
   }
   // Second gear, a wet bend, and a heavy foot. A flick of the wheel brings the tail round, and then it is held there with the gas alone:
-  // the wheel turns into the slide by itself. (The numbers are what was left of a few hundred attempts.)
+  // the wheel turns into the slide by itself. (The numbers are what was left of a few thousand attempts.)
   sideways(x) {
     const { sim: S } = this.D,
       { me, drive: D, input: I, net } = S,

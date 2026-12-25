@@ -112,7 +112,11 @@ export class Hands {
   // the scene has changed: what is still held down belongs to the one before
   clear() {
     this.key = {}
-    for (const p of this.pads()) p.buttons.forEach((b, i) => b.value > 0.05 && this.dead.add(p.index + ':' + i))
+    for (const p of this.pads()) {
+      p.buttons.forEach((b, i) => b.value > 0.05 && this.dead.add(p.index + ':' + i))
+      // these two do something when they come up again, and now they shouldn't
+      for (const i of [8, 9]) if (p.buttons[i]?.value > 0) Object.assign(this, { ['solo' + i]: false, ['solo' + i + 'on']: true })
+    }
     this.touch.clear()
     this.head = [0, 0]
     this.cruise = 0
@@ -191,7 +195,7 @@ export class Hands {
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const mode = on.mode(),
         drive = /^(Arrow|Space$|Enter$|Key[WASDQE]$)/.test(e.code)
-      if (this.stir(mode)) return e.preventDefault()
+      if (this.stir(mode)) return drive && e.preventDefault()
       if (mode === 'paper') {
         if (on.paper(e.code)) e.preventDefault()
         return
@@ -328,9 +332,14 @@ export class Hands {
     const p = this.touch.get(e.pointerId),
       { on } = this
     if (!p) {
-      // a mouse on its way somewhere. A table that shakes is nobody.
-      if (e.pointerType !== 'mouse' || Math.abs(e.movementX) + Math.abs(e.movementY) < 3) return
-      if (this.stir()) return
+      // a mouse on its way somewhere, however slowly. (If only the table shakes, it stays where it was, and that is nobody.)
+      if (e.pointerType !== 'mouse') return
+      const at = [e.clientX, e.clientY]
+      this.lay ??= at
+      if (Math.hypot(at[0] - this.lay[0], at[1] - this.lay[1]) > 6) {
+        this.lay = at
+        if (this.stir()) return
+      } else if (on.mode() === 'demo') return
       on.awake()
       if (on.mode() !== 'dash') return this.arrow('default')
       const { thing } = this.under(e)

@@ -298,6 +298,15 @@ q = await spot('music')
 await p.mouse.move(...q)
 await wait(60)
 ok('the pointer moves the hand', (await at()) === 'music')
+// also when it creeps there, a dot at a time
+q = await spot('cam')
+await p.mouse.move(q[0], q[1] - 120, { steps: 40 })
+await p.mouse.move(...q, { steps: 80 })
+await wait(60)
+ok('and when it moves slowly', (await at()) === 'cam', await at())
+q = await spot('music')
+await p.mouse.move(...q)
+await wait(60)
 await p.mouse.click(...q)
 await wait(60)
 const loud = await S(() => D.dash.set.music)
@@ -423,6 +432,32 @@ for (const [what, right, on, off] of [
   ok(`${what}: and off it goes`, await until(() => !D.sim.lot.rest && D.sim.engine === 1 && D.sim.me.v > 1, 9000))
   await off()
 }
+// ---- whoever comes back finds the tape and the road where they left them; and after a morning, another night
+for (const [clock, what, right] of [
+  [5000, 'back again: the same tape, and the same night', () => D.night.from.clock > 4900 && D.sim.tape.m > 6000 && D.sim.lot.can === 1],
+  [
+    9900,
+    'back again after a morning: the tape is on the shelf, and it is another night',
+    () =>
+      D.night.from.clock === 0 &&
+      D.sim.day === 0 &&
+      !D.sim.tape.m &&
+      !D.sim.lot.can &&
+      !localStorage.getItem('night-tape.tape') &&
+      JSON.parse(localStorage.getItem('night-tape.shelf')).at(-1).km > 6,
+  ],
+]) {
+  await S((clock) => {
+    D.night.road({ S: D.net.roads[1].from + 900, clock })
+    D.sim.tape.m = 6500
+    D.sim.lot.can = 1
+  }, clock)
+  await wait(100)
+  await load()
+  ok(what, await has(right), await S(() => `${Math.round(D.night.from.clock)}, ${Math.round(D.sim.tape.m)} m`))
+}
+await S(() => localStorage.clear())
+await load('', '#n=2&road')
 // ---- the map in the book: pick a place, and be there
 await S(() => {
   D.night.road()
@@ -444,6 +479,8 @@ ok('and says how to begin', /Press any/.test(await said()), await said())
 for (const [what, f] of [
   ['a key', () => p.keyboard.press('Enter')],
   ['a button', () => press(0)],
+  ['Options', () => press(9)],
+  ['Create', () => press(8)],
   ['a stick', () => stick(0, 0.9, 0, 0)],
   ['the right stick', () => stick(0, 0, 0.8, 0)],
   ['the mouse', () => p.mouse.move(500 + Math.random() * 200, 300, { steps: 3 })],
@@ -461,7 +498,9 @@ for (const [what, f] of [
   await wait(120)
   const on = await has(() => D.demo.on && D.night.state === 'drive')
   await f()
-  ok(`${what} ends it, and nothing else`, on && (await until(() => !D.demo.on, 4000)) && (await state()) === 'garage', await state())
+  const over = await until(() => !D.demo.on, 4000)
+  await wait(120)
+  ok(`${what} ends it, and nothing else`, on && over && (await state()) === 'garage' && (await hidden('#tape')), await state())
   await stick(0, 0, 0, 0)
   await wait(60)
 }

@@ -12,8 +12,8 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
 const EARLY = -(15 * 60 + 38), // the clock in the garage, before the tape's first minute on the road
   WOUND = 2.7, // how long the tape is wound on, in seconds, and how many times faster than it was recorded
   FAST = 14,
-  HOURS = 420, // and how much further the clock runs on in one of those seconds, while you stand at the parking area
-  MORNING = 2 * 3600 + 44 * 60 // by then it is light, and the tape is full
+  HOURS = 420 // and how much further the clock runs on in one of those seconds, while you stand at the parking area
+export const MORNING = 2 * 3600 + 44 * 60 // by then it is light, and the tape is full
 
 export class Night {
   constructor(D) {

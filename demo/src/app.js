@@ -7,6 +7,7 @@ import { plain } from './osd.js'
 import { words, place, way, verdict, SIGNS } from './tape.js'
 import { joining, Together, Alone } from './together.js'
 import { Attract, NAMES, WAIT } from './attract.js'
+import { MORNING } from './night.js'
 import { chart, PLACES } from './chart.js'
 
 const $ = (s) => document.querySelector(s),
@@ -252,16 +253,20 @@ function hold(what) {
   $('#' + what).scrollTop = 0
   $('#' + what + ' .first').focus({ preventScroll: true })
 }
-function renew() {
-  const c = D.sim.tape.card()
+// This tape goes on the shelf. A new one is another night, with another weather.
+const shelve = () => {
+  const { tape, weather, lot } = D.sim,
+    c = tape.card()
   if (c.km > 1) store(SHELF, [...shelf(), c].slice(-40))
-  D.sim.tape.fresh()
+  tape.fresh()
   store(LEFT, null)
+  weather.seed = Math.floor(Math.random() * 1e5)
+  lot.can = weather.late = 0
+}
+function renew() {
+  shelve()
   cards.drove = false
   hold(null)
-  // a new tape is another night, with another weather
-  D.sim.weather.seed = Math.floor(Math.random() * 1e5)
-  D.sim.lot.can = D.sim.weather.late = 0
   D.night.park()
 }
 // The tape stays in the camera. Whoever comes back tomorrow finds it, and the road, where they left them.
@@ -292,6 +297,8 @@ const back = () => {
     sim.tape.fresh()
     return {}
   }
+  // It had got light, and the tape was full. Whoever comes back after that comes back for another night.
+  if (o.clock > MORNING) return (shelve(), {})
   const r = net.road(o.S),
     there = net.roads.includes(r) && o.S >= r.from && o.S < r.from + r.L
   return { clock: Math.max(0, o.clock), ...(there ? { S: o.S } : {}) }
@@ -471,6 +478,7 @@ function picture(now, el) {
   } while (acc >= T && steps < 5)
   if (acc > T) acc = 0
   late += ((steps > 1 ? 1 : 0) - late) * 0.04
+  if (hands.touch.size) moved = performance.now() // a hand that rests on something is somebody as well
   if (!demo.on && !others && !paper && D.night.state === 'garage' && D.night.t > WAIT && performance.now() - moved > WAIT * 1000)
     demo.loop()
   titles()
@@ -634,6 +642,7 @@ function loop(now) {
       if (D.night.driving && !D.sim.auto && !demo.on) D.night.hold(true)
       snd?.c.suspend()
     } else {
+      moved = performance.now()
       snd?.c.resume()
       if (!D.night.driving) return
       awake()

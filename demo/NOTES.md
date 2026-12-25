@@ -98,7 +98,7 @@ You get there by driving for two hours, or by standing at the parking area with 
 `attract.js`: fourteen scenes, in the way my-game-matrix asks for it (`attr-10s-v3`). In the garage, ten seconds without a touch start it. Every scene sets the night, the dice, the cars and the dashboard itself, so it is the same one every time, and is **one take**: the tool that films it for trailers can't use a cut. In between, the tape is wound on.
 
 - Your own tape, weather and dashboard are put away while it plays (`kept`), and `stop` puts them back. `Hands.stir` is the first to hear of every touch, and the touch that ends it does nothing else.
-- **The slide** was practised by the computer, some 3,000 times, in the rain, on the bend at the start of the loop. Steering against it by hand made it worse. What works is what works on a road: a flick, then hands off the wheel, which turns into the slide by itself, and hold it with the gas.
+- **The slide** was practised by the computer, some 5,000 times, in the rain, on the bend at the start of the loop. Steering against it by hand made it worse. What works is what works on a road: a flick, then hands off the wheel, which turns into the slide by itself, and hold it with the gas.
 - `tools/attract.mjs` plays them all with no picture, looks for cuts, knocks and leftovers, and plays the first one twice.
 
 ## The tape
@@ -176,7 +176,7 @@ You get there by driving for two hours, or by standing at the parking area with 
 - A speed is less than nothing when you back up, and a fractional power of that is not a number. The sound took one, and every picture ended in an error. Only the hub's test noticed, because none here had ever backed up with the sound on. Now one does.
 - `src/aihub/session.js` may not be reformatted: the hub compares it byte for byte.
 - `from` is a reserved word in WGSL, and so is `target`.
-- The world's shader had the sheet of signs in the place of the dashboard's sheet, because it never needed that one. The clock in the big wheel, which shows the dashboard's, read "Shinjuku, 400 m" until it got the right one.
+- The world's shader had the sheet of signs in the place of the dashboard's sheet, because it never needed that one. The clock in the big wheel, which shows the dashboard's, showed a piece of a road sign until it got the right one.
 - The convoy crawled as the other coupe once had: everybody ahead waited for you, and you were behind them. Whoever leads keeps at least 75 km/h.
 - What draws (`parking.js`, `folk.js`) and what decides (`lot.js`, `ways.js`) are kept apart, because the tests load the simulation without fonts or pictures.
 

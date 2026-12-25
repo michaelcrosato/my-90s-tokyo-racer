@@ -33,7 +33,7 @@ Pause, and the tape is held: the same dashboard is there. The car's book, on the
 | At the parking area: let the night go by faster | hold D | hold the left stick to the right | slide right and hold |
 | Zoom; sound, full screen, frame rate | wheel; M, F, I | | |
 
-On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time.
+On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time. If it had got light by then, the tape was full: it is on the shelf, and the next time is another night.
 
 ![The same instant through the three cameras: a camcorder, 16 mm film, and no camera at all](docs/three-cameras.jpg)
 
