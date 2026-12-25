@@ -1,14 +1,14 @@
 {
   "name": "Night Tape",
   "tagline": "A night drive in 1993",
-  "description": "Turn the key in an underground garage and drive Tokyo's expressways at night, as a camcorder would have caught them in 1993. No race and no menu: a car with weight, and a tape that remembers.",
+  "description": "Turn the key in an underground garage and drive Tokyo's expressways at night, in and out of the rain, the way a camcorder saw 1993. No race, no menu: a car with weight, and a tape that remembers.",
   "theme": "#e5452f",
   "tags": {
     "hub:catalogue": "1",
     "hub:type": "Game",
     "hub:genre": "Simulation",
     "hub:tags": "3d, first-person, third-person, vehicles, physics, exploration, cozy, retro, procedural, touch, gamepad",
-    "hub:controls": "WASD, arrows or left stick to drive; Space to brake; Q/E or LB/RB for gears; Mouse or right stick to look; Esc to pause; T for the tape; R for the radio",
+    "hub:controls": "WASD, arrows or left stick to drive; Space to brake; Q/E or LB/RB to shift; Mouse or right stick to look; Esc to pause; T for tape; R for radio; X for wipers",
     "hub:model": "Claude Opus 5.6",
     "hub:effort": "max",
     "hub:harness": "Claude Code",

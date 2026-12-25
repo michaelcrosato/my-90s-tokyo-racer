@@ -42,7 +42,7 @@ On an Xbox controller the prompts say A, LT and so on. The car drives itself unt
 
 ![Four pictures in the rain: a street of neon drawn out in the wet road, a truck in its own spray on the bridge, the works along the Yokohane, and the same rain on 16 mm film](docs/rain.jpg)
 
-Showers come and go, and the first one of your first night begins after a minute or so. The road turns into a mirror for everything that shines, it takes a third more of it to stop, and deep puddles carry the car at speed. Everybody else drives a little slower and leaves more room. In the tunnels it is dry, and quiet. The wipers look after themselves until you do it.
+Showers come and go, and the first one of your first night begins after a minute or so. The road turns into a mirror for everything that shines, you need a good third more of it to stop, and at speed the car swims on deep puddles. Everybody else drives a little slower and leaves more room. In the tunnels it is dry, and quiet. The wipers look after themselves until you do it.
 
 The dial on the left of the clock decides: dry, changing, or rain, at once and also while the tape is held.
 

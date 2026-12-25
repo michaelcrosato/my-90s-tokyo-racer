@@ -75,7 +75,7 @@ export class Weather {
     if (!full) this.wet = Math.max(0, this.wet - 0.0008 * dt)
     const deep = soft(0.3, 0.95, rain) * this.wet
     this.pool += (deep - this.pool) * (1 - Math.exp(-dt / (deep > this.pool ? 32 : 75)))
-    if (this.pool < 0.002) this.pool = 0
+    if (!deep && this.pool < 0.002) this.pool = 0
   }
   // somebody has turned the glass
   turn(mode) {
