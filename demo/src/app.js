@@ -255,13 +255,22 @@ function renew() {
   hold(null)
   // a new tape is another night, with another weather
   D.sim.weather.seed = Math.floor(Math.random() * 1e5)
+  D.sim.lot.can = D.sim.weather.late = 0
   D.night.park()
 }
 // The tape stays in the camera. Whoever comes back tomorrow finds it, and the road, where they left them.
 const leave = () => {
   if (others || !D || (!D.night.driving && D.night.state !== 'held')) return
   if (D.sim.tape.m < 200) return
-  store(LEFT, { tape: D.sim.tape.pack(), S: D.sim.me.s, d: D.sim.me.d, clock: D.sim.t + D.sim.hour, seed: D.sim.weather.seed })
+  store(LEFT, {
+    tape: D.sim.tape.pack(),
+    S: D.sim.me.s,
+    d: D.sim.me.d,
+    clock: D.sim.t + D.sim.hour,
+    seed: D.sim.weather.seed,
+    can: D.sim.lot.can,
+    late: D.sim.weather.late,
+  })
 }
 const back = () => {
   const o = read(LEFT),
@@ -269,6 +278,8 @@ const back = () => {
   // the same night again; and somebody's first one is a night on which it begins to rain
   sim.weather.seed = Number.isFinite(o?.seed) ? o.seed : sim.weather.soon(Number.isFinite(o?.clock) ? Math.max(0, o.clock) : 0)
   if (!o || !Number.isFinite(o.S) || !Number.isFinite(o.clock)) return {}
+  sim.lot.can = o.can ? 1 : 0 // cold by now
+  sim.weather.late = Number.isFinite(o.late) ? o.late : 0
   try {
     sim.tape.unpack(o.tape)
   } catch {
@@ -368,6 +379,9 @@ const titles = () => {
   else if (n.state === 'start') lines = n.t > 1.4 ? hints() : []
   else if (n.state === 'wind') lines = [...big('▶▶'), ...hints()]
   else if (n.state === 'held') lines = [...big(t('deck.pause') + ' ❚'), ...dash.words()]
+  else if (D.sim.lot.quick > 0.1) lines = big('▶▶')
+  else if (D.sim.lot.rest?.t > 2.4 && D.sim.lot.rest.t < 9 && !D.sim.lot.rest.start && !D.sim.auto)
+    lines = ['rest.go', 'rest.wind'].map((h) => ({ text: t('hint.' + (hands.last === 'touch' ? 'touch.' : '') + h) }))
   else if (n.t < 2.4) lines = big(t('deck.play') + ' ▶')
   D.rec.say(lines, { lang, dir })
   // and for those who listen to a screen

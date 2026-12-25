@@ -319,7 +319,7 @@ const seats = (g) => {
   }
 }
 
-// The driver: a jacket and a closed helmet, never a face.
+// The driver: a jacket, and a head that nobody gets to see: the camera puts blocks over it (camera.js), as over everybody else's.
 const driver = (g, x) => {
   const cloth = { col: [0.026, 0.028, 0.038] },
     ring = (cx, cy, cz, rx, rz, n = 18, fold = 0) =>
@@ -345,51 +345,24 @@ const driver = (g, x) => {
     CLOTH,
     { wrap: true, ...cloth },
   )
-  // the helmet: a shell, a dark visor, a chin bar that stands forward
-  const at = (v, u, k = 1) => {
-    const a = v * Math.PI,
-      b = u * Math.PI * 2, // 0 looks ahead
-      chin = 0.022 * Math.max(0, Math.cos(b)) ** 2 * Math.exp(-(((v - 0.68) / 0.16) ** 2)),
-      r = Math.sin(a) ** 0.86
-    return [
-      x + Math.sin(b) * 0.118 * r * k,
-      1.092 + Math.cos(a) * (v > 0.5 ? 0.118 : 0.126) * k,
-      0.128 - Math.cos(b) * (0.142 + chin) * r * k,
-    ]
-  }
-  // from the neck up, and round to the left, so that the outside is the outside
+  const HEAD = 61,
+    skin = { col: [0.36, 0.255, 0.19] },
+    hair = { col: [0.014, 0.011, 0.01] },
+    [cy, cz] = [1.1, 0.12]
+  tube(g, [x, 0.985, 0.152], [x, 1.05, 0.136], 0.056, 0.053, HEAD, { n: 12, ...skin })
+  ball(g, [x, cy, cz], [0.077, 0.112, 0.096], HEAD, { n: 9, ...skin })
+  // hair, higher over the forehead than behind
   loft(
     g,
-    range(22, (v) => range(36, (u) => at(lerp(0.86, 0.001, v), 0.5 - u))),
-    GLOSS,
-    { col: [0.34, 0.34, 0.33], wrap: true },
-  )
-  for (const [k, h, w, col] of [
-    [1.012, 0.128, 0.25, [0.02, 0.02, 0.02]],
-    [1.022, 0.114, 0.238, [0.004, 0.004, 0.005]],
-  ])
-    loft(
-      g,
-      range(8, (v) =>
-        range(24, (u) => {
-          const a = 1 - 2 * u
-          return at(0.485 - (2 * v - 1) * h * Math.sqrt(1 - 0.35 * a ** 6), a * w, k)
-        }),
-      ),
-      GLOSS,
-      { col },
-    )
-  // one stripe over the top
-  loft(
-    g,
-    range(16, (v) =>
-      [-1, 1].map((e) => {
-        const a = lerp(-0.62, 0.36, v) * Math.PI
-        return [x + e * 0.022, 1.092 + Math.cos(a) * 0.1275, 0.128 - Math.sin(a) * 0.1435]
+    range(8, (v) =>
+      range(20, (u) => {
+        const b = -u * Math.PI * 2,
+          q = Math.min(v * 1.95, 1.95 - 0.95 * Math.max(0, -Math.sin(b)))
+        return [x + 0.089 * Math.sin(q) * Math.cos(b), cy + 0.014 + 0.118 * Math.cos(q), cz + 0.016 + 0.107 * Math.sin(q) * Math.sin(b)]
       }),
     ),
-    GLOSS,
-    { col: [0.3, 0.02, 0.015] },
+    HEAD,
+    { wrap: true, ...hair },
   )
 }
 

@@ -300,7 +300,9 @@ export class Dash {
     W[NAMES.indexOf('book') + 1] = this.at === 'book' && on ? 9 : 0.4
     if (this.at !== 'key' || !on) W[NAMES.indexOf('key') + 1] = 2.5
     // the lamp in the roof goes out by itself, as they do
-    sim.dome += ((night.state === 'garage' ? 1 : night.state === 'held' ? 0.45 : 0) - sim.dome) * Math.min(1, dt * (on ? 5 : 1.6))
+    sim.dome +=
+      ((night.state === 'garage' ? 1 : night.state === 'held' ? 0.45 : 0.7 * (sim.lot.lamp || 0)) - sim.dome) *
+      Math.min(1, dt * (on ? 5 : 1.6))
     // who films: while something on the dashboard matters it is always somebody inside, and in a job that is about looking
     const outside = (night.state === 'drive' || night.state === 'wind') && !this.paper && !this.hooks.inside?.(),
       who = outside ? this.set.view : 'inside'

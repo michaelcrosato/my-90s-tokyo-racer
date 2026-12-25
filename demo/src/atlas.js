@@ -1,7 +1,9 @@
 import * as THREE from 'three/webgpu'
 import jp from './jp.woff2'
 
-// Every sign, plate, neon and gauge face, drawn once into one picture of 2048 by 1024. Rects are in its pixels, y down.
+// Every sign, plate, neon and gauge face, drawn once into one picture of 2048 by 1536. Rects are in its pixels, y down.
+const WIDE = 2048,
+  HIGH = 1536
 export const R = {
   signA: [0, 0, 512, 256],
   signB: [512, 0, 512, 256],
@@ -68,10 +70,33 @@ export const R = {
   b12: [1984, 640, 64, 64],
   b13: [1920, 704, 64, 64],
   coffee: [1792, 768, 128, 240],
+  // the parking area
+  toPark: [0, 1024, 512, 256],
+  onBay: [512, 1024, 512, 256],
+  cola: [1024, 1024, 128, 240],
+  tea: [1152, 1024, 128, 240],
+  black: [1280, 1024, 128, 240],
+  smokes: [1408, 1024, 128, 240],
+  soup: [1536, 1024, 128, 240],
+  toilets: [1664, 1024, 128, 128],
+  phone: [1792, 1024, 128, 64],
+  bins: [1792, 1088, 128, 64],
+  name: [1664, 1152, 384, 112],
+  noodles: [1920, 1024, 128, 128],
+  inside: [0, 1280, 1024, 160],
+  plan: [1024, 1280, 256, 160],
+  curtain: [1280, 1280, 384, 80],
+  shop: [1280, 1360, 256, 80],
+  menu: [1536, 1360, 128, 80],
+  moon: [1664, 1280, 384, 96],
+  police: [1664, 1376, 256, 48],
+  crew: [1920, 1376, 128, 64],
+  stay: [0, 1440, 1024, 72],
+  bay1: [1024, 1440, 256, 72],
 }
 export const uvOf = (n, pad = 1.5) => {
   const [x, y, w, h] = R[n]
-  return [(x + pad) / 2048, (y + pad) / 1024, (x + w - pad) / 2048, (y + h - pad) / 1024]
+  return [(x + pad) / WIDE, (y + pad) / HIGH, (x + w - pad) / WIDE, (y + h - pad) / HIGH]
 }
 
 export async function makeAtlas() {
@@ -85,11 +110,11 @@ export async function makeAtlas() {
     /* the system's own font will do */
   }
   const c = document.createElement('canvas')
-  c.width = 2048
-  c.height = 1024
+  c.width = WIDE
+  c.height = HIGH
   const g = c.getContext('2d')
   g.fillStyle = '#000'
-  g.fillRect(0, 0, 2048, 1024)
+  g.fillRect(0, 0, WIDE, HIGH)
   const at = (n, f) => {
     const [x, y, w, h] = R[n]
     g.save()
@@ -494,6 +519,259 @@ export async function makeAtlas() {
   at('white', (w, h) => {
     g.fillStyle = '#fff'
     g.fillRect(0, 0, w, h)
+  })
+  // ---------------------------------------------------------------- the parking area
+  at('toPark', (w, h) => {
+    board(w, h)
+    g.fillStyle = '#1c4fb0'
+    g.beginPath()
+    g.roundRect(150, 40, 104, 104, 14)
+    g.fill()
+    txt('P', 202, 95, 96, '#f4f7f2', E)
+    txt('大黒', 372, 92, 104, '#f4f7f2')
+    txt('Daikoku', 312, 196, 50, '#f4f7f2', E)
+    arrow(76, 126, 70, -0.72)
+  })
+  goes('onBay', '湾岸線', 'Bayshore', 112, false)
+  // machines that sell something to people who can't sleep. Two rows of cans, warm ones below since October, and what they cost
+  const machine = (n, body, name, ink, cans, kind) =>
+    at(n, (w, h) => {
+      g.fillStyle = body
+      g.fillRect(0, 0, w, h)
+      g.fillStyle = '#f2f6f4'
+      g.fillRect(8, 34, w - 16, 118)
+      txt(name, w / 2, 18, 22, ink, /^[A-Z]/.test(name) ? E : J)
+      if (kind === 'packs')
+        for (let r = 0; r < 4; r++)
+          for (let k = 0; k < 7; k++) {
+            g.fillStyle = cans[(r * 3 + k) % cans.length]
+            g.fillRect(13 + k * 15, 40 + r * 28, 12, 19)
+            g.fillStyle = '#fff'
+            g.fillRect(13 + k * 15, 46 + r * 28, 12, 5)
+          }
+      else
+        for (let r = 0; r < 3; r++) {
+          for (let k = 0; k < 7; k++) {
+            g.fillStyle = cans[(r * 2 + k) % cans.length]
+            g.fillRect(13 + k * 15, 42 + r * 36, 11, 21)
+            g.fillStyle = 'rgba(255,255,255,.55)'
+            g.fillRect(15 + k * 15, 42 + r * 36, 2.5, 21)
+          }
+          g.fillStyle = r === 2 ? '#d8302a' : '#2a66c8'
+          g.fillRect(11, 65 + r * 36, w - 22, 6)
+        }
+      g.fillStyle = 'rgba(0,0,0,.55)'
+      g.fillRect(14, 196, 72, 26)
+      g.fillStyle = '#c8ccc8'
+      g.fillRect(96, 160, 20, 30)
+      txt('110円', 48, 172, 20, ink)
+    })
+  machine('cola', '#c81a1e', 'COLA', '#fff', ['#d02024', '#f2f2f2', '#2a8a3c', '#e87a1c', '#d02024'])
+  machine('tea', '#1f6a3a', 'お茶', '#f0f6d8', ['#2d7a34', '#8aa83a', '#d8c060', '#2d7a34', '#5a3a1c'])
+  machine('black', '#14161c', 'COFFEE', '#e8c46a', ['#1a1a1c', '#7a3a18', '#c89a4a', '#24304a'])
+  machine('smokes', '#e6e2d6', 'たばこ', '#1c2a5a', ['#c02028', '#1d3f77', '#e8e4d8', '#c8a040', '#2a7a4a'], 'packs')
+  machine('soup', '#e0a81c', 'ラーメン', '#7a1420', ['#d8302a', '#f2e8d0', '#e87a1c', '#f2e8d0'])
+  at('toilets', (w, h) => {
+    g.fillStyle = '#eef2ee'
+    g.fillRect(0, 0, w, h)
+    const one = (x, col, skirt) => {
+      g.fillStyle = col
+      g.beginPath()
+      g.arc(x, 30, 10, 0, 7)
+      g.fill()
+      g.beginPath()
+      if (skirt) {
+        g.moveTo(x - 8, 44)
+        g.lineTo(x + 8, 44)
+        g.lineTo(x + 19, 80)
+        g.lineTo(x - 19, 80)
+      } else {
+        g.moveTo(x - 17, 44)
+        g.lineTo(x + 17, 44)
+        g.lineTo(x + 8, 80)
+        g.lineTo(x - 8, 80)
+      }
+      g.fill()
+      g.fillRect(x - 7, 78, 5, 22)
+      g.fillRect(x + 2, 78, 5, 22)
+    }
+    one(36, '#1d4f9a', false)
+    one(92, '#c4242c', true)
+    txt('お手洗', w / 2, 114, 17, '#20242a')
+  })
+  at('phone', (w, h) => {
+    g.fillStyle = '#e9f2ea'
+    g.fillRect(0, 0, w, h)
+    txt('電話', 78, h / 2 + 2, 36, '#1f7a48')
+    g.fillStyle = '#1f7a48'
+    g.fillRect(12, 18, 26, 9)
+    g.fillRect(16, 28, 18, 20)
+  })
+  at('bins', (w, h) => {
+    g.fillStyle = '#7c8480'
+    g.fillRect(0, 0, w, h)
+    for (const [x, s, col] of [
+      [4, 'かん', '#2a66c8'],
+      [46, 'びん', '#1f7a48'],
+      [88, 'ごみ', '#8a5a20'],
+    ]) {
+      g.fillStyle = col
+      g.fillRect(x, 4, 36, h - 8)
+      g.fillStyle = '#060708'
+      g.beginPath()
+      g.arc(x + 18, 20, 9, 0, 7)
+      g.fill()
+      txt(s, x + 18, 46, 15, '#fff')
+    }
+  })
+  at('name', (w, h) => {
+    g.fillStyle = '#0a1420'
+    g.fillRect(0, 0, w, h)
+    txt('大黒', 100, 58, 84, '#f6fbff')
+    txt('PARKING', 282, 38, 38, '#f6fbff', E)
+    txt('AREA', 238, 80, 38, '#f6fbff', E)
+  })
+  at('noodles', (w, h) => {
+    g.fillStyle = '#c8261c'
+    g.fillRect(0, 0, w, h)
+    txt('うどん', w / 2, 40, 38, '#fff6dc')
+    txt('そば', w / 2, 90, 44, '#fff6dc')
+  })
+  // what one sees through the windows of the rest house: a shop, tables, and light that does nobody any good
+  at('inside', (w, h) => {
+    const s = g.createLinearGradient(0, 0, 0, h)
+    s.addColorStop(0, '#dfe9dc')
+    s.addColorStop(0.62, '#b9c6b6')
+    s.addColorStop(1, '#6f7a70')
+    g.fillStyle = s
+    g.fillRect(0, 0, w, h)
+    for (let x = 20; x < w; x += 128) {
+      g.fillStyle = '#ffffff'
+      g.fillRect(x, 6, 84, 5)
+    }
+    let k = 5
+    const r = () => (k = (k * 16807) % 2147483647) / 2147483647
+    for (let x = 14; x < 470; x += 76)
+      for (let y = 46; y < 128; y += 22) {
+        g.fillStyle = '#8c958c'
+        g.fillRect(x, y + 16, 66, 3)
+        for (let i = 0; i < 9; i++) {
+          g.fillStyle = `hsl(${Math.floor(r() * 360)} ${30 + 40 * r()}% ${28 + 34 * r()}%)`
+          g.fillRect(x + 2 + i * 7.2, y + 16 - 8 - 7 * r(), 5.6, 15)
+        }
+      }
+    // the till, a clock, posters
+    g.fillStyle = '#5a4a38'
+    g.fillRect(486, 92, 128, 54)
+    g.fillStyle = '#20262c'
+    g.fillRect(520, 74, 30, 20)
+    g.fillStyle = '#f8faf4'
+    g.beginPath()
+    g.arc(560, 40, 15, 0, 7)
+    g.fill()
+    g.strokeStyle = '#20242a'
+    g.lineWidth = 2
+    line([560, 40], [567, 36])
+    line([560, 40], [556, 29])
+    for (const [x, c1] of [
+      [650, '#3a6ab0'],
+      [702, '#c86a3a'],
+      [930, '#4a8a5a'],
+    ]) {
+      g.fillStyle = c1
+      g.fillRect(x, 36, 40, 52)
+      g.fillStyle = 'rgba(255,255,255,.6)'
+      g.fillRect(x + 5, 66, 30, 4)
+      g.fillRect(x + 5, 74, 22, 4)
+    }
+    // tables with nobody at them
+    for (const x of [640, 740, 840, 940]) {
+      g.fillStyle = '#7a5a3a'
+      g.fillRect(x, 112, 66, 6)
+      g.fillRect(x + 30, 118, 5, 30)
+      g.fillStyle = '#9a3a2c'
+      g.fillRect(x - 16, 118, 14, 6)
+      g.fillRect(x + 68, 118, 14, 6)
+      g.fillStyle = '#d83a2a'
+      g.fillRect(x + 10, 103, 5, 9)
+    }
+    g.fillStyle = '#39424a'
+    for (let x = 0; x < w; x += 102.4) g.fillRect(x - 2, 0, 4, h)
+    g.fillRect(0, 0, w, 3)
+  })
+  // where you are, for those who have stopped to find out
+  at('plan', (w, h) => {
+    g.fillStyle = '#e7eee6'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#9fc3da'
+    g.fillRect(0, 26, 112, h)
+    g.strokeStyle = '#1f7a48'
+    g.lineWidth = 6
+    g.beginPath()
+    g.ellipse(180, 78, 46, 34, 0, 0, 7)
+    g.stroke()
+    g.strokeStyle = '#1c4fb0'
+    line([142, 60], [96, 84], [70, 132], [150, 142], [210, 112])
+    g.strokeStyle = '#d88a1c'
+    line([222, 66], [246, 90], [214, 104])
+    g.fillStyle = '#d8241c'
+    g.beginPath()
+    g.arc(70, 128, 7, 0, 7)
+    g.fill()
+    txt('案内図', 46, 13, 19, '#20242a')
+    txt('現在地', 42, 108, 15, '#d8241c')
+  })
+  at('curtain', (w, h) => {
+    g.fillStyle = '#16264e'
+    g.fillRect(0, 0, w, h)
+    ;[...'うどんそば'].forEach((c1, i) => txt(c1, 38 + i * 77, h / 2 + 3, 50, '#f2ecd8'))
+    g.fillStyle = '#05070c'
+    for (let i = 1; i < 5; i++) g.fillRect(i * 77 - 1, 14, 3, h)
+  })
+  at('shop', (w, h) => {
+    g.fillStyle = '#e8f4ec'
+    g.fillRect(0, 0, w, h)
+    txt('売店', 80, h / 2 + 3, 58, '#c4242c')
+    txt('24h', 198, h / 2 + 3, 44, '#1c4fb0', E)
+  })
+  at('menu', (w, h) => {
+    g.fillStyle = '#f4ead0'
+    g.fillRect(0, 0, w, h)
+    for (let i = 0; i < 4; i++) {
+      g.fillStyle = '#7a1420'
+      g.fillRect(8, 10 + i * 17, 60 + ((i * 23) % 30), 6)
+      g.fillRect(100, 10 + i * 17, 20, 6)
+    }
+  })
+  // on the forehead of a lorry whose driver loves it
+  at('moon', (w, h) => {
+    const s = g.createLinearGradient(0, 0, w, 0)
+    s.addColorStop(0, '#5a0a50')
+    s.addColorStop(0.5, '#0a1a6a')
+    s.addColorStop(1, '#5a0a50')
+    g.fillStyle = s
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#ffe9a0'
+    g.beginPath()
+    g.arc(338, 48, 30, 0, 7)
+    g.fill()
+    txt('湾岸の月', 150, h / 2 + 3, 66, '#fff4c8')
+  })
+  at('police', (w, h) => txt('神奈川県警', w / 2, h / 2 + 2, 40, '#fff'))
+  at('crew', (w, h) => {
+    // the back of a team's jacket
+    g.fillStyle = '#fff'
+    txt('湾岸', w / 2, 24, 38, '#fff')
+    txt('NIGHT RUN', w / 2, 52, 17, '#fff', E)
+  })
+  at('stay', (w, h) => {
+    g.fillStyle = '#f2e23a'
+    g.fillRect(0, 0, w, h)
+    txt('長時間の駐車はご遠慮ください', w / 2, h / 2 + 3, 56, '#c41c1c')
+  })
+  at('bay1', (w, h) => {
+    // the letters for the ground in front of the lorries
+    txt('大型', w / 2, h / 2 + 3, 64, '#fff')
   })
   const t = new THREE.CanvasTexture(c)
   t.flipY = false

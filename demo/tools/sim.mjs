@@ -16,6 +16,7 @@ export async function load(more = '') {
     platform: 'browser',
     write: false,
     logLevel: 'error',
+    loader: { '.woff2': 'binary' },
   })
   fs.mkdirSync(root + '.build', { recursive: true })
   const file = root + '.build/sim.' + process.pid + '.mjs'
@@ -36,9 +37,10 @@ export async function load(more = '') {
       camS: v(0),
       camTun: v(0),
       time: v(0),
+      day: v(0),
     }
     for (const k of ['cr', 'cu', 'cf']) uniforms[k] = v(new THREE.Vector3())
-    return new Sim(net, new Float32Array(8 * 64 * 4), { u: uniforms })
+    return new Sim(net, new Float32Array(8 * 128 * 4), { u: uniforms })
   }
   return { lib, net, lines, make }
 }
@@ -57,6 +59,7 @@ export function drivers(net) {
     const seen = new Set()
     let knocks = 0,
       slow = 0,
+      rest = 0, // at the parking area it may stand, but not for ever
       over = '',
       last = ''
     const bang = S.bang.bind(S)
@@ -70,8 +73,9 @@ export function drivers(net) {
       each(S)
       S.events.length = 0
       seen.add(net.road(S.me.s).name)
-      slow = S.me.v < 8 ? slow + T : 0
-      if (slow > 25) break
+      slow = S.me.v < 8 && !S.lot.near ? slow + T : 0
+      rest = S.lot.near ? rest + T : 0
+      if (slow > 25 || rest > 260) break
       if (i % 12) continue
       const on = S.cars.filter((c) => !c.off && c.dir > 0)
       on.forEach((a, k) => {
@@ -84,8 +88,8 @@ export function drivers(net) {
       })
     }
     return {
-      ok: !knocks && !over && slow < 25,
-      more: `${[...seen].join(', ')} ${last} ${over} ${slow > 25 ? 'stuck at ' + where(S.me.s) : ''}`,
+      ok: !knocks && !over && slow < 25 && rest < 260,
+      more: `${[...seen].join(', ')} ${last} ${over} ${slow > 25 || rest > 260 ? 'stuck at ' + where(S.me.s) : ''}`,
     }
   }
 
@@ -138,7 +142,9 @@ export function drivers(net) {
       if (keys) {
         hold -= T
         if (hold <= 0) {
-          const miss = (a - (net.at(net.go(m.s, u / 2, leave)).k * u) / 2) * u
+          // and whoever goes slowly sees where the nose is going, and lets go of the key in time
+          const slow = clamp(1 - D.u / 14, 0, 1),
+            miss = (a - (net.at(net.go(m.s, u / 2, leave)).k * u) / 2 - 0.42 * slow * D.r) * u
           key = Math.abs(miss) > 0.7 ? Math.sign(miss) : 0
           hold = 0.09
         }

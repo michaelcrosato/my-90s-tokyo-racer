@@ -74,6 +74,76 @@ const taps = (C, each) => {
   return b
 }
 
+// People talking, too far off to follow: a throat for each of them that opens so many times a second, and three resonances that wander
+// from one vowel to the next. `busy` is how seldom they stop for breath. It is looped, so nobody ever gets to the point.
+const talk = (C, secs, throats, busy) => {
+  const sr = 24000,
+    N = Math.round(secs * sr),
+    b = C.createBuffer(1, N, sr),
+    d = b.getChannelData(0),
+    rnd = Math.random,
+    // a, i, u, e, o
+    vowels = [
+      [750, 1250, 2600],
+      [310, 2250, 3000],
+      [350, 1300, 2350],
+      [490, 1850, 2550],
+      [470, 880, 2500],
+    ],
+    share = [1, 0.55, 0.3],
+    wide = [90, 120, 190]
+  for (const hz of throats) {
+    const y = [0, 0, 0, 0, 0, 0],
+      F = [...vowels[0]]
+    let to = F,
+      phase = 0,
+      left = 0, // of this syllable, in samples
+      long = 1,
+      more = 0, // syllables in this phrase
+      of = 1,
+      rest = rnd() * sr,
+      loud = 0
+    for (let i = 0; i < N; i++) {
+      if (rest > 0) rest--
+      else if (left <= 0) {
+        if (more <= 0) {
+          more = of = 3 + Math.floor(rnd() * 9)
+          loud = 0.45 + 0.55 * rnd()
+        }
+        more--
+        long = left = (0.07 + 0.08 * rnd() + (more ? 0 : 0.13)) * sr
+        to = vowels[Math.floor(rnd() * 5)]
+        if (!more) rest = (0.15 + 2.4 * (1 - busy) * rnd()) * sr + long
+      }
+      let x = 0
+      if (left > 0) {
+        left--
+        const t = 1 - left / long,
+          env = Math.min(1, t * 9, (1 - t) * 5) * loud
+        // the voice falls towards the end of what it has to say
+        phase += (hz * (1.16 - 0.3 * (1 - more / of) + 0.05 * Math.sin(i * 0.0021))) / sr
+        if (phase > 1) {
+          phase--
+          x = env
+        }
+        x += (rnd() - 0.5) * env * (t < 0.12 ? 0.35 : 0.02)
+      }
+      if (i % 24 === 0) for (let k = 0; k < 3; k++) F[k] += (to[k] - F[k]) * 0.05
+      for (let k = 0; k < 3; k++) {
+        const r = Math.exp((-Math.PI * wide[k]) / sr),
+          v = x * share[k] + 2 * r * Math.cos((2 * Math.PI * F[k]) / sr) * y[k * 2] - r * r * y[k * 2 + 1]
+        y[k * 2 + 1] = y[k * 2]
+        y[k * 2] = v
+        d[i] += v
+      }
+    }
+  }
+  let p = 0.001
+  for (const v of d) p = Math.max(p, Math.abs(v))
+  for (let i = 0; i < N; i++) d[i] /= p
+  return b
+}
+
 export class Sound {
   constructor(ctx) {
     const C = (this.c = ctx || new (window.AudioContext || window.webkitAudioContext)()),
@@ -470,6 +540,79 @@ export class Sound {
     tune.connect(this.speaker)
     tune.start()
   }
+  // The parking area, made on the way there: who talks, an engine that isn't yours, and what comes out of a loudspeaker on a car's roof.
+  lot() {
+    if (this.crowd) return
+    const { c: C, g, f } = this,
+      play = (buffer, to, rate = 1) => {
+        const s = C.createBufferSource()
+        s.buffer = buffer
+        s.loop = true
+        s.playbackRate.value = rate
+        s.connect(to)
+        s.start(0, Math.random() * 2)
+        return s
+      }
+    this.crowd = g(0, this.bus)
+    play(talk(C, 11, [104, 118, 131, 197, 224, 142], 0.45), f('lowpass', 1900, 0.5, f('highpass', 220, 0.5, this.crowd)))
+    this.other = g(0, this.bus)
+    this.otherF = f('lowpass', 700, 0.7, this.other)
+    this.others = play(this.fire.buffer, this.otherF)
+    this.order = talk(C, 6, [172], 0.97)
+  }
+  // please leave, everybody: that much one can tell without a word of it
+  speaker(loud) {
+    const { c: C, g, f } = this,
+      t = C.currentTime + 0.25,
+      e = g(0, this.bus),
+      horn = f('peaking', 1500, 1.2, f('highpass', 620, 0.8, f('lowpass', 2900, 0.8, e))),
+      s = C.createBufferSource()
+    horn.gain.value = 9
+    s.buffer = this.order
+    s.connect(horn)
+    // and once more from the wall of the house, and from the ships
+    for (const [late, much] of [
+      [0.19, 0.4],
+      [0.47, 0.22],
+    ]) {
+      const w = C.createDelay(1)
+      w.delayTime.value = late
+      horn.connect(w)
+      w.connect(g(much, e))
+    }
+    e.gain.setValueAtTime(0, t)
+    e.gain.linearRampToValueAtTime(0.5 * loud, t + 0.04)
+    e.gain.setValueAtTime(0.5 * loud, t + 4.1)
+    e.gain.linearRampToValueAtTime(0, t + 4.9)
+    s.start(t, Math.random() * 1.4, 4.2)
+    this.hit({ hz: 1700, type: 'bandpass', q: 3, vol: 0.5 * loud, len: 0.05, at: 0.1 })
+    this.hit({ hz: 1700, type: 'bandpass', q: 3, vol: 0.4 * loud, len: 0.05, at: 4.6 })
+  }
+  // a ship, somewhere out there
+  ship() {
+    const { c: C, g, f } = this,
+      t = C.currentTime,
+      e = g(0, this.bus),
+      q = f('lowpass', 420, 0.7, e)
+    for (const [hz, a] of [
+      [97, 0.6],
+      [129.5, 0.5],
+      [194, 0.2],
+    ]) {
+      const o = C.createOscillator()
+      o.type = 'sawtooth'
+      o.frequency.setValueAtTime(hz * 0.985, t)
+      o.frequency.linearRampToValueAtTime(hz, t + 0.5)
+      o.frequency.linearRampToValueAtTime(hz * 0.97, t + 3.6)
+      o.connect(g(a, q))
+      o.start(t)
+      o.stop(t + 3.8)
+    }
+    e.gain.setValueAtTime(0, t)
+    e.gain.linearRampToValueAtTime(0.05, t + 0.5)
+    e.gain.setValueAtTime(0.05, t + 2.6)
+    e.gain.linearRampToValueAtTime(0, t + 3.7)
+  }
   // two notes that don't quite agree, from another car
   horn(hz, len) {
     const { c: C, g, f } = this,
@@ -520,7 +663,15 @@ export class Sound {
     set(this.bus.gain, car / top, 0.04)
     set(this.hiss.gain, (0.01 * car) / top)
     set(this.search.gain, (1.15 * wind * car) / top, 0.04)
-    set(this.hum.gain, sim.parked && inside ? 0.018 : 0, 0.3)
+    const { ear } = sim.lot
+    set(this.hum.gain, sim.parked && inside ? 0.018 : held ? 0 : 0.016 * ear.hum, 0.3)
+    if (sim.lot.here) this.lot()
+    if (this.crowd) {
+      set(this.crowd.gain, held ? 0 : 0.085 * ear.crowd, 0.2)
+      set(this.other.gain, held ? 0 : ear.idle * (0.05 + 0.00003 * ear.revs), 0.08)
+      set(this.others.playbackRate, Math.max(700, ear.revs) / 3000, 0.05)
+      set(this.otherF.frequency, 260 + ear.revs * 0.22, 0.05)
+    }
     set(this.taped.gain, device === 'none' ? 0 : 0.42, 0.05)
     set(this.direct.gain, device === 'none' ? 1 - 0.97 * wind : 0, 0.05)
     set(this.whirr.gain, device === 'film' ? (0.1 * car) / top : 0, 0.05)
@@ -588,6 +739,46 @@ export class Sound {
       } else if (e === 'notch') this.hit({ hz: 2700, type: 'bandpass', q: 1.6, vol: 0.36, len: 0.02 })
       else if (e === 'tick') this.hit({ hz: 3600, type: 'bandpass', q: 2, vol: 0.13, len: 0.014 })
       else if (e === 'wind' || e === 'play' || e === 'held') this.clunk(e === 'held' ? 0.6 : 0.9)
+      else if (e === 'off') {
+        // the last two turns of an engine
+        this.hit({ hz: 150, vol: 0.9, len: 0.1 })
+        this.hit({ at: 0.13, hz: 120, vol: 0.7, len: 0.13 })
+        this.hit({ at: 0.3, hz: 95, vol: 0.4, len: 0.2 })
+        this.hit({ at: 0.02, hz: 1700, type: 'bandpass', q: 1.1, vol: 0.3, len: 0.03 })
+        // and the window goes down
+        this.hit({ at: 0.95, hz: 420, to: 560, type: 'bandpass', q: 3, vol: 0.2, len: 1.5, rise: 0.12, flut: 61 })
+      } else if (e === 'other') {
+        this.hit({ hz: 620, type: 'bandpass', q: 1, vol: 0.12, len: 0.7, rise: 0.05, flut: 9 })
+        this.hit({ at: 0.72, hz: 230, vol: 0.4, len: 0.45, rise: 0.04 })
+      } else if (e === 'door') {
+        this.hit({ hz: 160, vol: 0.45, len: 0.12 })
+        this.hit({ at: 0.015, hz: 900, type: 'bandpass', vol: 0.12, len: 0.05 })
+      } else if (e === 'drop') {
+        // a coin, and then a can finds its way down
+        this.hit({ hz: 3900, type: 'bandpass', q: 5, vol: 0.12, len: 0.05 })
+        for (const [at, hz, vol] of [
+          [0.5, 420, 0.3],
+          [0.62, 700, 0.2],
+          [0.76, 260, 0.42],
+          [0.86, 520, 0.14],
+        ])
+          this.hit({ at, hz, type: 'bandpass', q: 1.2, vol, len: 0.09 })
+      } else if (e === 'can') {
+        this.hit({ hz: 1900, type: 'bandpass', q: 4, vol: 0.3, len: 0.05 })
+        this.hit({ at: 1.7, hz: 2600, type: 'bandpass', q: 2, vol: 0.5, len: 0.035 })
+        this.hit({ at: 1.73, hz: 5200, to: 3000, type: 'bandpass', q: 0.6, vol: 0.3, len: 0.24 })
+        this.hit({ at: 3.1, hz: 760, type: 'bandpass', q: 2, vol: 0.4, len: 0.06 })
+      } else if (e === 'spill') {
+        for (const [at, hz, vol] of [
+          [0, 900, 0.5],
+          [0.22, 1400, 0.4],
+          [0.55, 700, 0.6],
+          [0.68, 1100, 0.3],
+        ])
+          this.hit({ at, hz, type: 'bandpass', q: 3, vol, len: 0.08 })
+      } else if (e === 'speaker') {
+        if (this.order) this.speaker(sim.lot.loud ?? 1)
+      } else if (e === 'ship') this.ship()
       else if (e === 'horn') this.horn(422, 0.26)
       else if (e === 'hornT') this.horn(262, 0.6)
       else if (e === 'wipe' || e === 'wipe dry')

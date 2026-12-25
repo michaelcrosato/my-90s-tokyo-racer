@@ -3,6 +3,7 @@ import { mod, LANE, OPEN, APART, BAY } from './roads.js'
 import { Drive, CAR } from './drive.js'
 import { Tape } from './tape.js'
 import { Weather } from './weather.js'
+import { Lot, LOT_ROW } from './lot.js'
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   lerp = (a, b, t) => a + (b - a) * t,
@@ -17,6 +18,8 @@ const noise = (t, s) => {
     u = f * f * (3 - 2 * f)
   return (h(i + s * 31.7) * (1 - u) + h(i + 1 + s * 31.7) * u) * 2 - 1
 }
+export const DAWN = 3600 + 40 * 60 // seconds after the tape's first minute: 4:27 in the morning
+export const STOPS = 0.6 // how likely it is that the car, left to itself, pulls in at the parking area
 export const COUPES = 2,
   SEDANS = 13,
   TRUCKS = 9,
@@ -24,14 +27,17 @@ export const COUPES = 2,
   ROWS = COUPES + SEDANS + TRUCKS
 // Which car a model draws stands in a table of slots: [first slot, how many]. The close ones get the detailed model, the rest a plain one.
 export const SLOTS = {
-  coupe: [0, COUPES],
-  sedan: [2, 3],
-  sedanFar: [5, SEDANS],
-  truck: [18, 2],
-  truckFar: [20, TRUCKS],
-  coupeFar: [29, COUPES + GHOSTS],
+  coupe: [0, 4],
+  sedan: [4, 3],
+  truck: [7, 2],
+  sedanFar: [9, SEDANS + 8],
+  truckFar: [30, TRUCKS + 4],
+  coupeFar: [43, COUPES + GHOSTS + 14],
 }
-export const NOBODY = 63 // a row of the table far below the road
+// The table: eight numbers of four for each row. First the cars on the road and the friends, from 40 the headlights, from 44 all the other
+// lights that move, from 64 the cars at the parking area, from 92 the people there, from 108 the shadows under cars.
+export const TABLE = 128,
+  NOBODY = 63 // a row of the table far below the road
 const PAINT = [
     [0.78, 0.78, 0.75], // white, white and white again: it was that decade
     [0.05, 0.05, 0.06],
@@ -65,6 +71,7 @@ export class Sim {
     this.hour = 0 // what the camcorder's clock says beyond that, in seconds
     this.engine = this.lit = this.beam = 1 // is it running, is the dashboard lit, are the headlights on
     this.dome = 0 // the little lamp in the roof
+    this.day = 0 // how light it has got, from 0 to 1
     this.sweep = 0 // the needles go all the way up once when you turn the key
     this.gaze = null // something in the cabin to look at: { at, zoom, lean }
     this.auto = true
@@ -83,8 +90,10 @@ export class Sim {
     this.maxGain = 1 / 25
     this.drive = new Drive()
     this.weather = new Weather(net)
+    this.lot = null
     this.tape = new Tape(this)
-    this.pace = 28 // how fast the car likes to go when it drives itself
+    this.pace = 28 // how fast the car likes to go when it drives itself, and how often it turns off to the parking area
+    this.stops = STOPS
     const mk = (row, type, o) => ({
       row,
       type,
@@ -155,6 +164,7 @@ export class Sim {
       }
     this.ghosts = []
     this.mk = mk
+    this.lot = new Lot(this)
     this.drive.roll_at(31)
     this.line = { d: R, v: 0, lane: R }
     this.op = { yaw: 0, pitch: 0, roll: 0, zoom: 70, look: 'road', until: 9, x: 0, y: 0, z: 0, foc: 18 }
@@ -191,6 +201,7 @@ export class Sim {
   jump(S, d = this.me.d > 0 ? R : L) {
     const { net, me, friend } = this,
       v = Math.min(this.pace, this.cap(S, 3.4, 40))
+    this.lot.fresh()
     this.parked = false
     this.engine = this.lit = this.beam = 1
     this.sweep = 0
@@ -215,8 +226,11 @@ export class Sim {
   cap(S, pull, top, leave = false) {
     let v = top
     for (let a = 0; a < 190; a += 10) {
-      const k = Math.abs(this.net.at(this.net.go(S, a, leave)).k)
+      const to = this.net.go(S, a, leave),
+        k = Math.abs(this.net.at(to).k),
+        r = this.net.road(to)
       if (k > 0.0004) v = Math.min(v, Math.sqrt(pull / k + 2 * 3.5 * a))
+      if (r.slow) v = Math.min(v, Math.sqrt(r.slow(to - r.from) ** 2 + 2 * 1.7 * a))
     }
     return v
   }
@@ -313,7 +327,7 @@ export class Sim {
         r2 = h(this.t * 1.7 + c.row + k),
         S = net.go(me.s, from + r1 * span, r2 < 0.5),
         r = net.road(S)
-      if (c.dir < 0 && !this.twoWay(S)) continue
+      if (r.quiet || (c.dir < 0 && !this.twoWay(S))) continue
       if (this.cars.some((o) => o !== c && !o.off && o.dir === c.dir && Math.abs(net.between(S, 0, o.s, 0, 60)[0]) < 34 - k)) continue
       c.s = S
       c.lane = (r2 < 0.62 && net.left(r, S - r.from) > 0.99 ? L : R) * c.dir
@@ -342,8 +356,13 @@ export class Sim {
     const { net, me, friend } = this,
       at = net.pos(me.s, me.d, 0),
       dir = net.at(me.s).t
-    for (const c of this.cars) {
+    for (const c of [...this.cars]) {
       if (c === me || c === friend) continue
+      // they were at the parking area with you, and go the same way for a while
+      if (c.out && c.mood) {
+        if (!this.mate(c, c.mood, dt)) this.lot.gone(c)
+        continue
+      }
       if (c.off) {
         if (this.t > c.again) this.place(c, 420, c.dir > 0 ? 420 : 780)
         continue
@@ -352,7 +371,8 @@ export class Sim {
         far = Math.hypot(p[0] - at[0], p[2] - at[2]),
         front = (p[0] - at[0]) * dir[0] + (p[2] - at[2]) * dir[2]
       if (far > 1350 || (far > 95 && front < -70) || (far > 380 && net.between(me.s, me.d, c.s, c.d, 1300)[0] === Infinity)) {
-        if (c.once) Object.assign(c, { off: true, again: 1e9 })
+        if (c.out) this.lot.gone(c)
+        else if (c.once) Object.assign(c, { off: true, again: 1e9 })
         else this.place(c, c.dir > 0 ? 380 : 460, c.dir > 0 ? 420 : 780)
         continue
       }
@@ -376,7 +396,7 @@ export class Sim {
   // one car on our side: it keeps left, passes what is slower, signals before it moves, and knows where it is going
   going(c, dt) {
     const { net } = this,
-      n = net.ahead(c.s, 700)
+      n = net.ahead(c.s, 700, false) // nobody but you and your company turns off to the parking area
     if (!n) c.fork = null
     else if (c.fork !== n.fork) {
       c.fork = n.fork
@@ -417,6 +437,7 @@ export class Sim {
   // another way home, and turns up again later. It goes as fast as you do: there is nothing to win.
   company(dt) {
     const { net, me, friend: c, mood } = this
+    if (this.lot.host(dt)) return
     if (c.off) {
       if (this.t > c.again && !net.inTunnel(me.s)) {
         // its lights in your mirror
@@ -428,7 +449,6 @@ export class Sim {
       }
       return
     }
-    const [gap] = net.between(me.s, me.d, c.s, c.d, 1200)
     if (this.t > mood.until) {
       // An easy night, and it settles down next to you. A wild one, and it is off in front, seeing whether you will come.
       const k = clamp(
@@ -443,10 +463,24 @@ export class Sim {
       })
       mood.part = h(mood.n * 9.7) < 0.22
     }
-    // it watches which way you will go, and mostly goes the same
-    const n = net.ahead(c.s, 420),
+    if (this.mate(c, mood, dt)) return
+    c.off = true
+    c.again = this.t + 25 + 40 * h(this.t)
+    mood.part = false
+  }
+  // One that keeps you company, `mood` says how. False once it has lost you, or has gone another way.
+  mate(c, mood, dt) {
+    const { net, me } = this,
+      [gap] = net.between(me.s, me.d, c.s, c.d, 1200),
+      // it watches which way you will go, and mostly goes the same
+      n = net.ahead(c.s, 420),
       mine = net.ahead(me.s, 500)
     let leave = false
+    if (n && mood.order && mood.fork !== n.fork) {
+      // from one parting of the ways to the next there are fewer of you
+      mood.fork = n.fork
+      mood.part = (mood.forks = (mood.forks || 0) + 1) > 2 || (mood.forks > 1 && h(c.row * 1.7 + this.t) < 0.6)
+    }
     if (n) {
       leave = net.road(me.s) === n.fork.road || (mine?.fork === n.fork ? me.d < 0 : false)
       if (mood.part) leave = !leave
@@ -454,12 +488,7 @@ export class Sim {
     const lost = gap === Infinity || Math.abs(gap) > 900,
       p = net.pos(c.s, c.d, 0),
       q = net.pos(me.s, me.d, 0)
-    if ((lost && Math.hypot(p[0] - q[0], p[2] - q[2]) > 420) || (gap < -260 && gap > -Infinity)) {
-      c.off = true
-      c.again = this.t + 25 + 40 * h(this.t)
-      mood.part = false
-      return
-    }
+    if ((lost && Math.hypot(p[0] - q[0], p[2] - q[2]) > 420) || (gap < -260 && gap > -Infinity)) return false
     if (n?.here && n.far < 80) leave = c.lane < 0
     const left = this.runs(c, leave),
       // nobody sits beside you where you may want to change lanes
@@ -467,6 +496,9 @@ export class Sim {
       film = this.view === 'behind' // then there is a car with a camera where it would sit behind you
     let spot = mood.beside && !beside ? -15 : mood.spot
     if (film && spot < 0) spot = 30
+    if (mood.order) spot = mood.order * (9 + me.v * 0.62)
+    // on the way down to the parking area it is one behind the other, and whoever is in front goes first
+    else if (net.road(c.s).quiet && gap > 4) spot = Math.max(spot, 24)
     // whoever leads leaves the other some road, and doesn't slow down just because somebody behind is careful
     if (spot > 8) spot = Math.max(spot, 6 + me.v * 0.85)
     let want = beside || (film && gap < 8) ? (me.d < 0 ? R : L) : me.lane
@@ -478,7 +510,8 @@ export class Sim {
     const care = this.weather.care(c.s)
     if (this.tick % 6 === 1) c.most = this.cap(c.s, 6.2 * care ** 3, 66, leave)
     let v = lost ? me.v : me.v + clamp((spot - gap) * 0.24, -9, 9)
-    v = Math.min(clamp(v, spot > 8 && gap < spot + 6 ? 24 : 12, 66), c.most || 40)
+    // (in a convoy the first ones don't wait for the last, or in the end they would all be standing)
+    v = Math.min(clamp(v, mood.order > 0 ? 21 : spot > 8 && gap < spot + 6 ? 24 : 12, 66), c.most || 40)
     if (mood.cruise) {
       v = mood.cruise
       c.lane = want = c.d < 0 ? L : R
@@ -489,6 +522,7 @@ export class Sim {
     c.brake = ease(c.brake, a < -1.6 ? 1 : 0, 14, dt)
     this.slide(c, leave, dt, 0.8, 2.3)
     this.carry(c, c.v * dt, leave && c.d < -0.6)
+    return true
   }
 
   // the car behind, for the second camera. It is a car like any other: it keeps clear of whoever is next to it.
@@ -618,8 +652,8 @@ export class Sim {
   }
   // other cars are as solid as you are
   touch(dt) {
-    const { net, me, drive: D } = this
-    for (const c of this.cars) {
+    const { net, me, drive: D, lot } = this
+    for (const c of lot.near ? [...this.cars, ...lot.cars.filter((o) => o.way)] : this.cars) {
       if (c === me || c.dir < 0 || c.off) continue
       const [ds, dd] = net.between(me.s, me.d, c.s, c.d, 14)
       if (ds === Infinity) continue
@@ -627,8 +661,11 @@ export class Sim {
         si = Math.abs(Math.sin(me.psi)),
         hx = 2.2 * co + 0.86 * si,
         hy = 2.2 * si + 0.86 * co,
-        la = HALF[c.type],
-        wb = WIDE[c.type],
+        // it may stand across the way
+        cc = Math.abs(Math.cos(c.psi || 0)),
+        cs = Math.abs(Math.sin(c.psi || 0)),
+        la = HALF[c.type] * cc + WIDE[c.type] * cs,
+        wb = HALF[c.type] * cs + WIDE[c.type] * cc,
         ox = hx + la - Math.abs(ds),
         oy = hy + wb - Math.abs(dd)
       if (ox <= 0 || oy <= 0) continue
@@ -680,7 +717,11 @@ export class Sim {
       v = Math.max(5, D.u),
       n = net.ahead(me.s, 900)
     if (!n) this.way = null
-    else if (this.way?.fork !== n.fork) this.way = { fork: n.fork, leave: h(this.t * 1.31 + n.fork.at) < 0.55 }
+    else if (this.way?.fork !== n.fork)
+      this.way = {
+        fork: n.fork,
+        leave: n.fork.road.quiet ? this.stops > h(this.t * 1.31 + n.fork.at) : h(this.t * 1.31 + n.fork.at) < 0.55,
+      }
     else if (n.here && n.far < 90) this.way.leave = q.lane < 0 // no gap in time: then it is the other road tonight
     const leave = !!this.way?.leave && !!n
     let want = L
@@ -696,7 +737,8 @@ export class Sim {
     }
     me.lane = q.lane
     // the line it drives moves from lane to lane in about four seconds
-    q.v += ((q.lane - q.d) * 1.45 - 2.4 * q.v) * dt
+    const lot = this.lot.aim(me) // at the parking area it knows where to stop
+    q.v += (((lot ? lot.d : q.lane) - q.d) * 1.45 - 2.4 * q.v) * dt
     q.d += q.v * dt
     // on a wet road everybody takes it a little easier, and leaves more room
     const care = this.weather.care(me.s)
@@ -708,8 +750,16 @@ export class Sim {
       L0 = CAR.nose + CAR.tail
     let to = Math.min(this.pace * care + 1.6 * noise(this.t * 0.05, 40), q.most ?? 99)
     if (q.lane < 0 && left < 240) to = Math.min(to, Math.sqrt(6 * Math.max(0, left - 16)))
-    const a = clamp(Math.min((to - D.u) * 0.55, g < 90 ? this.behind(me, g, gv, 0.8 / care ** 3, 1.5) : 9), -7 * D.wet, 1.3),
+    if (lot) to = Math.min(to, lot.v)
+    const a = clamp(
+        Math.min((to - D.u) * (lot ? 1.5 : 0.55), g < 90 ? this.behind(me, g, gv, 0.8 / care ** 3, 1.5) : 9),
+        -7 * D.wet,
+        lot ? 1 : 1.3,
+      ),
       need = a + D.held_back
+    // the last metre, and then only a foot on the brake: any harder, and the car would think that it should go backwards
+    if (lot && (lot.far < 0.35 || (D.u < 0.3 && lot.far < 2)))
+      return { steer: 0, wheel: 0, gas: 0, brake: D.u > 0.5 ? 0.34 : 0.26, shift: 0 }
     return {
       steer: 0,
       wheel: clamp(bend * (L0 + 0.0008 * v * v) + (bend * v - D.r) * 0.12, -0.5, 0.5),
@@ -724,6 +774,7 @@ export class Sim {
       r = net.road(me.s),
       [a, b] = net.walls(r, me.s - r.from),
       later = me.d + me.vd * 1.3 - 0.5 * net.at(me.s).k * me.v * me.v * 1.7
+    if (this.lot.near && Math.abs(me.v) < 3) return false // nobody parks by accident
     return later < a + 0.95 || later > b - 0.95 || Math.abs(me.psi) > 0.5
   }
 
@@ -753,7 +804,13 @@ export class Sim {
     this.idle = I.steer || I.gas || I.brake || I.shift ? 0 : this.idle + dt
     if (this.idle === 0) this.auto = false
     // Let go of everything, and it drives itself again: soon if it is heading for the wall, and after a while in any case.
-    if (!this.auto && !this.loner && (this.idle > (this.patience ?? 9) || (this.idle > 0.7 && this.wayward()))) {
+    if (
+      !this.auto &&
+      !this.loner &&
+      !this.lot.rest &&
+      !(this.lot.near && Math.abs(me.v) < 0.5) &&
+      (this.idle > (this.patience ?? 9) || (this.idle > 0.7 && this.wayward()))
+    ) {
       this.auto = true
       D.auto = true
       this.line = { d: me.d, v: me.vd, lane: me.d > 0 ? R : L }
@@ -766,6 +823,7 @@ export class Sim {
     // turn on an expressway.
     const askew = Math.abs(me.psi),
       crooked =
+        !this.lot.near && // there is room enough there to do it properly
         (askew > 0.3 ? Math.abs(D.u) < 6 : askew > 0.05 && this.rub > 0 && Math.abs(D.u) < 2) &&
         Math.abs(D.w) < 3 &&
         (this.auto || I.gas > 0.2)
@@ -794,14 +852,19 @@ export class Sim {
       I.gas = clamp((this.stuck - D.u) * 0.5 + 0.35, 0, 1)
       I.brake = 0
     }
-    D.step(dt, this.auto ? this.pilot(dt) : I, road)
+    const hands = this.auto ? this.pilot(dt) : I
+    if (!this.lot.rests(dt, hands)) D.step(dt, hands, road)
     I.shift = 0
     this.rub = Math.max(0, (this.rub || 0) - dt)
     this.roll_on(dt)
     this.tidy()
     this.company(dt)
     this.drivers(dt)
+    this.lot.step(dt)
     this.touch(dt)
+    // The first light comes at half past four, and an hour later one could read by it. More than that this night doesn't get.
+    this.day = clamp((this.t + this.hour - DAWN) / 3700, 0, 1) ** 1.6
+    if (this.day > 0.3 && !this.auto) this.tape.mark('dawn', 0.8)
     this.tape.step(dt)
     if (!this.friend.off) this.gap = net.between(me.s, me.d, this.friend.s, this.friend.d, 1200)[0]
     this.follow(dt)
@@ -841,6 +904,7 @@ export class Sim {
     this.view = 'inside'
     this.parked = true
     this.auto = false
+    this.lot.fresh()
     this.engine = this.lit = this.beam = this.sweep = 0
     Object.assign(me, { s: g, d: 0, lane: 0, v: 0, vd: 0, psi: 0, brake: 0, lamp: 0 })
     Object.assign(chase, { s: g, d: 0, v: 0, vd: 0 })
@@ -911,6 +975,7 @@ export class Sim {
     this.rpm = D.rpm
     this.gear = D.gear
     this.gas = D.gas
+    if (this.lot.rest) this.rpm = this.lot.rest.rpm || 0
     this.steer = clamp(D.wheel * 15, -2.6, 2.6)
     this.slip = Math.max(...D.on.map((t) => t.slip))
     const [ax, ay] = D.felt
@@ -974,8 +1039,11 @@ export class Sim {
     const own = Math.min(1, Math.hypot(...this.head))
     if (!inside || !this.auto || own) o.look = 'road'
     if (this.hold && inside) o.look = this.hold
+    if (own) o.mine = t + 5 // whoever turns the head themselves is left alone for a while
+    const place = inside && !own && !this.hold && !(o.mine > t) && this.lot.gaze
     if (this.gaze) o.look = 'thing'
-    else if (o.look === 'thing') o.look = 'road'
+    else if (place) o.look = 'place'
+    else if (o.look === 'thing' || o.look === 'place') o.look = 'road'
     if (o.look !== was) {
       o.hunt = 0.9
       if (o.look === 'road') o.until = Math.max(o.until, t + 8)
@@ -1003,6 +1071,16 @@ export class Sim {
       pitch = Math.atan2(q[1], Math.hypot(q[0], q[2]))
       zoom = this.gaze.zoom
       foc = this.gaze.foc || Math.hypot(...q)
+    } else if (o.look === 'place') {
+      const w = place.p,
+        q = [w[0] - f.p[0], w[1] - f.p[1], w[2] - f.p[2]],
+        x = q[0] * f.r[0] + q[1] * f.r[1] + q[2] * f.r[2] - base[0],
+        y = q[0] * f.u[0] + q[1] * f.u[1] + q[2] * f.u[2] - base[1],
+        z = q[0] * f.f[0] + q[1] * f.f[1] + q[2] * f.f[2] + base[2]
+      yaw = Math.atan2(x, z)
+      pitch = Math.atan2(y, Math.hypot(x, z)) * 0.9
+      zoom = place.zoom
+      foc = place.foc || Math.hypot(x, y, z)
     } else if (o.look === 'speed') {
       const q = [0.405 - base[0], 0.95 - base[1], -0.545 - base[2]]
       yaw = Math.atan2(q[0], -q[2])
@@ -1040,10 +1118,14 @@ export class Sim {
     const w = 0.55 + v * 0.013,
       // the hand that holds the camera gets nervous when you do
       temper = this.auto ? 0 : this.tape.temper,
-      A = 0.9 * (this.calm ?? 1) * (1 - 0.35 * away) * (temper > 0 ? 1 + 0.4 * temper : 1 + 0.25 * temper)
-    o.vy = (o.vy || 0) + ((yaw - o.yaw) * 26 - (o.vy || 0) * 8.4) * dt
+      // (while the night goes by, the camera stands on the dashboard)
+      A = 0.9 * (this.calm ?? 1) * (1 - 0.94 * this.lot.quick) * (1 - 0.35 * away) * (temper > 0 ? 1 + 0.4 * temper : 1 + 0.25 * temper)
+    // while the car stands there is no hurry
+    o.easy = o.look === 'place' ? 1 : Math.max(0, (o.easy || 0) - dt * 0.6)
+    const [pull, damp] = o.easy > 0 && !own ? [6.5, 5.1] : [26, 8.4]
+    o.vy = (o.vy || 0) + ((yaw - o.yaw) * pull - (o.vy || 0) * damp) * dt
     o.yaw += o.vy * dt
-    o.vp = (o.vp || 0) + ((pitch - o.pitch) * 26 - (o.vp || 0) * 8.4) * dt
+    o.vp = (o.vp || 0) + ((pitch - o.pitch) * pull - (o.vp || 0) * damp) * dt
     o.pitch += o.vp * dt
     o.zoom = ease(o.zoom, zoom / (o.look === 'road' ? this.tele || 1 : 1), 2.6, dt)
     o.hunt = Math.max(0, (o.hunt || 0) - dt)
@@ -1152,7 +1234,7 @@ export class Sim {
       rel = (f) => (f.p[0] - eye.p[0]) * eye.f[0] + (f.p[1] - eye.p[1]) * eye.f[1] + (f.p[2] - eye.p[2]) * eye.f[2]
     const near = []
     for (let i = 0; i < GHOSTS; i++) if (!this.ghosts[i]) put(ROWS + i, 0, [0, -500, 0, 0])
-    for (const c of [...this.cars, ...this.ghosts]) {
+    for (const c of [...this.cars, ...this.ghosts, ...(this.lot.here ? this.lot.cars.filter((o) => !o.out) : [])]) {
       // the wheels stay on the road; how the body leans over them is up to the shader
       const f = this.frame(c, 0, 0),
         hide = (c === this.me && inside) || c.off,
@@ -1168,6 +1250,7 @@ export class Sim {
       if (!hide) near.push({ c, f, ds: rel(f) })
     }
     put(NOBODY, 0, [0, -900, 0, 0])
+    this.lot.table(put, eye.p)
     const slot = (k, row) => (D[(k * 8 + 7) * 4] = row)
     this.plain = {}
     for (const [type, name] of ['coupe', 'sedan', 'truck'].entries()) {
@@ -1192,10 +1275,10 @@ export class Sim {
       beams.push([f.f, 26000, 2.3])
     }
     const rv = near.find((n) => n.c === this.friend)
-    if (rv && rv.ds > 0 && rv.ds < 160) beams.push([rv.f, 26000, 2.3])
+    if (rv && rv.ds > 0 && rv.ds < 160 && rv.c.lamp) beams.push([rv.f, 26000, 2.3])
     // with nothing in its way its light would reach the road in front of you too, so it only has it while you look back at it
     const back = clamp((Math.abs(this.op.turn || 0) - 0.9) * 1.6, 0, 1)
-    if (rv && inside && rv.ds <= 0 && rv.ds > -80 && back) beams.push([rv.f, 26000 * back, 2.3])
+    if (rv && inside && rv.ds <= 0 && rv.ds > -80 && back && rv.c.lamp) beams.push([rv.f, 26000 * back, 2.3])
     beams.forEach(([f, I, z], i) => {
       const F = f.f.map((v, k) => v - f.u[k] * 0.012)
       put(40 + i, 0, [0, 1, 2].map((k) => f.p[k] + f.f[k] * z + f.u[k] * 0.62).concat(I))
@@ -1204,7 +1287,7 @@ export class Sim {
     })
     const lights = [],
       tails = near
-        .filter((n) => n.c.dir > 0 && n.c.lamp !== 0 && n.c.row < ROWS && n.ds > -4 && n.ds < 170)
+        .filter((n) => n.c.dir > 0 && n.c.lamp !== 0 && (n.c.row < ROWS || n.c.out || n.c.way) && n.ds > -4 && n.ds < 170)
         .sort((a, b) => a.ds - b.ds)
         .slice(0, 5),
       heads = near
@@ -1252,6 +1335,7 @@ export class Sim {
         cf.r.map((v) => v * 0.05),
         1,
       ])
+    lights.push(...this.lot.lights((c) => this.frame(c, 0, 0)))
     lights.forEach((l, i) => {
       put(44 + i, 0, [...l[0], l[1]])
       put(44 + i, 1, [...l[2], l[3]])
@@ -1259,14 +1343,14 @@ export class Sim {
       put(44 + i, 3, [...l[6], l[7]])
     })
     const occ = near
-      .filter((n) => n.ds > -8 && n.ds < 140 && n.c.row < ROWS)
+      .filter((n) => n.ds > -8 && n.ds < (n.c.parked ? 45 : 140) && (n.c.row < ROWS || n.c.row >= LOT_ROW))
       .sort((a, b) => a.ds - b.ds)
-      .slice(0, 7)
+      .slice(0, 12)
     occ.forEach((n, i) => {
       const f = n.f,
         t2 = n.c.type === 2
-      put(54 + i, 0, [...f.p, t2 ? 3.3 : 2.15])
-      put(54 + i, 1, [...f.f, t2 ? 1.0 : 0.8])
+      put(108 + i, 0, [...f.p, t2 ? 3.3 : 2.15])
+      put(108 + i, 1, [...f.f, t2 ? 1.0 : 0.8])
     })
     const u = this.sh.u
     u.cnt.value.set(beams.length, lights.length, occ.length, u.cnt.value.w)
@@ -1278,6 +1362,7 @@ export class Sim {
     u.road.value.set(r[0], r[1], r[2], u.road.value.w)
     u.camTun.value = this.tun
     u.time.value = this.t
+    u.day.value = this.day
     const kmh = (inside ? this.me.v : this.chase.v) * 3.6
     u.gauge.value.set(
       Math.max(Math.abs(kmh) / 320, inside ? this.sweep : 0),

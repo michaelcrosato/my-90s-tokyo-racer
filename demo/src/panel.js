@@ -165,6 +165,8 @@ export function console_(g) {
   )
 }
 
+const CAN = [-0.255, 0.9265, -0.655]
+
 // ---------------------------------------------------------------- what moves
 // one heap of triangles; each part knows which corners are its own and what it turns round
 export function moving() {
@@ -265,6 +267,32 @@ export function moving() {
       )
     })
   }
+  // a can of coffee, for whoever has been given one (can.js). It stands on the dashboard in front of whoever films.
+  part('can', CAN, () => {
+    const [x, y, z] = CAN,
+      ring = (r, a) => range(20, (t) => [x + Math.cos(t * 6.2832) * r, y + a, z + Math.sin(t * 6.2832) * r]),
+      band = (a, b, r, mat, col) => loft(g, [ring(r, a), ring(r, b)], mat, { wrap: true, col })
+    band(0.0, 0.006, 0.0235, M.CHROME)
+    band(0.006, 0.03, 0.0262, 59, [0.075, 0.03, 0.012])
+    band(0.03, 0.036, 0.0263, 59, [0.5, 0.36, 0.09])
+    band(0.036, 0.074, 0.0262, 59, [0.42, 0.38, 0.29])
+    band(0.074, 0.08, 0.0263, 59, [0.5, 0.36, 0.09])
+    band(0.08, 0.096, 0.0262, 59, [0.075, 0.03, 0.012])
+    loft(g, [ring(0.0262, 0.096), ring(0.0235, 0.102), ring(0.0225, 0.104), ring(0.0215, 0.1), ring(0.0005, 0.1)], M.CHROME, { wrap: true })
+    // the cup on its label, steam and all
+    const face = (u, v, r = 0.0266) => {
+      const a = 1.15 + u / r
+      return [x + Math.cos(a) * r, y + v, z + Math.sin(a) * r]
+    }
+    for (const [u0, u1, v0, v1] of [
+      [-0.007, 0.005, 0.045, 0.054],
+      [0.005, 0.0085, 0.047, 0.0525],
+      [-0.0045, -0.0032, 0.057, 0.065],
+      [-0.0008, 0.0005, 0.058, 0.067],
+      [0.0028, 0.0041, 0.057, 0.065],
+    ])
+      quad(g, face(u1, v0), face(u0, v0), face(u0, v1), face(u1, v1), 59, { col: [0.075, 0.03, 0.012] })
+  })
   // the key: a flat black head, and a tag on a ring that says which button turns it
   const [kx, ky, kz] = KEY
   part('key', KEY, () => {

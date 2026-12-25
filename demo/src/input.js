@@ -27,6 +27,7 @@ const PS = {
     tape: 'CREATE',
     wipe: 'R3',
     fresh: '△',
+    right: 'L ▶',
   },
   XB = {
     ok: 'A',
@@ -48,6 +49,7 @@ const PS = {
     tape: 'VIEW',
     wipe: 'RS',
     fresh: 'Y',
+    right: 'LS ▶',
   },
   KEYS = {
     ok: 'Enter',
@@ -69,6 +71,7 @@ const PS = {
     full: ['KeyF'],
     wipe: ['KeyX'],
     fresh: ['KeyN'],
+    right: ['KeyD'],
   }
 
 export class Hands {
@@ -498,8 +501,9 @@ export class Hands {
       if (p.job === 'look' && p.far > 5) head = [clamp((p.x - p.x0) / (size * 0.42), -1, 1), clamp(-(p.y - p.y0) / (size * 0.42), -1, 1)]
       if (p.job !== 'drive' || !driving) continue
       finger = true
-      const v = Math.max(0, s.me.v)
-      this.cruise ||= clamp(v, 24, 45)
+      const v = Math.max(0, s.me.v),
+        slow = s.lot.near // at the parking area one may go as slowly as one likes, and stop
+      this.cruise ||= clamp(v, slow ? 0 : 24, 45)
       // it is where your finger is that counts, not where it began: past the end the middle comes along
       if (Math.abs(p.x - p.x0) > reach) p.x0 = p.x - Math.sign(p.x - p.x0) * reach
       const dx = (p.x - p.x0) / reach,
@@ -507,11 +511,11 @@ export class Hands {
       if (Math.abs(dx) > 0.07) steer = Math.sign(dx) * Math.min(1, (Math.abs(dx) - 0.07) / 0.93) ** 1.25
       if (dy > 0.35) {
         gas = clamp((dy - 0.25) / 0.7, 0, 1)
-        this.cruise = clamp(v, 12, 90)
+        this.cruise = clamp(v, slow ? 1 : 12, 90)
       } else if (dy < -0.35) {
         brake = clamp((-dy - 0.3) / 0.8, 0, 1)
-        this.cruise = clamp(v, 8, 90)
-      } else gas = Math.max(gas, clamp((this.cruise - v) * 0.4 + 0.18 + v * 0.004, 0, 1))
+        this.cruise = clamp(v, slow ? 0 : 8, 90)
+      } else if (!(slow && (s.lot.rest || this.cruise < 1))) gas = Math.max(gas, clamp((this.cruise - v) * 0.4 + 0.18 + v * 0.004, 0, 1))
     }
     if (steer && this.last === 'touch' && !finger) this.use('keys')
     I.steer = steer

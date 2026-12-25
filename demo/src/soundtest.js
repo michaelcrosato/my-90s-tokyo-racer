@@ -21,7 +21,7 @@ window.hear = async (secs, o = {}) => {
         gauge: v(new THREE.Vector4()),
       },
     }
-  const sim = new Sim(makeRoads(), new Float32Array(8 * 64 * 4), sh)
+  const sim = new Sim(makeRoads(), new Float32Array(8 * 128 * 4), sh)
   if (o.view) sim.view = o.view
   if (o.s) sim.jump(o.s)
   if (o.v) sim.me.v = o.v

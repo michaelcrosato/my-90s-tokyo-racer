@@ -39,7 +39,7 @@ fn tall(p: vec2f, src: texture_2d<f32>) -> vec4f {
 export const fnWet = wgslFn(
   /* wgsl */ `
 fn wetRoad(p: vec2f, src: texture_2d<f32>, fine: texture_2d<f32>, tall: texture_2d<f32>, sm: sampler, size: vec2f, cone: vec2f, lens: vec4f, shape: vec4f, up: vec3f) -> vec4f {
-  let c = textureLoad(src, vec2i(p), 0); let shine = c.a - 1.0; if (shine < 0.012) { return c; }
+  let c = textureLoad(src, vec2i(p), 0); let shine = c.a - 1.0; if (shine < 0.012 || shine > 1.15) { return c; }     // (more than that is a head: camera.js)
   let d = normalize(wayOf(p / size, lens, shape, cone)); let sn = -dot(d, up); if (sn < 0.0015) { return c; }
   let th = asin(min(sn, 1.0)); let ahead = normalize(d + up * sn); let side = normalize(cross(ahead, up)); let s = clamp(shine, 0.0, 1.0);
     let a = mix(0.20, 0.045, s); let gone = open1(sn, a); let start = fract(52.9829 * fract(dot(floor(p), vec2f(0.06711, 0.00584))));     // every pixel begins somewhere else, or the samples show as contour lines
@@ -82,7 +82,7 @@ const [B0, B1] = BLADES
 export const fnGlass = wgslFn(
   /* wgsl */ `
 fn onGlass(p: vec2f, src: texture_2d<f32>, m1: texture_2d<f32>, m2: texture_2d<f32>, m3: texture_2d<f32>, m4: texture_2d<f32>, sm: sampler, wiped: texture_2d<f32>, size: vec2f, cone: vec2f, lens: vec4f, shape: vec4f, O: vec3f, X: vec3f, Y: vec3f, Z: vec3f, w: vec4f, k: vec4f) -> vec4f {
-  let uv = p / size; let c = textureLoad(src, vec2i(p), 0); let out = clamp(c.a, 0.0, 1.0); if (out < 0.01) { return c; }
+  let uv = p / size; let c = textureLoad(src, vec2i(p), 0); let out = clamp(c.a, 0.0, 1.0); if (out < 0.01 || c.a > 5.5) { return c; }
   let e = wayOf(uv, lens, shape, cone); let d = X * e.x + Y * e.y + Z * e.z; let W = w.x; var q = vec2f(0.0); var A = 0.0; var run = w.z; var film = 0.0; var here = 1.0;
   // through which of the windows? The one in front first, then those in the doors and the one behind
   let n0 = ${v3(PANE.n)}; let dn = dot(d, n0); var hit = false;

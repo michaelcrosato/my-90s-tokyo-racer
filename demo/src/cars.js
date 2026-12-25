@@ -941,6 +941,17 @@ export function sedan(fine) {
   patch(g, on.nose, 0, 0.665, 0.4, 0.056, { turn: -1, nu: fine ? 10 : 2, nv: fine ? 4 : 1, lift: 0.004, mat: M.BLACK, w: 1 })
   // a lantern and a stripe tell the taxis apart from a long way off
   block(g, [0, 1.497, -0.08], [0.15, 0.052, 0.07], 0.03, M.LANTERN, { only: 1, e: fine ? 3 : 1 })
+  // and a red lamp that turns, the patrol car
+  block(g, [0, 1.478, -0.1], [0.56, 0.022, 0.1], 0.015, M.BLACK, { only: 3, e: fine ? 2 : 1 })
+  for (const x of [-0.36, 0.36])
+    block(g, [x, 1.545, -0.1], [0.19, 0.05, 0.09], 0.035, M.MARK, {
+      only: 3,
+      e: fine ? 3 : 1,
+      col: [1, 0.03, 0.02],
+      z: 520,
+      w: x > 0 ? 1 : 4.1,
+    })
+  block(g, [0, 1.53, -0.1], [0.16, 0.036, 0.08], 0.02, M.CHROME, { only: 3, e: fine ? 2 : 1 })
   both(on, (f, s) => {
     patch(g, f, 0.03, 0.735, 2.15, 0.05, {
       turn: -s,
@@ -1077,17 +1088,19 @@ export function sedan(fine) {
     // a taxi's mirrors stand on the wings; everybody else's are on the doors
     tube(g, [s * 0.72, 0.86, -1.42], [s * 0.76, 0.985, -1.4], 0.012, 0.01, M.CHROME, { n: 6, only: 1 })
     block(g, [s * 0.765, 1.03, -1.395], [0.082, 0.052, 0.035], 0.026, M.CHROME, { only: 1 })
-    block(g, [s * 0.92, 1.005, -0.78], [0.088, 0.055, 0.045], 0.032, M.PAINT, { only: 2 })
-    block(g, [s * 0.83, 0.96, -0.79], [0.05, 0.016, 0.025], 0.012, M.BLACK, { only: 2 })
-    quad(
-      g,
-      [s * 0.92 - 0.07, 0.963, -0.733],
-      [s * 0.92 + 0.07, 0.963, -0.733],
-      [s * 0.92 + 0.07, 1.047, -0.733],
-      [s * 0.92 - 0.07, 1.047, -0.733],
-      M.CHROME,
-      { w: 1, only: 2 },
-    )
+    for (const only of [2, 3]) {
+      block(g, [s * 0.92, 1.005, -0.78], [0.088, 0.055, 0.045], 0.032, M.PAINT, { only })
+      block(g, [s * 0.83, 0.96, -0.79], [0.05, 0.016, 0.025], 0.012, M.BLACK, { only })
+      quad(
+        g,
+        [s * 0.92 - 0.07, 0.963, -0.733],
+        [s * 0.92 + 0.07, 0.963, -0.733],
+        [s * 0.92 + 0.07, 1.047, -0.733],
+        [s * 0.92 - 0.07, 1.047, -0.733],
+        M.CHROME,
+        { w: 1, only },
+      )
+    }
     quad(
       g,
       [s * 0.765 - 0.066, 0.99, -1.357],

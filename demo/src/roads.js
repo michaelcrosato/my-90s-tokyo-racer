@@ -12,6 +12,7 @@ export const DS = 2,
   APART = 1 / 1200 // how they draw apart: metres to the side for every metre along, squared
 export const SHUTTER = 21, // in the garage: metres from its back wall to the shutter, and to the middle of your car
   BAY = 6.2
+export const LOT_Y = 1.6 // how high the parking area lies, over a sea at -5
 const PAD = 400 // between two roads in S, so that the lamps of one never reach the other by mistake
 const sm = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
@@ -120,7 +121,8 @@ export function makeRoads() {
   // A road that leaves `from` at `at` and joins `into` at `to`, by way of some places. The left lane of the road it leaves is its
   // own right lane, and in the end that lane becomes the left lane of the road it joins.
   const branch = (name, from, at, into, to, via, high, o = {}) => {
-    const shift = (road, s, side) => {
+    const run = o.run ?? 110, // metres straight on before it goes its own way
+      shift = (road, s, side) => {
         const f = place(road, s)
         return [f.p[0] + f.r[0] * side, f.p[2] + f.r[2] * side]
       },
@@ -129,7 +131,7 @@ export function makeRoads() {
       back = Array.from({ length: reach / DS + 1 }, (_, i) => shift(into, to - reach + i * DS, -LANE - APART * (reach - i * DS) ** 2)),
       on = ([a, b], [c, d], far) => [c + ((c - a) / Math.hypot(c - a, d - b)) * far, d + ((d - b) / Math.hypot(c - a, d - b)) * far],
       mid = new THREE.CatmullRomCurve3(
-        [out.at(-20), out.at(-1), on(out.at(-6), out.at(-1), 110), ...via, on(back[5], back[0], 110), back[0], back[19]].map(
+        [out.at(-20), out.at(-1), on(out.at(-6), out.at(-1), run), ...via, on(back[5], back[0], run), back[0], back[19]].map(
           ([x, z]) => new THREE.Vector3(x, 0, z),
         ),
         false,
@@ -328,6 +330,44 @@ export function makeRoads() {
     ],
   )
 
+  // The parking area: off to the left at the foot of the bridge, on a piece of land of its own in the harbour, straight at the big
+  // wheel, round below it and back. In the middle it is no road but a place, as wide as `lot` says: how far the kerb stands off to
+  // the left there, and the first parked car to the right.
+  const park = branch(
+    'park',
+    bay,
+    2600,
+    bay,
+    3330,
+    [
+      [-2110, -2126],
+      [-2139, -2176],
+      [-2150, -2226],
+      [-2150, -2290],
+      [-2150, -2350],
+      [-2150, -2410],
+      [-2147, -2446],
+      [-2126, -2483],
+      [-2084, -2505],
+      [-2030, -2506],
+      [-1970, -2486],
+      [-1905, -2440],
+      [-1840, -2388],
+    ],
+    [
+      [0, 12],
+      [150, 9.6],
+      [285, LOT_Y],
+      [-430, LOT_Y],
+      [-180, 5.5],
+      [-1, 8.5],
+    ],
+    { quiet: true, run: 36 }, // the traffic doesn't come here
+  )
+  park.lot = { from: 325, to: 532, left: -7.75, right: 5.25, free: [127.4, 137.8], deep: 10.35 } // four bays of the first row are left for you
+  // how fast one goes there
+  park.slow = (s) => (s < 270 ? 17 : s < park.lot.from - 8 ? 10 : s < park.lot.to + 10 ? 6.2 : s < park.lot.to + 140 ? 11 : 99)
+
   // Where the night begins: a garage under a block of flats, with a shutter at its end and a ramp up to the street. It is a road
   // like the others, only that it leads nowhere: what comes after it is another cut.
   const garage = new Road(
@@ -401,6 +441,13 @@ export function makeRoads() {
         return KERB
       },
       lines = [-EDGE * left(r, s), EDGE]
+    if (r.lot) {
+      const k = sm(r.lot.from - 26, r.lot.from, s) * (1 - sm(r.lot.to, r.lot.to + 26, s))
+      const at = s - r.lot.from,
+        [a, b] = r.lot.free
+      if (k)
+        return [(1 - k) * (lines[0] - KERB) + k * r.lot.left, at > a && at < b ? r.lot.deep : (1 - k) * (lines[1] + KERB) + k * r.lot.right]
+    }
     if (!t) return [lines[0] - squeeze(null, true), lines[1] + squeeze(null, false)]
     const other = t.main ? -EDGE * left(t.fork.road, t.fork.from ? t.q : t.fork.road.L - t.q) : EDGE
     return t.main ? [-LANE - t.wide + other - KERB, lines[1] + KERB] : [lines[0] - KERB, LANE + t.wide + EDGE + KERB]
@@ -503,11 +550,12 @@ export function makeRoads() {
     return best
   }
   // the next place where the road splits: how far off, and what turns off there. Until you are past the nose it counts as ahead.
-  const ahead = (S, far = 1200) => {
+  const ahead = (S, far = 1200, quiet = true) => {
     const r = road(S),
       s = S - r.from
     let best = null
     for (const f of forks) {
+      if (f.road.quiet && !quiet) continue // not everybody wants to know about those
       const j = joins.find((j) => j.road === r && j.into === f.from),
         q = f.from === r ? -past(r, f.at, s) : j ? r.L - s - past(f.from, f.at, j.at) : -Infinity
       if (q > -OPEN && q < far && (!best || q < best.far)) best = { far: q, fork: f, here: f.from === r } // here: on this very road
@@ -532,6 +580,7 @@ export function makeRoads() {
     total,
     loop,
     garage,
+    park,
     road,
     at,
     pos,

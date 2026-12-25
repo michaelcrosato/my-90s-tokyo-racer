@@ -3,6 +3,7 @@ import { uvOf } from './atlas.js'
 import { mod, DS, LANE, EDGE, KERB, OPEN } from './roads.js'
 import { places, DRY } from './places.js'
 import { garage } from './garage.js'
+import { parking } from './parking.js'
 
 // A pile of quads with everything the light needs to know about them.
 export class Geo {
@@ -126,6 +127,7 @@ const DRESS = {
     ],
     over: [4200],
   },
+  park: { orange: [[0, 9999]], rail: [[110, 330]] },
 }
 
 export function makeWorld(net) {
@@ -145,6 +147,8 @@ export function makeWorld(net) {
     two = (r, s) => r.ring || (r.both && s > r.tunnels[0][1] && s < r.tunnels[1][0]),
     sodium = (r, s) => has(dress(r).orange, s),
     rail = (r, s) => has(dress(r).rail, s),
+    // the parking area is no road: it is built by hand (parking.js)
+    lot = (r, s) => !!r.lot && s > r.lot.from - 26 && s < r.lot.to + 26,
     // how much the wall on the left stands further in than usual, because there is no left lane
     inset = (r, s) => net.walls(r, s)[0] + EDGE + KERB,
     // the stretch where the nose is still a wedge: is it on this road's left, or on its right?
@@ -226,7 +230,7 @@ export function makeWorld(net) {
   for (const r of net.roads) {
     const g0 = pieces.get(r),
       CH = r.L / g0.length,
-      marks = [...r.tunnels.flat(), ...(dress(r).rail || []).flat()]
+      marks = [...r.tunnels.flat(), ...(dress(r).rail || []).flat(), ...(r.lot ? [r.lot.from - 26, r.lot.to + 26] : [])]
     for (const [list, main, sign] of [
       [forks, 'from', 1],
       [joins, 'into', -1],
@@ -243,8 +247,9 @@ export function makeWorld(net) {
       for (let q = 0; q + 1 < cuts.length; q++) {
         const s0 = cuts[q],
           s1 = cuts[q + 1],
-          m = (s0 + s1) / 2,
-          tn = r.tunnel(m),
+          m = (s0 + s1) / 2
+        if (lot(r, m)) continue
+        const tn = r.tunnel(m),
           t = net.throat(r, m),
           nose = wedge(r, m),
           wide = (s) => net.throat(r, s).wide,
@@ -433,7 +438,7 @@ export function makeWorld(net) {
   }
   for (const r of net.roads) {
     for (let s = 9; s < r.L; s += 36) {
-      if (r.tunnel(s) || net.throat(r, s)?.main || wedge(r, s) === 'left') continue
+      if (r.tunnel(s) || lot(r, s) || net.throat(r, s)?.main || wedge(r, s) === 'left') continue
       const c = sodium(r, s) ? SOD : MERC,
         i = inset(r, s)
       lamp(r, s, -3.05 + i, 8.7, 2500, 0.36, false, c, 15000)
@@ -456,6 +461,7 @@ export function makeWorld(net) {
     })
     // reflectors on the walls, orange on the median
     for (let s = 5; s < r.L; s += 10) {
+      if (lot(r, s)) continue
       const z = r.tunnel(s) ? 1 : 0,
         t = net.throat(r, s),
         [a, b] = net.walls(r, s)
@@ -465,6 +471,7 @@ export function makeWorld(net) {
     }
   }
   const home = garage({ net, geo, strip, box, board, lamp, pos, Geo, TUBE, SOD })
+  parking({ net, geo, strip, box, board, lamp, pos, MERC, TUBE })
   // Where two roads run side by side, each one is lit by the other's lamps as well. And the loop begins where it ends.
   for (const l of lamps.slice()) {
     const copy = (r, s) => lamps.push({ ...l, r, s, S: r.from + s })
@@ -510,6 +517,7 @@ export function makeWorld(net) {
     bay: ['toBay', 'toCity'],
     towers: ['toTowers', 'toCity'],
     link: ['toTowers', 'toCity'],
+    park: ['toPark', 'onBay'],
   }
   for (const f of forks) {
     const [l, r] = SAY[f.road.name]

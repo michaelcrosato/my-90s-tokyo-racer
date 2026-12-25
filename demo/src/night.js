@@ -1,4 +1,5 @@
 import { SHUTTER } from './roads.js'
+import { STOPS } from './sim.js'
 import { DOOR } from './garage.js'
 
 // How a night goes: the garage, the key, the shutter, a piece of tape wound on, and then the road. There is no menu before it and
@@ -10,7 +11,9 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   }
 const EARLY = -(15 * 60 + 38), // the clock in the garage, before the tape's first minute on the road
   WOUND = 2.7, // how long the tape is wound on, in seconds, and how many times faster than it was recorded
-  FAST = 14
+  FAST = 14,
+  HOURS = 420, // and how much further the clock runs on in one of those seconds, while you stand at the parking area
+  MORNING = 2 * 3600 + 44 * 60 // by then it is light, and the tape is full
 
 export class Night {
   constructor(D) {
@@ -144,6 +147,8 @@ export class Night {
     S.auto = true
     S.idle = 99
     S.jolt = 1
+    // the car only turns off to the parking area by itself if that is where you were
+    S.stops = S.net.road(this.from.S).quiet ? 1 : 0
     // whatever it did in between: what counts is the weather it had when the drive began
     S.weather.hold = this.from.clock
     S.weather.door = 0
@@ -176,15 +181,45 @@ export class Night {
     rec.search = 0
     S.hour = this.from.clock - S.t
     S.weather.hold = null
+    S.stops = STOPS
     S.jolt = Math.max(S.jolt, 0.8)
     S.events.push('play')
     this.set('drive')
+    return dt * n
+  }
+  // You stand at the parking area, and push the stick to the right: the night goes by. People come and go, it rains and stops raining,
+  // and if you wait long enough, it gets light. Says how much time went by in this field, or nothing if it is an ordinary one.
+  lapse(dt) {
+    const { sim: S, rec } = this.D,
+      { lot, weather: W, input: I } = S,
+      late = S.t + S.hour > MORNING,
+      want = lot.rest && !lot.rest.start && lot.rest.t > 0.8 && I.steer > 0.45 && !this.firm && !this.live && !late
+    if (!want && !lot.quick) return 0
+    if (want && !lot.quick) S.events.push('wind')
+    lot.quick = clamp(lot.quick + (want ? dt / 0.6 : -dt / 0.4), 0, 1)
+    const quick = soft(lot.quick),
+      n = 1 + Math.round((FAST - 1) * quick),
+      up = W.glass.up,
+      more = dt * HOURS * quick * quick
+    let first = null
+    for (let i = 0; i < n; i++) {
+      S.step(dt)
+      first ||= S.prev
+    }
+    S.prev = first
+    W.glass.was = up
+    S.hour += more
+    W.late += more
+    S.events = S.events.filter((e) => e === 'wind')
+    rec.search = 0.5 * quick
+    if (!lot.quick) S.events.push('play')
     return dt * n
   }
   // straight on to the road, with nothing before it: for a round with others, and for the tools
   road(from = {}) {
     const { sim: S, rec } = this.D
     this.from = { S: S.net.loop.from + 560, clock: 0, ...from }
+    S.stops = STOPS
     S.jump(this.from.S, this.from.d)
     S.hour = this.from.clock - S.t
     S.weather.hold = null
@@ -208,8 +243,11 @@ export class Night {
   step(dt) {
     const { sim: S } = this.D
     this.t += dt
-    if (this.state === 'drive') S.step(dt)
-    else if (this.state === 'start') this.start(dt)
+    if (this.state === 'drive') {
+      const gone = this.lapse(dt)
+      if (gone) return [gone, gone * 0.92]
+      S.step(dt)
+    } else if (this.state === 'start') this.start(dt)
     else if (this.state === 'wind') {
       const gone = this.winding(dt)
       return [gone, gone * 0.92]

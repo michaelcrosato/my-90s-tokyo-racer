@@ -4,6 +4,7 @@ import { MAXN } from './shade.js'
 import { block_letters, Deck } from './osd.js'
 import { fnLift, fnTall, fnWet, fnGlass } from './wet.js'
 import { BINS } from './weather.js'
+import { HEADS } from './lot.js'
 
 export const FAR = 4000 // as far as it sees
 
@@ -115,6 +116,17 @@ fn film(p: vec2f, src: texture_2d<f32>, glareT: texture_2d<f32>, expT: texture_2
 )
 const fnFilmShow = wgslFn(/* wgsl */ `
 fn filmShow(p: vec2f, out: vec2f, f: texture_2d<f32>, sm: sampler, deck: texture_2d<f32>) -> vec4f { let q = p / out; let c = textureSampleLevel(f, sm, q, 0.0).rgb; let m = min(out.x, out.y); let d = (abs(q - 0.5) - 0.5) * out / m + 0.045; let r = length(max(d, vec2f(0.0))) - 0.045; let o = c * (1.0 - smoothstep(0.0005, 0.005, r)); let v = textureSampleLevel(deck, sm, q, 0.0); return vec4f(mix(o, v.rgb, v.a), 1.0); }`)
+// Blocks over every head. The scene says where one is in its fourth channel: 4 a small one, 5 one that is close, 6 whoever is in the car
+// with you. Wherever a cell of the picture has some of it, the whole cell becomes one colour. So a head behind a car stays behind it, and
+// nobody has to be followed.
+const fnBlocks = wgslFn(/* wgsl */ `
+fn blocks(p: vec2f, src: texture_2d<f32>, size: vec2f, cell: vec2f) -> vec4f {
+  let here = textureLoad(src, vec2i(p), 0); var o = floor(p / cell) * cell; var c = vec3f(0.0); var most = 0.0;
+  for (var k = 0; k < 16; k++) { let t = textureLoad(src, vec2i(min(o + (vec2f(f32(k & 3), f32(k >> 2u)) + 0.5) * cell * 0.25, size - 1.0)), 0); c += min(t.rgb, vec3f(40.0)); most = max(most, t.a); }
+  if (most > 4.55) { return vec4f(c / 16.0, here.a); }
+  let small = max(ceil(cell * 0.5), vec2f(1.0)); o = floor(p / small) * small; c = vec3f(0.0); most = 0.0;
+  for (var k = 0; k < 9; k++) { let t = textureLoad(src, vec2i(min(o + (vec2f(f32(k % 3), f32(k / 3)) + 0.5) * small / 3.0, size - 1.0)), 0); c += min(t.rgb, vec3f(40.0)); most = max(most, t.a); }
+  if (most < 2.6) { return here; } return vec4f(c / 9.0, here.a); }`)
 // what the same scene looks like with no camera in between
 const fnPlain = wgslFn(/* wgsl */ `
 fn plain(p: vec2f, out: vec2f, f: texture_2d<f32>, sm: sampler, deck: texture_2d<f32>) -> vec4f { let q = p / out; let c = textureSampleLevel(f, sm, q, 0.0).rgb * 0.075; let a = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14); let v = textureSampleLevel(deck, sm, q, 0.0); return vec4f(mix(pow(clamp(a, vec3f(0.0), vec3f(1.0)), vec3f(0.4545)), v.rgb, v.a), 1.0); }`)
@@ -190,6 +202,7 @@ export class Recorder {
       eye: [0, 1, 2, 3].map(() => uniform(new THREE.Vector3())),
       water: uniform(new THREE.Vector4()),
       drops: uniform(new THREE.Vector4()),
+      cell: uniform(new THREE.Vector2(12, 6)), // how big the blocks over a face are, in dots
     }
     // how much had come down when each piece of the windscreen was last wiped
     this.wiped = new THREE.DataTexture(new Float32Array(BINS), BINS, 1, THREE.RedFormat, THREE.FloatType)
@@ -269,6 +282,7 @@ export class Recorder {
     put(S.atlas, W * S.cols, H * S.rows)
     put(S.R0, W, H)
     const sz = this.steps()
+    put(S.B0, W, H)
     put(S.Q0, W, H)
     put(S.Q1, W, H)
     put(S.fine, W, Math.ceil(H / S.by))
@@ -312,6 +326,8 @@ export class Recorder {
     const at = tx(S.atlas)
     S.R0 = target(W, H)
     S.qResolve = this.pass(fnResolve({ p, atlas: at, sm: sampler(at), grid: u.grid, size: u.size, lens: u.lens, shape: u.shape }))
+    S.B0 = target(W, H)
+    S.qBlocks = this.pass(fnBlocks({ p, src: tx(S.B0), size: u.size, cell: u.cell }))
     // two steps more when it is wet: the road as a mirror, and what is on the glass (wet.js)
     {
       const sz = this.steps().slice(0, 5)
@@ -463,6 +479,7 @@ export class Recorder {
       far = FAR,
       M = new THREE.Matrix4(),
       q = this.t
+    S.tall = tanY // how much of the world fits into the picture: faces need to know (lot.js)
     for (let i = 0; i < n; i++) {
       const c = cam.cameras[i],
         k = (i + 0.5 + (halton((q % 64) + 1, 2) - 0.5) * 0.9) / n,
@@ -510,20 +527,26 @@ export class Recorder {
     const a = this.aspect,
       half = Math.tan((S.fov * Math.PI) / 360)
     u.shape.value.set(a, 0.69444 / (a * a * 0.25 + 0.25), tanX / half, tanY / (half * 0.75))
-    const rainy = this.rain(S, cam.cameras[n >> 1], tanX, tanY)
-    this.run(this.qResolve, rainy ? this.Q0 : this.R0)
+    const rainy = this.rain(S, cam.cameras[n >> 1], tanX, tanY),
+      // is there somebody in it whose face is nobody's business?
+      faces = S.lot.here || this.fresh || Math.abs(S.op.turn || 0) > 0.3 || S.op.look === 'driver',
+      last = faces ? this.B0 : this.R0
+    if (faces) this.u.cell.value.set(Math.max(2, Math.round(this.W / (HEADS * this.aspect))), Math.max(2, Math.round(this.H / HEADS)))
+    this.run(this.qResolve, rainy ? this.Q0 : last)
     if (rainy) {
       this.run(this.qLift, this.fine)
       this.run(this.qTall, this.tall)
       this.run(this.qWet, this.Q1)
       for (let i = 0; i < 5; i++) this.run(this.qPre[i], this.pre[i])
-      this.run(this.qGlass, this.R0)
+      this.run(this.qGlass, last)
     }
+    if (faces) this.run(this.qBlocks, this.R0)
     if (this.device === 'none') return
     for (let i = 0; i < 6; i++) this.run(this.qDown[i], this.dn[i])
     for (let i = 4; i >= 0; i--) this.run(this.qUp[i], this.up[i])
     const e = 1 - this.ei
-    u.meter.value.set(...S.meter, this.fresh ? 1 : 0)
+    // when it gets light, the picture may get lighter as well
+    u.meter.value.set(S.meter[0] * (1 + 4 * S.day), S.meter[1], S.meter[2], this.fresh ? 1 : 0)
     u.lim.value.set(1 / 900, S.maxGain)
     this.fresh = false
     this.run(this.qMeter[e], this.expA[e])

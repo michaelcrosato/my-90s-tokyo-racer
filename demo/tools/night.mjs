@@ -152,6 +152,13 @@ for (const [keys, kmh] of [
       'swim',
       'blind',
       'wipe',
+      'stop',
+      'coffee',
+      'neat',
+      'patrol',
+      'convoy',
+      'dawn',
+      'spill',
     ],
     read = []
   for (const kind of kinds)
@@ -164,7 +171,7 @@ for (const [keys, kmh] of [
         kmh: 97,
         rain: k % 3 === 1,
         wet: k % 4 < 2,
-        what: (kind === 'sight' ? ['tower', 'wheel', 'twins', 'flare', 'flare2'] : ['bay', 'towers', 'link', 'loop', 'bay'])[k % 5],
+        what: (kind === 'sight' ? ['tower', 'wheel', 'twins', 'flare', 'flare2'] : ['bay', 'towers', 'link', 'loop', 'park'])[k % 5],
       })
       S.tape.write(S.tape.waiting)
       // it goes to the shelf and comes back

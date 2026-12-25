@@ -39,9 +39,14 @@ const WHERE = {
     [3300, 'works'],
     [9999, 'roofs'],
   ],
+  park: [
+    [290, 'ramp'],
+    [570, 'park'],
+    [9999, 'wheel'],
+  ],
 }
 // the names on the signs
-export const SIGNS = { loop: '都心環状線', bay: '湾岸線', towers: '新宿線', link: '横羽線' }
+export const SIGNS = { loop: '都心環状線', bay: '湾岸線', towers: '新宿線', link: '横羽線', park: '大黒PA' }
 // worth turning your head for: x, z, and from how far you can see it
 const SIGHTS = {
   tower: [-1430, 620, 1000],
@@ -73,6 +78,14 @@ const KINDS = {
   sight: ['quiet', 0.8, 5, (o) => 'sight.' + o.what],
   wet: ['quiet', 1, 120, just('wet')],
   clean: ['way', 1, 0, just('clean')],
+  // the parking area
+  stop: ['quiet', 1.1, 600, turns('stop.one', 'stop.more')],
+  coffee: ['quiet', 1.1, 60, turns('coffee.one', 'coffee.more')],
+  neat: ['quiet', 0.9, 60, turns('neat.one', 'neat.more')],
+  patrol: ['way', 0.7, 60, turns('patrol.one', 'patrol.more')],
+  convoy: ['quiet', 1.2, 120, just('convoy')],
+  dawn: ['way', 1.2, 9999, just('dawn')],
+  spill: ['loud', 0.8, 60, just('spill')],
   // the weather
   rain: ['way', 0.7, 150, turns('rain.one', 'rain.more')],
   after: ['way', 0.5, 150, turns('after.one', 'after.more')],
@@ -477,7 +490,8 @@ export class Tape {
       const first = !this.roads.includes(r.name)
       this.roads.push(r.name)
       if (first && this.roads.length > 1) this.mark('road', 0.3, { what: r.name })
-      if (first && new Set(this.roads).size === net.roads.length) this.whole = true
+      // (a parking area is no road)
+      if (first && net.roads.every((q) => q.quiet || this.roads.includes(q.name))) this.whole = true
     }
     if (this.whole && this.t - (this.last.road ?? -99) > 20) {
       this.whole = false

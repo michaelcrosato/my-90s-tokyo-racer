@@ -28,6 +28,7 @@ export class Weather {
     this.t = 0 // the time of the rain itself: it stands still while the tape is held
     this.quick = 0 // somebody has just turned the glass, and doesn't want to wait
     this.hold = null // what o'clock it is for the weather, if not what the sim says
+    this.late = 0 // how far the clock has run ahead of the weather, while hours went by at the parking area
     this.glass = new Glass()
   }
   // how hard it should be raining by now
@@ -61,6 +62,7 @@ export class Weather {
   }
   // the weather as it has been for a while: at the start of a night, or after a cut
   settle(clock) {
+    clock -= this.late
     this.rain = this.wet = this.pool = 0
     for (let t = clock - 600; t < clock; t += 4) this.soak(4, this.fall(t))
     this.rain = this.fall(clock)
@@ -84,7 +86,7 @@ export class Weather {
   }
   // Every step, `still` while the tape is held: then only the hand on the glass changes anything.
   step(dt, clock, car, still = false) {
-    clock = this.hold ?? clock
+    clock = (this.hold ?? clock) - this.late
     const want = this.fall(clock)
     if (this.quick > 0) {
       this.quick -= dt

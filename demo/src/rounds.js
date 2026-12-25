@@ -190,7 +190,9 @@ export const ROUNDS = {
   roads: {
     set: (S) => S.jump(S.net.loop.from + 1900, L),
     watch: (S, o) => {
-      ;(o.on ||= new Set()).add(S.net.road(S.me.s).name)
+      const r = S.net.road(S.me.s)
+      if (!r.quiet) (o.on ||= new Set()).add(r.name)
+      if (!o.on) return { score: 0 }
       return { score: o.on.size }
     },
   },

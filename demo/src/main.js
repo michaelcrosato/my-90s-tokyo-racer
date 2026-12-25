@@ -7,11 +7,14 @@ import { coupe, sedan, truck } from './cars.js'
 import { cabin, steering, HUB, TILT, RIM } from './cabin.js'
 import { Arms } from './arms.js'
 import { Panel } from './panel.js'
-import { Sim, SLOTS, NOBODY } from './sim.js'
+import { Sim, SLOTS, NOBODY, TABLE } from './sim.js'
+import { person } from './folk.js'
+import { FOLK } from './ways.js'
 import { Recorder, FAR } from './camera.js'
 import { Night } from './night.js'
 import { Rain } from './rain.js'
 import { TUBES } from './garage.js'
+import { Can } from './can.js'
 
 export async function start(canvas, opt = {}) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false })
@@ -24,8 +27,8 @@ export async function start(canvas, opt = {}) {
   const net = makeRoads(),
     world = makeWorld(net),
     atlas = await makeAtlas(),
-    dyn = new Float32Array(8 * 64 * 4),
-    dynTex = new THREE.DataTexture(dyn, 8, 64, THREE.RGBAFormat, THREE.FloatType)
+    dyn = new Float32Array(8 * TABLE * 4),
+    dynTex = new THREE.DataTexture(dyn, 8, TABLE, THREE.RGBAFormat, THREE.FloatType)
   dynTex.needsUpdate = true
   const panel = new Panel(),
     sh = makeShading({
@@ -86,6 +89,7 @@ export async function start(canvas, opt = {}) {
     for (let slot = first; slot < first + count; slot++) close.push([add(fine, sh.cars(slot), { frustumCulled: false, count: 1 }), slot])
     far[name] = add(model(false), sh.cars(SLOTS[name + 'Far'][0]), { frustumCulled: false, count: 2 })
   }
+  const folk = add(person(), sh.folk, { frustumCulled: false, count: FOLK, visible: false })
   const parts = world.chunks.map((g) => add(g, sh.world))
   // the shutter of the garage, h metres up
   const shutter = add(world.shutter, sh.world, { frustumCulled: false }),
@@ -121,7 +125,8 @@ export async function start(canvas, opt = {}) {
   )
   const sim = new Sim(net, dyn, sh),
     rec = new Recorder(renderer, scene, sh),
-    rain = new Rain(sh, add)
+    rain = new Rain(sh, add),
+    can = new Can(sim, panel)
   if (opt.N) rec.N = opt.N
   const start0 = new Date(1993, 9, 18, 2, 47, 11),
     two = (n) => String(n).padStart(2, '0'),
@@ -176,6 +181,7 @@ export async function start(canvas, opt = {}) {
       order()
       shutter.visible = sim.net.road(sim.me.s) === net.garage
       if (shutter.visible) flicker(sim.t)
+      can.step(dt)
       panel.step(dt, sh.u.glow.array)
       turnWheel(-sim.steer * 0.62)
       arms.step(dt, -sim.steer * 0.62, sim.reach?.at, sim.reach?.twist, sim.reach?.near, sim.reach?.from)
@@ -183,6 +189,7 @@ export async function start(canvas, opt = {}) {
       back.visible = Math.abs(sim.op.ay) + Math.atan(rec.view(sim.fov)[0]) > 1.2 || Math.abs(sim.op.ap) > 0.3
       for (const [mesh, slot] of close) mesh.visible = dyn[(slot * 8 + 7) * 4] !== NOBODY
       for (const name in far) far[name].count = sim.plain[name]
+      folk.visible = sim.lot.here
       dynTex.needsUpdate = true
       stamp()
     },
