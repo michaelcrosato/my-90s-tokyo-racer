@@ -18,6 +18,7 @@ export class Night {
     this.state = 'drive' // garage, start, wind, drive, held
     this.t = 0
     this.from = null // where the drive begins, and what the camcorder's clock says then
+    this.live = this.firm = false // a night with others goes on while you look at the dashboard; and in some there is no time to
     this.said = () => {} // somebody may want to know
   }
   get driving() {
@@ -46,6 +47,7 @@ export class Night {
   // somebody turns the key
   key() {
     if (this.state !== 'garage') return
+    this.nose = 0
     this.set('start')
   }
   // Enough of that: straight on to the road.
@@ -98,14 +100,14 @@ export class Night {
       return
     }
     // it wakes with a start and calms down; then, when there is room enough under the shutter, off
-    if (t < 3.15) {
+    if (t < 2.95) {
       S.rpm = 950 + 1500 * Math.exp(-(t - 1.36) * 2.4) * Math.min(1, (t - 1.32) * 12)
       S.bump = 0
       return S.still(dt)
     }
-    S.creep(dt, { steer: 0, wheel: 0, gas: 0.2 + 0.34 * soft((t - 3.15) / 1.4), brake: 0, shift: 0 })
+    S.creep(dt, { steer: 0, wheel: 0, gas: 0.27 + 0.4 * soft((t - 2.95) / 1.1), brake: 0, shift: 0 })
     const s = me.s - S.net.garage.from
-    if (s > SHUTTER - 2.3 && this.nose !== 1) {
+    if (s > SHUTTER - 2.3 && !this.nose) {
       this.nose = 1 // over the threshold, front wheels and back
       S.shake += 0.16
       events.push('sill')
@@ -171,10 +173,10 @@ export class Night {
 
   // ---------------------------------------------------------------- held
   hold(on = this.state === 'drive') {
-    if (on === (this.state === 'held') || (on && this.state !== 'drive')) return
+    if (on === (this.state === 'held') || (on && (this.state !== 'drive' || this.firm))) return
     const { sim: S, rec } = this.D
     S.jolt = Math.max(S.jolt, on ? 0.35 : 0.6)
-    rec.still = on ? 1 : 0
+    rec.still = on && !this.live ? 1 : 0
     S.events.push(on ? 'held' : 'play')
     this.set(on ? 'held' : 'drive')
   }
@@ -188,6 +190,11 @@ export class Night {
     else if (this.state === 'wind') {
       const gone = this.winding(dt)
       return [gone, gone * 0.92]
+    } else if (this.state === 'held' && this.live) {
+      // with others about, nothing can be held: the car looks after itself while you look for a switch
+      S.auto = true
+      S.idle = 99
+      S.step(dt)
     } else S.still(dt)
     return [dt, 0]
   }

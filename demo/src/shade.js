@@ -16,7 +16,7 @@ import {
   instanceIndex,
   screenCoordinate,
 } from 'three/tsl'
-import { ROWS } from './sim.js'
+import { ROWS, GHOSTS } from './sim.js'
 
 // ---------------------------------------------------------------- light, in real units
 // Lamps are in candela, surfaces in candela per square metre. The camera decides later what is "white".
@@ -69,7 +69,7 @@ fn cover(d: f32, t: f32, w: f32) -> f32 { return clamp((t + 0.5 * w - d) / w, 0.
 // the lamps of every other car, for the mirrors: white if its nose is towards us, red if not
 fn others(P: vec3f, R: vec3f, dynT: texture_2d<f32>, px: f32) -> vec3f {
   var c = vec3f(0.0);
-  for (var k = 0; k < ${ROWS}; k++) {
+  for (var k = 0; k < ${ROWS + GHOSTS}; k++) {
     let A = textureLoad(dynT, vec2i(0, k), 0); if (A.y < -400.0) { continue; } let F = textureLoad(dynT, vec2i(1, k), 0); let U = textureLoad(dynT, vec2i(4, k), 0).xyz; let S = cross(F.xyz, U); let nose = dot(F.xyz, R) < 0.0; let half = select(2.25, 3.2, A.w > 1.5);
     for (var q = -1; q < 2; q += 2) {
       let L = A.xyz + F.xyz * select(-half, half, nose) + U * 0.68 + S * 0.58 * f32(q) - P; let run = dot(L, R); if (run < 0.5) { continue; } let miss = sqrt(max(dot(L, L) - run * run, 0.0)); let r = 0.09 + run * px * 1.5;
@@ -209,8 +209,8 @@ const CARS = /* wgsl */ `
       if (inward) { alb = vec3f(0.010); rough = 0.9; seat = true; break; }
       let n1 = textureSampleLevel(noi, noiS, loc.xz * 0.7 + loc.y * 0.4, 0.0); let n2 = textureSampleLevel(noi, noiS, vec2f(loc.z * 0.9, loc.y * 2.3 + loc.x), 0.0);
       let dirt = (1.0 - smoothstep(0.10, 0.60, loc.y + 0.22 * (n1.x - 0.5))) * (0.55 + 0.6 * n2.y); let top = max(max(tint.r, max(tint.g, tint.b)), 0.02);
-      alb = mix(tint * (0.93 + 0.14 * n1.x) * (1.0 - 0.45 * ext.w), vec3f(0.060, 0.055, 0.048), 0.5 * dirt); rough = 0.46; f0 = 0.02 + 0.42 * top * ext.w * (1.0 - 0.7 * dirt); sheen = mix(vec3f(1.0), tint / top, ext.w);
-      coat = 0.045 * (1.0 - 0.8 * dirt); blur = 0.006 + 0.03 * dirt; ret = 0.006; break; }
+      alb = mix(tint * (0.93 + 0.14 * n1.x) * (1.0 - 0.45 * min(ext.w, 1.0)), vec3f(0.060, 0.055, 0.048), 0.5 * dirt); rough = 0.46; f0 = 0.02 + 0.42 * top * min(ext.w, 1.0) * (1.0 - 0.7 * dirt); sheen = mix(vec3f(1.0), tint / top, min(ext.w, 1.0));
+            coat = 0.045 * (1.0 - 0.8 * dirt); blur = 0.006 + 0.03 * dirt; ret = 0.006; if (ext.w > 1.5) { emi = tint * 1.5; } break; }
     case 31: { // glass lets some of the exposures straight through. Averaged, that is transparency, and nothing has to be sorted
       let nv = abs(dot(N, V)); var clear = dat.z * (1.0 - min(1.0, 0.05 + 1.7 * pow(1.0 - nv, 5.0)));
       if (dat.w > 0.5) { let w = max(dist * road.w, 0.0012); clear *= 1.0 - (1.0 - smoothstep(0.002, 0.005, w)) * 0.0012 / w * exp(-sq((fract(uv.y * 14.0) - 0.5) * 0.055 / w)) * step(0.07, uv.x) * step(uv.x, 0.93); } // the heating wires of a rear window
@@ -258,6 +258,7 @@ fn surface(P: vec3f, Nin: vec3f, uv: vec2f, dat: vec4f, tint: vec3f, loc: vec3f,
   var coat = 0.0; var blur = 0.0; var sheen = vec3f(1.0); var seat = false; var wheel = false; var through = 1.0;
   let pick = eye.x + (fract(f32(i32(at.x) & 3) * 0.7548 + f32(i32(at.y) & 3) * 0.5698 + time * 7.31) - 0.5) * 0.3 * eye.y;     // which share of the exposures this one belongs to
 
+  if (m >= 30 && m < 50 && ext.w > 1.5 && pick < 0.52) { discard; return vec4f(0.0); }     // a car from another tape: only half of the exposures have seen it
   switch (m) {
 ${cases}
     default: { alb = vec3f(0.1); }

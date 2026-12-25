@@ -1,0 +1,333 @@
+// Tries every control in the built page, with a stand-in controller, real keys, a mouse and fingers: node tools/controls.mjs
+// Nothing is drawn for it, so it needs no graphics card. It also takes the tape out, and looks at the words in three test languages.
+import { open } from './browser.mjs'
+const FILE = new URL('../night-tape.html', import.meta.url).href,
+  giveUp = setTimeout(() => {
+    console.log('✗ controls: gave up after two minutes')
+    process.exit(2)
+  }, 120000)
+const { browser, page: p, errors } = await open(FILE + '#hold&n=2', { width: 1200, height: 675 })
+let bad = 0,
+  good = 0
+const ok = (what, right, more = '') => {
+  if (right) good++
+  else {
+    bad++
+    console.log('✗ controls: ' + what, more)
+  }
+}
+await p.addInitScript(() => {
+  window.felt = []
+  window.pad = {
+    connected: true,
+    mapping: 'standard',
+    id: 'DualSense Wireless Controller (Vendor: 054c)',
+    index: 0,
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 18 }, () => ({ value: 0, pressed: false })),
+    vibrationActuator: { playEffect: async (kind, o) => window.felt.push(o) },
+  }
+  navigator.getGamepads = () => [window.pad]
+  window.BLIND = true
+})
+const load = async (query = '', hash = '#n=2') => {
+  await p.goto('about:blank')
+  await p.goto(FILE + query + hash)
+  await p.waitForFunction(() => document.body.dataset.ready === '1' || !document.querySelector('#msg').hidden, null, { timeout: 90000 })
+}
+const S = (f, a) => p.evaluate(f, a),
+  // a while, and at least three pictures, or a slow machine misses a short press
+  wait = async (ms) => {
+    await p.waitForTimeout(ms)
+    await S(
+      () =>
+        new Promise((done) => {
+          let n = 3
+          const f = () => (n-- ? requestAnimationFrame(f) : done())
+          f()
+        }),
+    )
+  },
+  until = (f, ms = 20000) =>
+    p.waitForFunction(f, null, { timeout: ms }).then(
+      () => true,
+      () => false,
+    ),
+  push = (i, v) => S(([i, v]) => (pad.buttons[i].value = v), [i, v]),
+  stick = (...axes) => S((a) => (pad.axes = a), axes),
+  press = async (i, ms = 60) => {
+    await push(i, 1)
+    await wait(ms)
+    await push(i, 0)
+    await wait(30)
+  },
+  at = () => S(() => D.dash.at),
+  state = () => S(() => D.night.state),
+  said = () => S(() => document.querySelector('#say').textContent),
+  hidden = (id) => S((id) => document.querySelector(id).hidden, id),
+  has = (f) => S(f)
+
+await load()
+await wait(100)
+ok('it opens in the garage with the engine off', (await state()) === 'garage' && (await has(() => D.sim.engine === 0 && D.sim.parked)))
+ok('and says what to do', (await said()).includes('Turn the key'), await said())
+// ---- a controller on the dashboard
+const all = await S(() => {
+  const all = ['key']
+  for (const n of all)
+    for (const way of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      D.dash.at = n
+      D.dash.move(...way)
+      if (!all.includes(D.dash.at)) all.push(D.dash.at)
+    }
+  D.dash.focus('key')
+  return all
+})
+ok('the cross gets everywhere', all.length === 13, all.join(' '))
+await press(13)
+ok('cross down: the hand leaves the key', (await at()) !== 'key')
+await S(() => D.dash.focus('cam'))
+await press(5)
+ok('R1 turns the dial', await has(() => D.dash.set.cam === 'film' && D.rec.device === 'film'))
+await press(4)
+ok('L1 turns it back', await has(() => D.dash.set.cam === 'tape'))
+await S(() => D.dash.focus('gears'))
+await press(0)
+ok('✕ on the lever: manual', await has(() => D.dash.set.gears === 'hand' && !D.sim.drive.auto))
+await press(0)
+await S(() => D.dash.focus('book'))
+await press(0)
+ok('the book opens', !(await hidden('#book')) && (await has(() => document.querySelectorAll('#rows li').length > 10)))
+await press(1, 150)
+ok('○: and closes', await hidden('#book'))
+await press(1)
+ok('○: back to the key', (await at()) === 'key')
+// ---- out
+await press(0)
+ok('✕: the engine starts', (await state()) === 'start')
+ok('and runs', await until(() => D.sim.engine === 1))
+await press(0)
+ok('✕ again: the tape is wound on', (await state()) === 'wind')
+ok('and then the road', await until(() => D.night.state === 'drive'))
+ok('the clock has moved on', await has(() => D.clock().getHours() === 2 && D.clock().getMinutes() === 47))
+ok('the hub hears that it has begun', await has(() => D.played === true))
+// ---- driving with it
+ok('it drives itself at first', await has(() => D.sim.auto))
+await push(7, 0.8)
+await wait(400)
+ok('R2: you drive, with no help on the wheel', await has(() => !D.sim.auto && D.sim.input.keys === false && D.sim.gas > 0.2))
+await stick(0.6, 0, 0, 0)
+await wait(400)
+ok('left stick: it turns', await has(() => D.sim.drive.r > 0.02))
+await stick(0, 0, 0, 0)
+const gear = await S(() => D.sim.drive.gear)
+await press(4)
+await wait(250)
+ok('L1: a gear down, by hand from now on', await S((g) => D.sim.drive.gear === g - 1 && !D.sim.drive.auto, gear))
+await press(5)
+await wait(250)
+ok('R1: and up', await S((g) => D.sim.drive.gear === g, gear))
+await press(13)
+ok('cross down: automatic', await has(() => D.sim.drive.auto))
+await stick(0, 0, 1, 0)
+await wait(500)
+ok('right stick: the head turns', await has(() => D.sim.op.turn > 1))
+await stick(0, 0, 0, 0)
+await S(() => {
+  D.sim.shake = 1
+  felt.length = 0
+})
+await wait(200)
+ok('a knock is felt in the hands', await has(() => felt.length > 0 && felt[0].strongMagnitude > 0.3))
+await press(12)
+ok('cross up: the radio', await has(() => D.dash.set.music > 0))
+await press(12)
+await press(3)
+await wait(100)
+ok('△: filmed from behind', await has(() => D.sim.view === 'behind'))
+await press(3)
+await push(7, 0)
+await press(9)
+ok(
+  'Options: held, and nothing moves',
+  (await state()) === 'held' &&
+    (await S(async () => {
+      const s = D.sim.me.s
+      await new Promise((r) => setTimeout(r, 250))
+      return D.sim.me.s === s && D.sim.me.v > 5
+    })),
+)
+await press(1)
+ok('○: and on', (await state()) === 'drive')
+await push(8, 1)
+await wait(40)
+await push(9, 1)
+await wait(150)
+await push(8, 0)
+await push(9, 0)
+await wait(100)
+ok('Create and Options together belong to the hub', (await state()) === 'drive' && (await hidden('#tape')))
+await S(() => {
+  D.sim.tape.mark('slide', 1, { n: 4 })
+  D.sim.tape.write(D.sim.tape.waiting)
+})
+await press(8, 150)
+ok(
+  'Create: the tape comes out, with something on it',
+  !(await hidden('#tape')) &&
+    (await has(() => document.querySelectorAll('#list li').length > 0 && document.querySelector('#word').textContent.length > 5)),
+)
+ok('its buttons say which button', await has(() => document.querySelector('#in kbd').textContent === '✕'))
+await press(0, 150)
+ok('✕: back in, and on', (await state()) === 'drive' && (await hidden('#tape')))
+// ---- keys
+await p.keyboard.down('w')
+await wait(400)
+ok('W: with keys the car helps with the bends', await has(() => D.sim.input.keys === true && D.sim.gas > 0.4))
+await p.keyboard.up('w')
+await p.keyboard.press('q')
+await wait(250)
+ok('Q: a gear by hand', await has(() => !D.sim.drive.auto))
+await p.keyboard.press('g')
+await wait(40)
+ok('G: automatic', await has(() => D.sim.drive.auto))
+await p.keyboard.press('Escape')
+await wait(40)
+ok('Esc: held', (await state()) === 'held' && (await said()).includes('Enter'), await said())
+await p.keyboard.press('ArrowLeft')
+await wait(40)
+ok('arrows move the hand', (await at()) !== 'key')
+await p.keyboard.press('Escape')
+await wait(40)
+ok('Esc: on', (await state()) === 'drive')
+// ---- a mouse. spot() looks for a thing in the picture, as a player would.
+const spot = (n) =>
+  S((n) => {
+    for (let y = 0.02; y < 1; y += 0.02)
+      for (let x = 0.02; x < 1; x += 0.0125) {
+        const under = (x, y) => D.dash.pick(D.rec.ray(x, y, D.sim.fov)).thing === n
+        if (!under(x, y)) continue
+        const mid = Array.from({ length: 40 }, (_, k) => x + k * 0.004).filter((x) => under(x, y + 0.012))
+        return [(mid.length ? (mid[0] + mid.at(-1)) / 2 : x) * innerWidth, (y + 0.012) * innerHeight]
+      }
+    return null
+  }, n)
+await p.mouse.move(600, 300)
+await p.mouse.down()
+await p.mouse.move(800, 300, { steps: 4 })
+await wait(400)
+ok('dragging turns the head', await has(() => D.sim.op.turn > 0.5))
+await p.mouse.up()
+await wait(700)
+await p.mouse.click(300, 640)
+await wait(900)
+ok('a click on the dashboard: held', (await state()) === 'held')
+const missing = []
+for (const n of ['key', 'music', 'lang', 'eject', 'cam', 'sound', 'shake', 'help', 'buzz', 'view', 'full', 'book'])
+  if (!(await spot(n))) missing.push(n)
+ok('everything is within the picture', !missing.length, missing.join(' '))
+let q = await spot('music')
+await p.mouse.move(...q)
+await wait(60)
+ok('the pointer moves the hand', (await at()) === 'music')
+await p.mouse.click(...q)
+await wait(60)
+const loud = await S(() => D.dash.set.music)
+ok('a click: the radio plays', loud > 0)
+await p.mouse.wheel(0, 120)
+await wait(60)
+ok('the wheel turns it down', (await S(() => D.dash.set.music)) === loud - 1)
+await S(() => {
+  D.dash.set.music = 0
+  D.dash.apply()
+})
+await p.mouse.click(...(await spot('eject')))
+await wait(150)
+ok('eject: the card', !(await hidden('#tape')))
+await p.click('#new')
+await wait(200)
+ok('a new tape: the garage again', (await state()) === 'garage')
+await p.mouse.click(...(await spot('key')))
+await wait(100)
+ok('a click on the key: off it goes', (await state()) === 'start')
+await p.keyboard.press('Enter')
+await until(() => D.night.state === 'drive')
+// ---- fingers
+const cdp = await p.context().newCDPSession(p),
+  touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id = 0]) => ({ x, y, id })) })
+await touch('touchStart', [400, 300])
+await wait(150)
+ok('a finger: you drive, with help', await has(() => !D.sim.auto && D.sim.input.keys === true && D.sim.input.gas > 0))
+await touch('touchMove', [470, 300])
+await wait(300)
+ok('to the right: it steers right', await has(() => D.sim.input.steer > 0.3))
+await touch('touchMove', [400, 420])
+await wait(150)
+ok('down: it brakes', await has(() => D.sim.input.brake > 0.5))
+await touch('touchMove', [400, 300])
+await touch('touchStart', [400, 300], [800, 300, 1])
+await touch('touchMove', [400, 300], [950, 300, 1])
+await wait(350)
+ok('a second finger looks around', await has(() => D.sim.op.turn > 0.4 && !D.sim.auto))
+await touch('touchEnd')
+await wait(1700)
+ok('let go: it drives itself', await has(() => D.sim.auto))
+await touch('touchStart', [300, 640])
+await wait(30)
+await touch('touchEnd')
+await wait(700)
+ok('a tap on the dashboard: held', (await state()) === 'held' && (await said()).includes('Tap'), await said())
+await touch('touchStart', await spot('key'))
+await wait(30)
+await touch('touchEnd')
+await wait(100)
+ok('a tap on the key: on', (await state()) === 'drive')
+ok('what is set is kept', await has(() => JSON.parse(localStorage.getItem('night-tape.set')).cam === 'tape'))
+// ---- the words, in languages that only exist to find mistakes
+for (const [lang, right] of [
+  ['en-XA', /^\[.*\]$/su],
+  ['zh-XC', /\p{Script=Han}/u],
+  ['ar-XB', /\p{Script=Arabic}/u],
+]) {
+  await load('?lang=' + lang, '#n=2&road')
+  const seen = await S(() => {
+    const T = D.sim.tape,
+      texts = [],
+      all = (where) => {
+        for (const e of document.querySelectorAll(where))
+          if (e.textContent.trim()) texts.push([e.dir || e.closest('[dir]')?.dir, e.textContent.trim()])
+      }
+    for (const [k, o] of [
+      ['pass', { n: 1, who: 'taxi' }],
+      ['slide', { n: 4 }],
+      ['knock', { who: 'truck' }],
+    ]) {
+      T.last = {}
+      T.waiting = null
+      T.mark(k, 0.5, o)
+      T.write(T.waiting)
+    }
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT' }))
+    all('#way small, #list li > span > small, #word, .do span')
+    texts.push(...[...document.querySelectorAll('#list li > span')].map((e) => [e.closest('[dir]').dir, e.firstChild.textContent]))
+    dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
+    D.dash.press('book')
+    all('#rows li > :last-child, #notes p, #how, #shut span')
+    return texts
+  })
+  const odd = seen.filter(([dir, s]) => !right.test(s) || dir !== (lang === 'ar-XB' ? 'rtl' : 'ltr'))
+  ok(`every word comes from the list (${lang})`, seen.length > 20 && !odd.length, JSON.stringify(odd.slice(0, 4)))
+}
+await load('?lang=pt-PT', '#n=2')
+ok('a neighbouring language is good enough', await has(() => document.documentElement.lang === 'pt-BR'))
+const loudErrors = [...errors].filter((e) => !/AudioContext/.test(e)) // browsers complain about sound before the first touch
+ok('nothing in the console', !loudErrors.length, loudErrors.join(' | '))
+clearTimeout(giveUp)
+console.log(bad ? `✗ controls: ${bad} of ${good + bad} went wrong` : `✓ controls: all ${good} do what they should`)
+await browser.close()
+process.exit(bad ? 1 : 0)

@@ -1,4 +1,5 @@
 import { t, labels } from './lang.js'
+import { BOX } from './osd.js'
 
 // Whatever you have in your hands: a controller, a keyboard with a mouse, or a phone. They all do the same things, and the prompts
 // follow the one you used last. What they do depends on where you are: `drive`, `dash` (the garage, or the tape held), `watch` (the car
@@ -87,7 +88,7 @@ export class Hands {
       ?.getLayoutMap?.()
       .then((m) => (this.layout = m))
       .catch(() => {})
-    labels((a) => this.label(a))
+    labels((a) => BOX[0] + this.label(a).replace(/ /g, '\u00a0') + BOX[1])
     this.listen()
   }
   use(what) {
@@ -281,7 +282,11 @@ export class Hands {
       finger = e.pointerType === 'touch' || e.pointerType === 'pen'
     this.use(finger ? 'touch' : 'keys')
     on.awake(true)
-    this.stage.setPointerCapture?.(e.pointerId)
+    try {
+      this.stage.setPointerCapture(e.pointerId)
+    } catch {
+      /* it has gone again already */
+    }
     const p = { id: e.pointerId, finger, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), far: 0, mode }
     if (mode === 'dash') {
       const { thing, low } = this.under(e)
@@ -290,7 +295,8 @@ export class Hands {
       if (thing) on.dash.focus(thing, false)
     }
     // the first finger drives, the second one looks around
-    p.job = mode === 'drive' ? (finger && ![...this.touch.values()].some((q) => q.job === 'drive') ? 'drive' : 'look') : mode
+    p.job =
+      mode === 'drive' ? (finger && !on.job()?.looks && ![...this.touch.values()].some((q) => q.job === 'drive') ? 'drive' : 'look') : mode
     this.touch.set(e.pointerId, p)
   }
   drag(e) {
@@ -325,6 +331,7 @@ export class Hands {
       { on } = this
     if (!p) return
     this.touch.delete(e.pointerId)
+    on.awake(true) // for a browser it is only a touch once the finger is up again, and before that there is no sound
     if (p.job === 'drive') this.lifted = performance.now()
     if (p.job === 'look') this.head = [0, 0]
     const tap = !lost && p.far < 12 && performance.now() - p.t < 450
@@ -497,9 +504,9 @@ export class Hands {
     I.steer = steer
     I.gas = gas
     I.brake = brake
-    I.keys = on.dash.helped
+    I.keys = on.job()?.help ?? on.dash.helped
     s.head = head
-    s.hold = look ? 'speed' : null
+    s.hold = look ? 'speed' : (on.job()?.hold ?? null)
     s.patience = this.last === 'touch' ? 1.2 : 9
     if (this.last === 'pad' && driving) this.feel(now)
   }

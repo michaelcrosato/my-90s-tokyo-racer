@@ -308,12 +308,14 @@ export class Dash {
     const s = this.set,
       n = this.at,
       touch = this.hooks.hands() === 'touch',
+      num = (v) => new Intl.NumberFormat(lang).format(v),
       two = (v) => (dir === 'rtl' ? '▶ ' + v + ' ◀' : '◀ ' + v + ' ▶')
-    if (n === 'key') return [{ text: t((this.D.night.state === 'garage' ? 'key.start' : 'key.go') + (touch ? '.touch' : '')) }]
+    if (n === 'key')
+      return [{ text: this.D.night.state === 'garage' ? t(touch ? 'key.start.touch' : 'key.start') : t(touch ? 'key.go.touch' : 'key.go') }]
     const value = {
       cam: () => t('set.cam.' + s.cam),
-      sound: () => (s.sound ? String(s.sound) : t('set.off')),
-      music: () => (s.music ? String(s.music) : t('set.off')),
+      sound: () => (s.sound ? num(s.sound) : t('set.off')),
+      music: () => (s.music ? num(s.music) : t('set.off')),
       shake: () => t('set.shake.' + SHAKE[s.shake]),
       lang: () => nameOf(lang),
       help: () => t(this.helped ? 'set.on' : 'set.off'),

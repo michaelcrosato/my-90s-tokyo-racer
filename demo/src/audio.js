@@ -103,7 +103,9 @@ export class Sound {
       o.connect(g(a, wow.delayTime))
       o.start()
     }
-    const lp = f('lowpass', 6200, 0.6, taped),
+    // what the microphone heard, on its way from the tape. Wound on, the tape says something else.
+    this.heard = g(1, taped)
+    const lp = f('lowpass', 6200, 0.6, this.heard),
       lp2 = f('lowpass', 7000, 0.6, lp)
     wow.connect(lp2)
     const clip = shape(1.6)
@@ -417,12 +419,13 @@ export class Sound {
       top = Math.max(car, music, 0.001)
     if (music && !this.wave) this.radio()
     set(this.out.gain, 0.85 * Math.max(car, music), 0.08)
-    set(this.bus.gain, (car / top) * (1 - 0.93 * wind), 0.04)
+    set(this.heard.gain, 1 - 0.97 * wind, 0.03)
+    set(this.bus.gain, car / top, 0.04)
     set(this.hiss.gain, (0.01 * car) / top)
-    set(this.search.gain, (0.3 * wind * car) / top, 0.04)
-    set(this.hum.gain, sim.parked && inside ? 0.05 : 0, 0.3)
+    set(this.search.gain, (1.15 * wind * car) / top, 0.04)
+    set(this.hum.gain, sim.parked && inside ? 0.018 : 0, 0.3)
     set(this.taped.gain, device === 'none' ? 0 : 0.42, 0.05)
-    set(this.direct.gain, device === 'none' ? 1 : 0, 0.05)
+    set(this.direct.gain, device === 'none' ? 1 - 0.97 * wind : 0, 0.05)
     set(this.whirr.gain, device === 'film' ? (0.1 * car) / top : 0, 0.05)
     set(this.fire.playbackRate, rpm / 3000, 0.02)
     set(this.eng.gain, runs < 0.9 ? 0 : 0.1 + 0.26 * gas + rpm * 0.000012, 0.05)
@@ -443,7 +446,7 @@ export class Sound {
       // under the ground there is hardly anything to receive
       const gone = inside ? sim.tun : 1,
         flicker = 0.5 + 0.5 * Math.sin(sim.t * 7.3) * Math.sin(sim.t * 2.9)
-      const k = (music / top) * (1 - 0.93 * wind)
+      const k = music / top
       set(this.speaker.gain, k * 0.95 * (1 - gone * (0.74 + 0.2 * flicker)), 0.1)
       set(this.wave.gain, k * (0.004 + 0.05 * gone * (0.6 + 0.4 * flicker)), 0.1)
     }

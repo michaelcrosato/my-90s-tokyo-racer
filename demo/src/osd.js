@@ -128,7 +128,14 @@ const MARKS = {
     [-8, '08'],
   ],
 }
-const cut = (s) => [...s.normalize('NFD')]
+// what is on a button is set in a box: it comes between these two marks
+export const BOX = ['\u0001', '\u0002'],
+  plain = (s) => s.replace(/[\u0001\u0002]/g, '')
+const cut = (s) => [
+  ...plain(s)
+    .replace(/\u00a0/g, ' ')
+    .normalize('NFD'),
+]
 // can these letters write all of it?
 export const blocky = (s) => cut(s).every((c) => F[c] || MARKS[c])
 
@@ -190,7 +197,8 @@ export class Deck {
       const up = text.toLocaleUpperCase(lang)
       if (blocky(up)) {
         // whole words on each row
-        let w = 2.9 * u * size
+        // whole dots, or there would be seams between them
+        const w = Math.max(1, Math.round(2.9 * u * size))
         const room = (right - left) / w
         const rows = ['']
         for (const word of up.split(' ')) {
@@ -198,12 +206,32 @@ export class Deck {
           if (dots(next) > room && rows.at(-1)) rows.push(word)
           else rows[rows.length - 1] = next
         }
+        const h = Math.max(1, Math.round(3.1 * u * size)),
+          ink = dim ? 'rgba(255,255,255,0.72)' : '#fff'
         for (const r of rows) {
-          block_letters(g, r, left, y, w, 3.1 * u * size, dim ? 'rgba(255,255,255,0.72)' : '#fff')
+          let x = Math.round(left)
+          y = Math.round(y)
+          for (const part of r.split(/(\u0001[^\u0002]*\u0002)/)) {
+            if (!part) continue
+            const long = dots(part) * w
+            if (part[0] === BOX[0]) {
+              // black on white, like the menus of the time
+              g.fillStyle = 'rgba(6,6,6,0.92)'
+              g.fillRect(x - w * 0.5, y - h * 2.5, long + w * 4, h * 12)
+              g.fillStyle = ink
+              g.fillRect(x, y - h * 2, long + w * 3, h * 11)
+              block_letters(g, part, x + Math.round(w * 1.5), y, w, h, '#0a0a0a', null)
+              x += long + w * 4.25
+            } else {
+              block_letters(g, part, x, y, w, h, ink)
+              x += long + w * 1.25
+            }
+          }
           y += 31 * u * size
         }
       } else {
-        const px = 25 * u * size
+        const px = 25 * u * size,
+          words = plain(text)
         g.font = `700 ${px}px ${SANS}`
         g.textBaseline = 'alphabetic'
         g.direction = dir
@@ -211,8 +239,8 @@ export class Deck {
         g.lineJoin = 'round'
         const seg =
           typeof Intl.Segmenter === 'function'
-            ? [...new Intl.Segmenter(lang, { granularity: 'word' }).segment(text)].map((s) => s.segment)
-            : text.split(/(?<= )/)
+            ? [...new Intl.Segmenter(lang, { granularity: 'word' }).segment(words)].map((s) => s.segment)
+            : words.split(/(?<= )/)
         const rows = ['']
         for (const s of seg) {
           if (g.measureText(rows.at(-1) + s).width > right - left && rows.at(-1).trim() && /[\p{L}\p{N}]/u.test(s)) rows.push('')

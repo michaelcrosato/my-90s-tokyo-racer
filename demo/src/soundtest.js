@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { makeRoads } from './roads.js'
 import { Sim } from './sim.js'
 import { Sound } from './audio.js'
+import { Night } from './night.js'
 // drives for a while with no picture at all and returns what the microphone heard
 window.hear = async (secs, o = {}) => {
   const sr = 44100,
@@ -30,14 +31,21 @@ window.hear = async (secs, o = {}) => {
     if (!o.keep) sim.events.length = 0
   }
   const snd = new Sound(C),
-    log = []
-  if (o.radio) await snd.radio(true)
+    log = [],
+    rec = { search: 0 },
+    // o.garage: the whole beginning, with the key turned after so many seconds
+    night = o.garage && new Night({ sim, rec, panel: { put() {} }, roll() {} })
+  night?.park?.()
+  if (o.radio) await snd.radio()
   const step = o.dt || 1 / 60
   const tick = () => {
     if (o.drive) Object.assign(sim.input, o.drive(sim.t))
-    sim.step(step)
+    if (night) {
+      if (night.state === 'garage' && C.currentTime > o.garage) night.key()
+      night.step(step)
+    } else sim.step(step)
     for (const e of sim.events) log.push([+C.currentTime.toFixed(2), e])
-    snd.update(sim, o.device || 'tape', true)
+    snd.update(sim, o.device || 'tape', { car: o.car ?? 1, music: o.radio ? 1 : 0, wind: night?.state === 'wind' ? rec.search : 0 })
   }
   tick()
   for (let t = step; t < secs - 0.02; t += step)

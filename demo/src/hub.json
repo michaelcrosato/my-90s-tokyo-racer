@@ -1,0 +1,34 @@
+{
+  "release": "demo",
+  "name": "Night Tape",
+  "tagline": "A night drive in 1993",
+  "description": "Turn the key in an underground garage and drive Tokyo's expressways at night, as a camcorder would have caught them in 1993. No race and no menu: a car with weight, and a tape that remembers.",
+  "theme": "#e5452f",
+  "both": {
+    "hub:catalogue": "1",
+    "hub:tags": "3d, first-person, third-person, vehicles, physics, exploration, cozy, retro, procedural, touch, gamepad",
+    "hub:controls": "WASD, arrows or left stick to drive; Space to brake; Q/E or LB/RB for gears; Mouse or right stick to look; Esc to pause; T for the tape; R for the radio",
+    "hub:webgpu": "required",
+    "hub:play-start": "1",
+    "hub:dualsense": "light bar, adaptive triggers, haptics"
+  },
+  "demo": {
+    "hub:type": "Tech demo",
+    "hub:genre": "Graphics",
+    "hub:session": "0"
+  },
+  "game": {
+    "hub:type": "Game",
+    "hub:genre": "Simulation",
+    "hub:session": "1",
+    "hub:session-players": "1-4",
+    "hub:session-mode": "ghost",
+    "hub:multiplayer": "parallel 1-4, ghost 2-4, moments 1-4",
+    "hub:players": "1-4",
+    "hub:session-minutes": "5",
+    "hub:session-goal": "The most moments on your tape: calm ones or wild ones",
+    "hub:session-howto": "Left stick or A/D to steer; R2 or W to go; L2 or S to brake",
+    "hub:session-goal-moments": "Do what the tape asks for, before the time runs out",
+    "hub:session-minutes-moments": "2"
+  }
+}

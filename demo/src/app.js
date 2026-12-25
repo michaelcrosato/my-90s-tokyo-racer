@@ -3,7 +3,9 @@ import { Sound } from './audio.js'
 import { Dash } from './dash.js'
 import { Hands } from './input.js'
 import { t, lang, dir, fillPage } from './lang.js'
+import { plain } from './osd.js'
 import { words, place, way, verdict, SIGNS } from './tape.js'
+import { joining, Together, Alone } from './together.js'
 
 const $ = (s) => document.querySelector(s),
   q = new URLSearchParams(location.hash.slice(1)),
@@ -14,6 +16,7 @@ let D,
   dash,
   hands,
   snd = null,
+  others = null, // a night with others, or one of the short jobs
   last = 0,
   acc = 0,
   shown = 0,
@@ -47,7 +50,7 @@ const tag = (name, text, cls) => {
 const mode = () => {
   if (paper) return 'paper'
   const s = D.night.state
-  return s === 'drive' ? 'drive' : s === 'start' || s === 'wind' ? 'watch' : 'dash'
+  return others?.over ? 'watch' : s === 'drive' ? 'drive' : s === 'garage' || s === 'held' ? 'dash' : 'watch'
 }
 
 // ---------------------------------------------------------------- sound
@@ -64,6 +67,7 @@ const voice = () => {
 }
 const loud = () => {
   const s = dash.set
+  if (others?.over) return { car: 0, music: 0 }
   return {
     car: (s.sound / 7) ** 1.2 * (hub()?.effects ?? 1),
     music: (s.music / 6) ** 1.4 * (hub()?.music ?? 1),
@@ -76,6 +80,23 @@ const mute = () => {
   s.sound = s.sound ? 0 : dash.quiet || 7
   dash.apply()
   dash.keep()
+}
+
+// The lamps of the road as they pass over your hands, for the light bar of a DualSense: orange, white, and dark in between.
+const lamp = () => {
+  const { sim, world, net } = D,
+    L = world.lampTex.image.data,
+    n = world.nLamps,
+    s = sim.me.s,
+    first = world.cellTex.image.data[Math.max(0, Math.floor((s + 178) / 10)) * 4],
+    p = net.pos(s, sim.me.d, 1),
+    out = [0.07, 0.035, 0.008].map((v) => v * sim.lit)
+  for (let i = first; i < Math.min(n, first + 24) && L[(n + i) * 4 + 3] < s + 22; i++) {
+    const k = i * 4,
+      e = L[k + 3] / (90 + (L[k] - p[0]) ** 2 + (L[k + 1] - p[1]) ** 2 + (L[k + 2] - p[2]) ** 2)
+    for (let c = 0; c < 3; c++) out[c] += (L[(2 * n + i) * 4 + c] * e) / 16
+  }
+  return out
 }
 
 // ---------------------------------------------------------------- the window
@@ -178,6 +199,7 @@ const pick = (i) => {
   write(cards[open], cards.first + open)
 }
 function eject() {
+  if (others) return // that tape belongs to everybody
   const past = shelf(),
     mine = D.sim.tape.card()
   cards = [...past, mine].slice(-12)
@@ -232,7 +254,7 @@ function renew() {
 }
 // The tape stays in the camera. Whoever comes back tomorrow finds it, and the road, where they left them.
 const leave = () => {
-  if (!D || (!D.night.driving && D.night.state !== 'held')) return
+  if (others || !D || (!D.night.driving && D.night.state !== 'held')) return
   if (D.sim.tape.m < 200) return
   store(LEFT, { tape: D.sim.tape.pack(), S: D.sim.me.s, d: D.sim.me.d, clock: D.sim.t + D.sim.hour })
 }
@@ -246,8 +268,9 @@ const back = () => {
     sim.tape.fresh()
     return {}
   }
-  const r = net.road(o.S)
-  return { S: net.roads.includes(r) && o.S < r.from + r.L ? o.S : undefined, clock: Math.max(0, o.clock) }
+  const r = net.road(o.S),
+    there = net.roads.includes(r) && o.S >= r.from && o.S < r.from + r.L
+  return { clock: Math.max(0, o.clock), ...(there ? { S: o.S } : {}) }
 }
 
 // ---------------------------------------------------------------- the car's book: what does what
@@ -260,7 +283,7 @@ const manual = () => {
           ['steer', 'steer'],
           ['gas', 'gas'],
           ['brake', 'brake'],
-          ['look', 'look'],
+          ['look', pad ? 'look' : 'mouse'],
           ['down up', 'gears'],
           ['auto', 'auto'],
           ['speed', 'speed'],
@@ -331,6 +354,8 @@ const titles = () => {
     hints = () => [...HINTS[hands.last], 'self'].map((h) => ({ text: t('hint.' + h) }))
   let lines = []
   if (paper) lines = []
+  else if (others?.words) lines = others.words.map((text, i) => ({ text, size: i ? 1 : 1.15 }))
+  else if (others) lines = n.state === 'held' ? dash.words() : []
   else if (n.state === 'garage') lines = [...(n.t < 4 ? big(t('deck.play') + ' ▶') : []), ...dash.words()]
   else if (n.state === 'start') lines = n.t > 1.4 ? hints() : []
   else if (n.state === 'wind') lines = [...big('▶▶'), ...hints()]
@@ -338,8 +363,14 @@ const titles = () => {
   else if (n.t < 2.4) lines = big(t('deck.play') + ' ▶')
   D.rec.say(lines, { lang, dir })
   // and for those who listen to a screen
-  const text = n.driving ? '' : lines.map((l) => l.text).join(' ')
+  const text = n.driving ? '' : plain(lines.map((l) => l.text).join(' '))
   if (text !== titles.was) $('#say').textContent = titles.was = text
+}
+
+const draw = (dt, open) => {
+  if (globalThis.BLIND) return // some tests have no use for a picture
+  D.shoot(dt, open)
+  D.show()
 }
 
 // takes as many exposures as this graphics card has time for, and no more
@@ -370,6 +401,7 @@ function picture(now, el) {
     D.advance(T, (dt) => {
       gone = D.night.step(dt)
       dash.step(dt)
+      others?.step(dt)
     })
     acc -= T
     steps++
@@ -378,8 +410,8 @@ function picture(now, el) {
   late += ((steps > 1 ? 1 : 0) - late) * 0.04
   titles()
   const t0 = performance.now()
-  D.shoot(...gone)
-  D.show()
+  draw(...gone)
+  others?.drawn?.()
   shown++
   if (!busy) {
     busy = true
@@ -469,9 +501,10 @@ function loop(now) {
     tape: () => (paper ? hold(null) : mode() === 'watch' ? null : eject()),
     paper: reading,
     skip: () => D.night.skip(),
+    job: () => others?.job?.it,
     scroll: (y) => ($('#' + paper).scrollTop += y),
     zoom: (k) => (D.sim.tele = Math.min(4, Math.max(1, (D.sim.tele || 1) * k))),
-    lamp: () => [0.5, 0.3, 0.1],
+    lamp,
     full,
     mute,
     info: () => {
@@ -527,18 +560,25 @@ function loop(now) {
   document.addEventListener('fullscreenchange', () => dash.apply())
   setInterval(leave, 10000)
   // The first picture takes a moment, because the graphics card has to learn all of this first: the garage, and the road behind it.
-  if (q.has('hold') || q.has('road')) D.night.road()
+  const dealt = joining && (await joining)
+  if (dealt) {
+    others = D.others = new Together(D, dealt, {
+      start: voice,
+      end: () => setTimeout(() => snd?.c.suspend(), 400),
+    })
+  } else if (q.has('play')) others = D.others = new Alone(D, q.get('play'))
+  else if (q.has('hold') || q.has('road')) D.night.road()
   else D.night.park(back())
   D.advance(1 / 60, (dt) => {
     D.night.step(dt)
     dash.step(dt)
   })
-  D.shoot(1 / 60)
-  D.show()
+  draw(1 / 60)
   await dev.queue.onSubmittedWorkDone()
   $('#load').hidden = true
   document.body.dataset.ready = '1'
   if (q.has('hold')) return
   since = last = performance.now()
+  if (dealt) others.ready()
   requestAnimationFrame(loop)
 })()

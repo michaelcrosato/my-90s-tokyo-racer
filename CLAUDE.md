@@ -1,6 +1,6 @@
 # Working in this repo
 
-A driving game in 1990s Tokyo that should look filmed, not rendered. So far there is only `demo/`: four expressways at night, a car with weight, and a tape that remembers the drive. `README.md` says how to run and build it. `demo/NOTES.md` says how the picture is made and what went wrong on the way: read it before changing the look.
+A driving game in 1990s Tokyo that should look filmed, not rendered. So far there is only `demo/`, called Night Tape: a garage with a dashboard that is the menu, four expressways at night, a car with weight, and a tape that remembers the drive. `README.md` says how to run and build it. `demo/NOTES.md` says how the picture is made and what went wrong on the way: read it before changing the look.
 
 ## Rules
 
@@ -9,12 +9,16 @@ A driving game in 1990s Tokyo that should look filmed, not rendered. So far ther
 - **Change `demo/src/`, never `demo/night-tape.html`.** `npm run build` writes that page. Commit both together.
 - **Measure the look, don't trust your eye.** Compare the same spots in a still and in the demo, in numbers (NOTES, *What mattered most*). The first versions looked right and were twice too bright.
 - **It is about driving, not racing.** The owner wants cruising: no race, no opponent to beat, no score, points or messages on the screen while driving, apart from the camcorder's own `INDEX`. What the tape remembers is only read once it is taken out. Music stays off until somebody switches the radio on.
-- **Everything is made by code**: no outside models, photos or sounds. What does come from others brings its licence along (`demo/src/OFL.txt`, and the notices in the built page).
+- **No menu.** It starts and stays in the cockpit, and what you see is what there is to use: a setting is a thing on the dashboard (`THINGS` in `demo/src/panel.js`), a prompt is what the video deck writes. No HTML buttons over the picture; only the tape's card and the car's book are pages.
+- **The picture fills the window at every shape,** and every control works with a controller, with keys and a mouse, and by touch.
+- **Every word players read goes into `demo/src/lines.json`**, as a whole sentence, and into all nine files in `demo/src/translations/`.
+- **With others only what 52in1's session protocol calls parallel, ghost and challenges:** no split screen, no versus, no shared world.
+- **Everything is made by code**: no outside models, photos or sounds. What does come from others brings its licence along (`demo/src/OFL.txt`, `demo/src/aihub/`, and the notices in the built page).
 - Work on `main`, and push each finished change.
 
 ## Checks
 
-In `demo/`: `npm run build`, then `npm run check` and `npm test`, about a minute each. The check opens the page, draws with all three cameras and once over the back seat, takes the tape out, and fails on an error in the console or a picture without lamps in it. It uses the graphics card if it can reach one, and software if not. The tests need no picture: a road test of the car against figures of the time, and a night in fast forward in which nobody may hit anything. After a change to the roads, also run `node tools/map.mjs`. After a change to the look, also look at a picture (`tools/shot.mjs`, or `tools/car.mjs` for one car from any side) and at a few seconds in motion (`tools/film.mjs`).
+In `demo/`: `npm run build`, then `npm run check` and `npm test`, about a minute each. The check opens the page, draws with all three cameras, over the back seat, in the garage and upright, tries every control, and fails on an error in the console or a picture without lamps in it. It uses the graphics card if it can reach one, and software if not. The tests need no picture: the words in ten languages, a road test of the car against figures of the time, and a night in fast forward in which nobody may hit anything. After a change to `together.js` or `rounds.js`, also run the hub's own test (`scripts/hub-check.mjs` in 52in1) on `.build/night-tape.blind.html`. After a change to the roads, also run `node tools/map.mjs`. After a change to the look, also look at a picture (`tools/shot.mjs`, or `tools/car.mjs` for one car from any side) and at a few seconds in motion (`tools/film.mjs`).
 
 A Claude Code cloud session is ready for this from the start: `.claude/hooks/session-start.sh` installs the packages, puts Node 24 first and points `CHROME` at the browser that is already there, so there is no browser to download.
 

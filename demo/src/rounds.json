@@ -1,0 +1,17 @@
+{
+  "exit": { "kind": "moment", "verb": "escape", "seconds": 10, "goal": "Get over to the left and take the road that leaves", "label": "exits", "target": 1 },
+  "tower": { "kind": "moment", "verb": "find", "seconds": 11, "goal": "Look around until you find the red tower", "label": "finds", "target": 1 },
+  "thread": { "kind": "moment", "verb": "dodge", "seconds": 10, "goal": "Pass three cars without touching one", "label": "cars", "target": 3 },
+  "needle": { "kind": "moment", "verb": "balance", "seconds": 13, "goal": "Hold the needle at 100 km/h for five seconds", "label": "seconds", "target": 5 },
+  "barrels": { "kind": "moment", "verb": "stop", "seconds": 9, "goal": "Stop less than ten metres from the barrels", "label": "stops", "target": 1 },
+  "sideways": { "kind": "moment", "verb": "drift", "seconds": 13, "goal": "Slide sideways for one and a half seconds in all", "label": "seconds", "target": 1.5 },
+  "level": { "kind": "moment", "verb": "catch", "seconds": 14, "goal": "Catch the other coupe and stay beside it for 2 seconds", "label": "seconds", "target": 2 },
+  "stuck": { "kind": "moment", "verb": "steer", "seconds": 12, "goal": "The gas is stuck. Keep off the walls", "label": "seconds", "target": 12 },
+  "fast": { "kind": "moment", "verb": "reach", "seconds": 10, "goal": "Reach 160 km/h in the tunnel", "label": "kmh", "target": 160 },
+  "reel": { "kind": "short", "verb": "collect", "seconds": 150, "goal": "Put as many moments on the tape as you can", "label": "moments", "target": 4 },
+  "calm": { "kind": "short", "verb": "steer", "seconds": 150, "goal": "Touch nothing, and never drop below 80 km/h", "label": "seconds", "target": 150 },
+  "bridge": { "kind": "medium", "verb": "reach", "seconds": 300, "goal": "Cross the big bridge and get back to the loop", "label": "km", "target": 7.4 },
+  "cassette": { "kind": "medium", "verb": "collect", "seconds": 300, "goal": "Put as many moments on the tape as you can", "label": "moments", "target": 8 },
+  "roads": { "kind": "long", "verb": "reach", "seconds": 600, "goal": "Drive on all four roads in one night", "label": "roads", "target": 4 },
+  "night": { "kind": "long", "verb": "collect", "seconds": 600, "goal": "Put as many moments on the tape as you can", "label": "moments", "target": 16 }
+}
