@@ -1,4 +1,5 @@
 import { FOLK, FOLK_ROW, WAYS, HAS, drop } from './ways.js'
+import { way_out, HALF, WIDE, STEP } from './turns.js'
 
 // Who is at the parking area tonight, and what goes on there. You stay in your car: you pull in, and after a moment the engine is off and
 // the window down. Somebody brings a coffee, a friend backs into a bay, engines are looked at, and sooner or later a patrol car rolls
@@ -68,9 +69,9 @@ const PARKED = [
   [3, 29.4, 2, 2, SILVER, 'lit'],
 ]
 // ways to drive here: places every quarter of a metre, as [at, d, which way the nose points]
-const STEP = 0.25,
-  TURN = 5.6,
+const TURN = 5.6,
   AISLE = 1.2,
+  KERBSIDE = -6.45,
   line = (a, b, psi = 0) => {
     const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP))
     return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n, psi])
@@ -190,10 +191,10 @@ export class Lot {
     this.away = 0
     this.convoy = []
     this.rest = this.guest = null
-    this.leaving = false
+    this.leaving = this.off = false // is your car on its way home by itself, and has it set off?
     this.calm = this.quick = 0
     this.stop = this.left = this.eye = this.nth = undefined
-    sim.friend.psi = undefined
+    Object.assign(sim.friend, { psi: undefined, kerb: false })
     for (const c of this.cars) {
       const i = sim.cars.indexOf(c)
       if (i > 0) sim.cars.splice(i, 1)
@@ -337,44 +338,49 @@ export class Lot {
     return { d: -1.72 - 4.73 * sm(this.stop - 52, this.stop - 14, at), v: Math.min(v, Math.sqrt(2 * 0.9 * Math.max(0, far))), far }
   }
 
-  // Left alone in a bay it gets out of there as the others do: nose first if it points at the aisle, and otherwise backwards.
+  // Left alone all askew when it is time to go, or stuck, it gets out of there as anybody would. From the lane on it knows the way.
   leads(dt) {
-    const { me, drive: D, auto } = this.sim
-    if (me.way && !auto) {
-      // somebody has woken up
+    const { me, drive: D, auto, friend, net } = this.sim
+    if (me.way && (!auto || me.idle > 8)) {
+      // somebody has woken up; or there is no getting through, and it has to think again
       me.way = null
       D.u = me.v
       return false
     }
     if (!me.way) {
-      if (!this.leaving || !auto || me.d < 4.5 || Math.abs(Math.abs(me.psi) - Q) > 0.7) return false
-      const at = this.at(me),
-        backwards = me.psi > 0,
-        far = me.d - AISLE - TURN,
-        P = out(at)
-          .map(([a, d, psi]) => (backwards ? [2 * at - a, d, -psi] : [a, d, psi]))
-          .filter(([, d]) => d <= me.d)
+      this.halt = auto && this.near && !this.rest && Math.abs(D.u) < 0.3 ? (this.halt || 0) + dt : 0
+      const first = this.leaving && auto && !this.off
+      if (first) this.off = true
+      if (!(first && (Math.abs(me.psi) > 0.12 || me.d > 2.8)) && this.halt < 3) return false
+      this.halt = 0
+      const legs = way_out(
+        [this.at(me), me.d, me.psi],
+        (at) => net.walls(this.road, at + this.road.lot.from),
+        [friend, ...this.cars.filter((o) => o.way || o.parked === 'aisle')]
+          .filter((o) => !o.off && !o.out && Math.abs(o.v) < 0.3 && this.on(o, 40))
+          .map((o) => [this.at(o), o.d, o.psi || 0, HALF[o.type] + 0.2, WIDE[o.type] + 0.2]),
+        [-1.9, 2.4],
+      )
+      if (!legs?.length) return false
       this.send(
         me,
-        [
-          {
-            P: [...line([at, me.d], P[0], me.psi).slice(0, far > 0 ? undefined : 1), ...P],
-            back: backwards,
-            out: true,
-            top: backwards ? 1.6 : 2.4,
-          },
-        ],
+        legs.map((o, i) => ({ ...o, top: o.back ? 1.6 : 2.6, wait: 0.5, out: !i && me.d > 2.8 })), // out of a bay only if nobody comes
         () => {
           this.sim.line = { d: me.d, v: 0, lane: -1.72 }
           me.lane = -1.72
-          me.psi = 0
+          me.psi = turn(me.psi)
         },
       )
-      me.go = 0
+      me.go = me.idle = 0
     }
+    const leg = me.way[0],
+      i = Math.min(leg.P.length - 2, Math.floor(me.along / STEP)),
+      wheel = D.wheel
     this.move(me, dt)
+    me.idle = me.go < 0.05 && me.pause <= 0 ? me.idle + dt : 0
     D.roll_at(Math.abs(me.v))
-    D.wheel = 0
+    // and the steering wheel turns with it
+    D.wheel = ease(wheel, ((leg.P[i + 1][2] - leg.P[i][2]) / STEP) * (leg.back ? -2.5 : 2.5), 5, dt)
     return true
   }
 
@@ -455,10 +461,18 @@ export class Lot {
     c.brake = 0
     c.then?.()
   }
+  // where on the way down one can turn up without standing in somebody else
+  ramp() {
+    const { me, friend } = this.sim
+    let at = -24
+    while ([me, friend, ...this.cars.filter((o) => o.way || o.parked === 'aisle')].some((o) => !o.off && Math.abs(this.at(o) - at) < 9))
+      at -= 9
+    return at
+  }
   // in from the ramp and backwards into bay k
   enter(c, k, then) {
     const at = bay(k),
-      a = c.off || !this.on(c, 40) ? -24 : this.at(c),
+      a = c.off || !this.on(c, 40) ? this.ramp() : this.at(c),
       d = c.off ? AISLE : c.d,
       to = at + TURN
     c.off = false
@@ -483,20 +497,50 @@ export class Lot {
     )
     c.go = Math.min(5, Math.abs(c.v) || 4)
   }
+  // No bay left from here on? Then over to the kerb, ahead of you. Says whether there is room for that.
+  pull_over(c, then) {
+    const { me } = this.sim,
+      at = this.at(c),
+      mine = this.at(me),
+      near = mine > at - 7,
+      from = near ? Math.max(at, mine + 2) : at, // past you first, if you stand there
+      to = from + Math.max(15, 2.6 * (c.d - KERBSIDE))
+    if (to > this.long - 2 || (near && me.d > -4 && me.d < 3)) return false
+    c.kerb = true
+    this.send(
+      c,
+      [...(from > at ? [{ P: line([at, c.d], [from, c.d]), top: 4, roll: true }] : []), { P: drift([from, c.d], [to, KERBSIDE]), top: 3 }],
+      () => {
+        c.lamp = 0
+        this.sim.events.push('door')
+        then()
+      },
+    )
+    c.go = Math.min(4, Math.abs(c.v))
+    return true
+  }
   // out of its bay and off, up the ramp and on to the Bayshore. From there it is a car like any other.
   leave(c) {
     const at = this.at(c),
-      last = this.long + 24
+      last = this.long + 24,
+      go = { top: 6.4, roll: true, pull: 1.9 },
+      first = { out: true, top: 2.4, roll: true, wait: 0.9, pull: 1.9 }
     c.bay = null
     c.parked = c.parked && 'aisle'
     this.send(
       c,
-      [
-        { P: out(at), out: true, top: 2.4, roll: true, wait: 0.9, pull: 1.9 },
-        { P: line([at + TURN, AISLE], [last, AISLE]), top: 6.4, roll: true, pull: 1.9 },
-      ],
+      c.kerb
+        ? [
+            { ...first, P: drift([at, c.d], [at + 20, -1.72]), top: 4 },
+            { ...go, P: line([at + 20, -1.72], [last, -1.72]) },
+          ]
+        : [
+            { ...first, P: out(at) },
+            { ...go, P: line([at + TURN, AISLE], [last, AISLE]) },
+          ],
       () => this.off_it_goes(c),
     )
+    c.kerb = false
     c.pause = 0.9
     this.sim.events.push('other')
   }
@@ -561,24 +605,25 @@ export class Lot {
         c.lamp = 1 + (c.flash && (sim.t * 1.45) % 1 < 0.55 ? 6 : 0)
       }
       // you leave, or everybody does
-      else if (this.guest === 'parked' && ((!this.rest && this.at(me) > this.at(c) - 12 && me.v > 2) || !this.on(me, 60))) {
+      else if (this.guest === 'parked' && ((!this.rest && this.at(me) > this.at(c) + (c.kerb ? 8 : -12) && me.v > 2) || !this.on(me, 60))) {
         this.guest = 'going'
         this.leave(c)
       }
       return true
     }
     if (!this.on(c, 30) || c.off || !this.on(me) || Math.abs(me.v) > 0.6) return false
-    const k = this.empty(this.at(c) + 5)
-    if (k === null) return false
+    const k = this.empty(this.at(c) + 5),
+      parked = () => (this.guest = 'parked')
+    if (k !== null) this.enter(c, k, parked)
+    else if (!this.pull_over(c, parked)) return false
     this.guest = 'coming'
-    this.enter(c, k, () => (this.guest = 'parked'))
     return true
   }
-  // the next bay with nobody in it, from here on, and not right next to you
+  // the next bay with nobody in it or in front of it, from here on, and not right next to you
   empty(from) {
     const { me } = this.sim,
       taken = new Set(this.cars.filter((c) => c.first && !c.off && !c.out).map((c) => c.bay))
-    for (const k of [50, 51, 49, 52, 46, 57, 59, 60, 62, 63]) {
+    for (const k of [50, 51, 49, 52, 46, 59, 60, 62, 63]) {
       if (bay(k) < from || taken.has(k)) continue
       if (this.on(me) && me.d > 2 && Math.abs(bay(k) - this.at(me)) < 4.5) continue
       return k
@@ -681,7 +726,7 @@ export class Lot {
   }
 
   // ---------------------------------------------------------------- the end of the evening
-  close(at = -24) {
+  close(at = this.ramp()) {
     this.closing = { t: 0, said: 0 }
     const c = this.patrol
     Object.assign(c, { off: false, s: this.from + at, d: AISLE, psi: 0 })
@@ -702,7 +747,8 @@ export class Lot {
       { sim } = this,
       at = this.at(this.patrol)
     q.t += dt
-    if (!this.patrol.off && !this.patrol.out && ((at > 46 && q.said < 1) || (at > 128 && q.said < 2))) {
+    // (or from where it stands, if somebody is in its way)
+    if (!this.patrol.off && !this.patrol.out && (((at > 46 || q.t > 30) && q.said < 1) || ((at > 128 || q.t > 60) && q.said < 2))) {
       q.said++
       sim.events.push('speaker')
     }
@@ -819,7 +865,7 @@ export class Lot {
     this.together = with_you > 1 && me.v > 12 && !sim.net.road(me.s).quiet ? (this.together || 0) + dt : 0
     if (this.together > 22) this.mark('convoy', clamp(with_you / 5, 0.3, 1), { n: with_you })
     if (!this.near) {
-      this.leaving = false
+      this.leaving = this.off = false
       this.stop = this.left = undefined
       if (this.rest) this.rest = null
     }

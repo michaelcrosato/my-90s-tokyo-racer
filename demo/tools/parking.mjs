@@ -57,10 +57,11 @@ const inside = (a, b) => {
 const crowd = (S) =>
   [S.me, S.friend, ...S.lot.cars, ...S.cars.slice(2)].filter((c, i, all) => !c.off && c.dir > 0 && all.indexOf(c) === i && S.lot.on(c, 60))
 const run = (S, secs, each = () => {}) => {
-  const seen = { over: '', most: 0, broken: 0, traffic: '' }
+  const seen = { over: '', most: 0, broken: 0, traffic: '', horns: 0 }
   for (let i = 0; i < secs * 60; i++) {
     if (each(S, i * T, seen) === false) break
     S.step(T)
+    seen.horns += S.events.filter((e) => e === 'horn').length
     S.events.length = 0
     if (![S.me.s, S.me.d, S.me.psi, S.op.ay, S.op.ap, ...S.lot.folk.flatMap((f) => [f.at, f.d, f.face, ...f.now])].every(Number.isFinite))
       seen.broken++
@@ -73,9 +74,21 @@ const run = (S, secs, each = () => {}) => {
         if ((a.way || b.way || a === S.me || b === S.me) && Math.abs(a.s - b.s) < 9 && inside(a, b))
           seen.over = `${a.row} in ${b.row} at ${where(a.s)}, ${S.t.toFixed(0)} s`
     })
-    // nobody walks where cars drive
-    for (const f of S.lot.folk)
-      if (!f.off && f.d > -7.6 && f.d < 5.3) seen.over ||= `somebody on the way at ${f.at.toFixed(0)}, ${f.d.toFixed(1)}`
+    // nobody walks where cars drive, and no car goes where somebody stands
+    for (const f of S.lot.folk) {
+      if (f.off) continue
+      if (f.d > -7.6 && f.d < 5.3) seen.over ||= `somebody on the way at ${f.at.toFixed(0)}, ${f.d.toFixed(1)}`
+      for (const c of all) {
+        const a = f.at - S.lot.at(c),
+          b = f.d - c.d,
+          p = c.psi || 0
+        if (
+          Math.abs(a * Math.cos(p) + b * Math.sin(p)) < HALF[c.type] + 0.1 &&
+          Math.abs(b * Math.cos(p) - a * Math.sin(p)) < WIDE[c.type] + 0.1
+        )
+          seen.over ||= `${c === S.me ? 'you' : c === S.friend ? 'the friend' : c.row} in somebody at ${f.at.toFixed(0)}, ${f.d.toFixed(1)}`
+      }
+    }
   }
   return seen
 }
@@ -124,6 +137,33 @@ for (const [name, o] of [
       S.lot.stays === 100,
     'later that night everybody is there again',
     `after ${Math.round(n / 60)} s, ${S.cars.length} cars on the road`,
+  )
+}
+
+// ---- wherever you stop, your friend finds a place that is nobody else's, and so does whoever comes later
+for (const [name, at, d, psi] of [
+  ['at the kerb, by the machines', 126, -6.45, 0],
+  ['at the kerb, further on', 165, -6.45, 0],
+  ['just before the way out', 180, -6.45, 0],
+  ['in one of the free bays', 131.3, 8, Math.PI / 2],
+]) {
+  const S = arrive(net.park.lot.from + at, d),
+    L = S.lot,
+    c = S.friend
+  Object.assign(S.me, { psi, v: 0 })
+  S.drive.roll_at(0)
+  Object.assign(c, { s: net.go(S.me.s, 11), d: -1.72, lane: -1.72, v: 0, off: false, over: undefined, vo: 0 })
+  const seen = run(S, 66, () => {
+      S.idle = 0
+      S.auto = false
+      Object.assign(S.input, { steer: 0, gas: 0, brake: L.rest ? 0 : 0.3 })
+      if (L.rest) L.stood = Math.max(L.stood, 27) // the next one is on its way already
+    }),
+    first = L.cars.find((o) => o.comes)
+  tell(
+    (L.guest === 'parked' || at === 180) && first.bay === 61 && !first.way && !seen.over && !seen.horns && !seen.broken,
+    `you stop ${name}: everybody finds a place`,
+    `the friend at ${L.at(c).toFixed(0)}, ${c.d.toFixed(1)} ${seen.over} ${seen.horns ? seen.horns + ' horns' : ''}`,
   )
 }
 

@@ -4,6 +4,7 @@ import { Drive, CAR } from './drive.js'
 import { Tape } from './tape.js'
 import { Weather } from './weather.js'
 import { Lot, LOT_ROW } from './lot.js'
+import { HALF, WIDE } from './turns.js'
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   lerp = (a, b, t) => a + (b - a) * t,
@@ -56,9 +57,7 @@ const PAINT = [
 
 const L = -LANE / 2, // the middle of the left lane, and of the right one
   R = LANE / 2,
-  MASS = [1300, 1350, 5200], // of a coupe, a saloon, a truck
-  HALF = [2.2, 2.32, 3.4], // half its length and half its width
-  WIDE = [0.86, 0.85, 1.08]
+  MASS = [1300, 1350, 5200] // of a coupe, a saloon, a truck
 
 export class Sim {
   constructor(net, dynData, sh) {
@@ -280,6 +279,7 @@ export class Sim {
   slide(c, leave, dt, quick, most) {
     const [off, more] = this.bent(c, leave)
     c.over ??= c.d - off
+    most = Math.min(most, 0.35 * Math.abs(c.v)) // a car that stands doesn't go sideways
     c.vo = ease(c.vo || 0, clamp((c.lane - c.over) * quick, -most, most), 3, dt)
     c.over += c.vo * dt
     c.d = c.over + off
@@ -504,7 +504,9 @@ export class Sim {
     // whoever leads leaves the other some road, and doesn't slow down just because somebody behind is careful
     if (spot > 8) spot = Math.max(spot, 6 + me.v * 0.85)
     let want = mood.side ? mood.side * R : beside || (film && gap < 8) ? (me.d < 0 ? R : L) : me.lane
-    if (left < 200) want = R
+    if (slow && !mood.order)
+      want = L // the others want to get past
+    else if (left < 200) want = R
     else if (n && n.far < 330) want = leave && n.here ? L : R
     const [g, gv] = this.gapAhead(c, c.lane, 90)
     if (g < c.v * 0.9 && gv < me.v - 2 && !(n && n.far < 330)) want = -c.lane
@@ -514,6 +516,7 @@ export class Sim {
     let v = lost ? me.v : me.v + clamp((spot - gap) * 0.24, -9, 9)
     // (in a convoy the first ones don't wait for the last, or in the end they would all be standing)
     v = Math.min(clamp(v, mood.order > 0 ? 21 : slow ? 0 : spot > 8 && gap < spot + 6 ? 24 : 12, 66), c.most || 40)
+    if (slow && !mood.order && Math.abs(c.d - L) > 0.3) v = Math.max(v, 2) // and it doesn't stop between two lanes
     if (mood.cruise) {
       v = mood.cruise
       c.lane = want = c.d < 0 ? L : R
@@ -741,6 +744,7 @@ export class Sim {
     // the line it drives moves from lane to lane in about four seconds
     const lot = this.lot.aim(me) // at the parking area it knows where to stop
     q.v += (((lot ? lot.d : q.lane) - q.d) * 1.45 - 2.4 * q.v) * dt
+    q.v = clamp(q.v, -0.3 * Math.max(0, D.u), 0.3 * Math.max(0, D.u)) // at a walking pace it takes longer
     q.d += q.v * dt
     // on a wet road everybody takes it a little easier, and leaves more room
     const care = this.weather.care(me.s)
@@ -812,10 +816,10 @@ export class Sim {
       !this.auto &&
       !this.loner &&
       !this.lot.rest &&
-      !(this.lot.near && Math.abs(me.v) < 0.5) &&
+      !(this.lot.on(me, -20) && Math.abs(me.v) < 0.5) && // there the engine goes off instead
       (this.idle > (this.patience ?? 9) || (this.idle > 0.7 && this.wayward()))
     ) {
-      if (this.lot.near && (Math.abs(me.psi) > 0.45 || me.d > 2.8)) stop = true
+      if (this.lot.on(me, -20) && (Math.abs(me.psi) > 0.45 || me.d > 2.8)) stop = true
       else {
         this.auto = true
         D.auto = true
