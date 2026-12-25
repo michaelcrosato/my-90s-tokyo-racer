@@ -536,13 +536,14 @@ export class Sound {
     set(this.wet.gain, 0.42 * sim.tun, 0.12)
     // Rain, and nothing of it under a roof. The faster the car, the harder the drops hit the glass. A wet road hisses.
     const { weather: W } = sim,
-      hard = held ? 0 : W.rain * W.over,
-      road_wet = held ? 0 : Math.min(1, W.wet) * W.damp((inside ? me : sim.chase).s)
+      hard = held ? 0 : W.rain * Math.max(W.over, 0.2 * W.door),
+      road_wet = held ? 0 : Math.min(1, W.wet) * W.damp((inside ? me : sim.chase).s),
+      pace = Math.abs(v) // also backwards: a power of less than nothing is not a number
     set(this.drip.gain, 0.62 * Math.min(1, hard * 3) * (1 - 0.45 * hard), 0.05)
-    set(this.pour.gain, hard ** 1.4 * (0.34 + v * 0.0055), 0.05)
-    set(this.pourF.frequency, 1100 + 1500 * hard + v * 32, 0.1)
-    set(this.spray.gain, road_wet * Math.min(0.2, (v / 34) ** 1.6 * 0.095), 0.06)
-    set(this.sprayF.frequency, 2300 + v * 45, 0.1)
+    set(this.pour.gain, hard ** 1.4 * (0.34 + pace * 0.0055), 0.05)
+    set(this.pourF.frequency, 1100 + 1500 * hard + pace * 32, 0.1)
+    set(this.spray.gain, road_wet * Math.min(0.2, (pace / 34) ** 1.6 * 0.095), 0.06)
+    set(this.sprayF.frequency, 2300 + pace * 45, 0.1)
     // tyres complain before they let go, and howl once they have; on water there is hardly anything to hear of it
     const slide = held ? 0 : Math.max(0, Math.min(1, (sim.slip - 0.72) / 0.75)) * Math.min(1, Math.abs(me.v) / 9)
     set(this.sq.gain, slide * 0.055 * (1 - 0.86 * road_wet), 0.06)
@@ -590,7 +591,7 @@ export class Sound {
       else if (e === 'horn') this.horn(422, 0.26)
       else if (e === 'hornT') this.horn(262, 0.6)
       else if (e === 'wipe' || e === 'wipe dry')
-        this.wipe(0.5 / (W.glass.pace || 0.7), e !== 'wipe', 1 + 1.1 * Math.min(1, v / 25) + 3 * hard)
+        this.wipe(0.5 / (W.glass.pace || 0.7), e !== 'wipe', 1 + 1.1 * Math.min(1, pace / 25) + 3 * hard)
       else if (e === 'rest') this.hit({ hz: 170, vol: 0.3, len: 0.09 })
       else if (e.startsWith('pass')) {
         const R = e.endsWith('R'),

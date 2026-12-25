@@ -39,7 +39,7 @@ const fallLightFn = wgslFn(
   /* wgsl */ `
 fn fallLight(q: vec4f, eye: vec3f, cf: vec3f, road: vec4f, camS: f32, most: f32, lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, cnt: vec4f) -> vec3f {
   let D = q.xyz - eye; let far = length(D); let s = camS + dot(q.xyz - road.xyz, cf); if (far < 1.7 || q.y < road.y - 0.1 || roofAt(s, cellT) < 0.0) { return vec3f(0.0); }
-  return litDrop(q.xyz, -D / far, s, lampT, cellT, dynT, cnt, 12) * q.w * smoothstep(1.7, 3.0, far) * (1.0 - smoothstep(13.0, 17.0, far)) * most;
+  return litDrop(q.xyz, -D / far, s, lampT, cellT, dynT, cnt, 9) * q.w * smoothstep(1.7, 3.0, far) * (1.0 - smoothstep(13.0, 17.0, far)) * most;
 }`,
   [lib],
 )
@@ -194,9 +194,10 @@ export class Rain {
     const f = net.at(c.s)
     this.eye.value.setFromMatrixPosition(sim.pose(0).cam)
     this.go.value.set(...f.t.map((v) => v * c.v), open / n)
-    this.most.value = 2.2
+    this.most.value = w.rain > 0.01 ? 2.2 : 0
     this.fall.visible = this.learn > 0 || w.rain > 0.01
-    this.fall.geometry.setDrawRange(0, 6 * Math.round(DROPS * (0.25 + 0.75 * w.rain)))
+    // where there is only time for a few exposures there is also less time for drops
+    this.fall.geometry.setDrawRange(0, 6 * Math.round(DROPS * (0.25 + 0.75 * w.rain) * (n > 6 ? 1 : 0.72)))
     // spray: behind whoever is close, in front of the camera
     const near = []
     if (w.wet > 0.05)

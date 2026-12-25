@@ -38,6 +38,7 @@ export class Night {
     sim.park()
     sim.hour = EARLY + this.from.clock - sim.t
     sim.weather.hold = null
+    sim.weather.door = 0
     sim.weather.settle(EARLY + this.from.clock)
     sim.jolt = 0.7
     rec.search = rec.still = 0
@@ -94,6 +95,7 @@ export class Night {
     if (at(2.05)) events.push('shutter')
     const up = clamp((t - 2.15) / 2.2, 0, 1)
     if (up > 0 && up < 1) S.shake = Math.max(S.shake, 0.012)
+    S.weather.door = up
     roll((DOOR[1] + 0.06) * (up < 1 ? up * up * (1.6 - 0.6 * up) : 1))
     if (t < 1.36) {
       S.rpm = turning ? 210 + 60 * Math.sin(t * 37) : 0
@@ -144,6 +146,7 @@ export class Night {
     S.jolt = 1
     // whatever it did in between: what counts is the weather it had when the drive began
     S.weather.hold = this.from.clock
+    S.weather.door = 0
     S.weather.settle(this.from.clock)
     rec.fresh = true
     S.events.length = 0

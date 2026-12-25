@@ -59,9 +59,22 @@ A change to an English line means the nine others too. Whole sentences only: a m
 - **Everybody else** (`sim.js`) keeps to the left, signals, stays about a second behind whoever is in front, and picks a way at every split. In a lane that ends they slow down until there is a gap.
 - **Slow and crooked,** say with the nose against a wall, the car is swung round for you when you press the gas.
 
+## Rain
+
+`weather.js` is the weather, the windscreen and its wipers; `wet.js` what water does to a picture; `rain.js` what falls and what the tyres throw up.
+
+- **Every night has a weather of its own.** It is worked out from one number, `seed`, which is kept with the tape, and from the camcorder's clock: in every 330 seconds one shower begins, or none. Whoever has the same number drives through the same showers, so in a session nothing has to be sent. Somebody's first night begins dry and gets its first drops after a minute or so (`soon`). The jobs are always dry, because they were measured that way.
+- **How wet a place is** follows from the weather and from `roof` in `roads.js`, the metres to the edge of the nearest roof. The tyres feel it, the drivers go by it, and the shader finds the same number in its table of lamps, so the road shines exactly as far as it is slippery.
+- **A wet road is a mirror full of little slopes.** Seen from as low as a car they throw light up and down much more than to the sides, so every light becomes a column. Lamps and tail-lights are worked out one by one where the road is lit, sharply for the water and once more, wider, for the stones that stick out of it. Everything else is taken from the picture itself, after its exposures are averaged: the camera is so close to the road that what stands above the horizon is, turned over, what the road shows. The scene's fourth channel says where that may happen: 0 is the cabin, 1 the world, and what is above 1 is wet.
+- **The water on the glass is not simulated.** The glass knows how much has come down in all, and for 64 pieces of the wipers' way how much that was when they last went by. Each cell of three grids works out for itself when its last drop fell, and shows it if that was after the last stroke there. So nothing has to be kept from one picture to the next.
+- **A drop is much too close to be sharp.** It takes light away from where it would have gone and puts light from somewhere else in its place, as a soft disc as wide as the lens makes it. With no camera it is sharp, and turns the street upside down.
+- **Wet tyres** answer almost as dry ones do at an easy pace, get to their best sooner and are past it sooner. `tools/rain.mjs` holds them to 58 m from 100 km/h (42 m dry) and 0.65 g (0.91 dry). On standing water at 180 they begin to swim.
+- **What it costs,** drawn in software: 6 to 9% more on tape, 11 to 15% on film, 20 to 25% with no camera. A dry night costs what it did, and is the same picture to the dot, but for the wipers that now lie at the foot of the glass.
+- **Its sound** is taps, each with a tone of its own, 46 a second to be heard one by one and 1,500 a second for the roar, in two loops. The wipers get louder with the rain, or the level control would swallow them.
+
 ## The tape
 
-`tape.js` watches how you drive and marks what is worth remembering. There are about twenty-five kinds of moment, quiet ones, loud ones and what they cost, each with what it is worth, how good this one was, and how soon it can come again. The tenth of a kind is worth a sixth of the first, so variety makes a good tape. Only the best thing within a second and a half gets a mark, and hardly more than three a minute flash.
+`tape.js` watches how you drive and marks what is worth remembering. There are about thirty kinds of moment, quiet ones, loud ones and what they cost, each with what it is worth, how good this one was, and how soon it can come again. The tenth of a kind is worth a sixth of the first, so variety makes a good tape. Only the best thing within a second and a half gets a mark, and hardly more than three a minute flash.
 
 - Nothing of it is on the screen but `INDEX 07`, which camcorders really did. The rest is on the card.
 - `temper`, from -1 to 1, is how you have been driving lately. The other coupe, the hand that holds the camera and nothing else go by it. Keep it that quiet.
@@ -127,6 +140,11 @@ A change to an English line means the nine others too. Whole sentences only: a m
 - The other coupe used to go as fast as you do, 24 m ahead. A careful driver slowed down for it, so it slowed down as well, and in the end both crawled. Whoever leads now keeps its own pace.
 - A canvas nobody has asked for its context can't be copied to the graphics card.
 - Mesa's software driver drew the whole dashboard black when a texture's level of detail was `log2(x) - 0.4`. With `log2(0.76 * x)`, which is the same, it didn't.
+- three.js keeps `cameraPosition` in a group of its own. A vertex shader that reads it next to a table in a texture doesn't build ("not in the binding visibility"), so `rain.js` hands the place of the camera in itself.
+- In WGSL a parameter called `tan` hides the function `tan`.
+- A reflection looked up in sixteen steps shows them, as contour lines, as soon as something as thin as a neon tube is reflected. Every pixel begins somewhere else now, and what is looked up has been blurred sideways as well.
+- A wet tyre that is simply weaker everywhere makes a car that runs wide at walking pace. The modelled player found that, not I.
+- A speed is less than nothing when you back up, and a fractional power of that is not a number. The sound took one, and every picture ended in an error. Only the hub's test noticed, because none here had ever backed up with the sound on. Now one does.
 - `src/aihub/session.js` may not be reformatted: the hub compares it byte for byte.
 
 ## Testing without a graphics card
@@ -135,8 +153,8 @@ A change to an English line means the nine others too. Whole sentences only: a m
 - **About five times faster:** Dawn, Chrome's WebGPU engine, running in Node on Mesa's software driver, with no browser (`tools/stage.mjs`, `tools/film.mjs`). A field with 8 exposures took about 2 seconds instead of 9 on two CPU cores. It's also a second driver, so it catches shaders that only work by luck on the first.
 - `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram. `film.mjs` writes down what happened next to its film, and with that `hear.mjs` records the sound to go with it.
 - `tools/car.mjs` walks round one car.
-- `npm run check` opens the built page, draws with each camera, over the back seat, in the garage and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the page in three test languages.
-- `npm test` needs no picture: the words (`tools/words.mjs`), the road test of `tools/handling.mjs`, the short jobs (`tools/rounds.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
+- `npm run check` opens the built page, draws with each camera, over the back seat, in the rain, in the garage and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the page in three test languages.
+- `npm test` needs no picture: the words (`tools/words.mjs`), the road test of `tools/handling.mjs`, the weather, the wipers and the same again on a wet road (`tools/rain.mjs`), the short jobs (`tools/rounds.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
 
 With a card, the same tools use it: on an RTX 3060 Ti three seconds of film with 16 exposures took under 3 seconds.
 
@@ -146,7 +164,7 @@ With a card, the same tools use it: on an RTX 3060 Ti three seconds of film with
 - **Anything but night.** Daylight and lit rooms will show every simple shape that darkness hides here.
 - **Shadows and bounced light.** There are only soft patches under the cars and constant ambient light.
 - **Design.** One shader holds every material, and the roads are one way each. That suits an expressway. Crossings, streets and traffic lights would need another plan.
-- **Phones and speakers.** It was built without a graphics card, a phone or speakers. On an RTX 3060 Ti it has since held 60 fields a second at all 16 exposures (7 to 9 ms each) and 24 frames of film (19 ms), on 2026-12-24. Everything since then was only measured in software: open stretches of the loop take 15 to 20% longer than in that version at the same shape, tunnels no longer, and a picture that fills a 16:9 window takes a third longer than one of 4:3. On a Samsung Galaxy S25 the finished game ran smoothly the same day, and the touch controls worked; how many exposures it settled on nobody has noted. A computer's graphics card, speakers and a real controller still need checking. `pace` in `app.js` lowers the number of exposures when the card is too slow, but it has only been tested with simulated cards.
+- **Phones and speakers.** It was built without a graphics card, a phone or speakers. On an RTX 3060 Ti it has since held 60 fields a second at all 16 exposures (7 to 9 ms each) and 24 frames of film (19 ms), on 2026-12-24. Everything since then was only measured in software: open stretches of the loop take 15 to 20% longer than in that version at the same shape, tunnels no longer, and a picture that fills a 16:9 window takes a third longer than one of 4:3. On a Samsung Galaxy S25 the finished game ran smoothly the same day, and the touch controls worked; how many exposures it settled on nobody has noted. That was before the rain, which nobody has seen on a phone yet. A computer's graphics card, speakers and a real controller still need checking. `pace` in `app.js` lowers the number of exposures when the card is too slow, but it has only been tested with simulated cards.
 - **Other cars in the mirrors.** You see their lamps, not the cars.
 
 `src/jp.woff2` is a subset of Noto Sans JP (SIL Open Font License 1.1). Everything else was written for this demo.

@@ -24,6 +24,7 @@ export class Weather {
     this.wet = 0 // how wet the road is where there is no roof
     this.pool = 0 // how much of that is standing water
     this.over = 1 // how much sky there is above the car
+    this.door = 0 // how far the shutter of the garage is up: then one can hear it
     this.t = 0 // the time of the rain itself: it stands still while the tape is held
     this.quick = 0 // somebody has just turned the glass, and doesn't want to wait
     this.hold = null // what o'clock it is for the weather, if not what the sim says
@@ -71,8 +72,10 @@ export class Weather {
     const full = rain > 0.02 ? Math.min(1, 0.42 + rain * 0.95) : 0
     // it gets wet in a quarter of a minute, and takes minutes to dry
     this.wet += (full - this.wet) * (1 - Math.exp(-dt / (full > this.wet ? 13 / (0.35 + rain) : 170)))
+    if (!full) this.wet = Math.max(0, this.wet - 0.0008 * dt)
     const deep = soft(0.3, 0.95, rain) * this.wet
     this.pool += (deep - this.pool) * (1 - Math.exp(-dt / (deep > this.pool ? 32 : 75)))
+    if (this.pool < 0.002) this.pool = 0
   }
   // somebody has turned the glass
   turn(mode) {
