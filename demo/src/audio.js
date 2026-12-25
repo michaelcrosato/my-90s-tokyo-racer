@@ -303,6 +303,16 @@ export class Sound {
       }
     }
     // metal along concrete
+    // off the track: a kerb hums under the wheels, grass brushes past, and gravel gets everywhere
+    this.kerb = g(0, bus)
+    this.ribs = C.createOscillator()
+    this.ribs.type = 'sawtooth'
+    this.ribs.connect(f('lowpass', 520, 0.8, this.kerb))
+    this.ribs.start()
+    this.grass = g(0, bus)
+    loop(f('bandpass', 640, 0.5, this.grass))
+    this.gravel = g(0, bus)
+    loop(f('bandpass', 2200, 0.45, this.gravel))
     this.grind = g(0, bus)
     {
       const am = g(0.6, f('bandpass', 1900, 0.8, this.grind)),
@@ -705,6 +715,14 @@ export class Sound {
     set(this.sq.gain, slide * 0.055 * (1 - 0.86 * road_wet), 0.06)
     set(this.sqF.frequency, 1120 - 260 * slide, 0.1)
     set(this.grind.gain, sim.rub > 0 && !held ? Math.min(0.3, Math.abs(me.v) * 0.012) : 0, 0.04)
+    const { on } = sim,
+      moves = held || !inside ? 0 : Math.abs(me.v)
+    set(this.kerb.gain, on.kerb * Math.min(0.2, moves * 0.011), 0.02)
+    set(this.ribs.frequency, Math.max(24, moves / 0.27), 0.02)
+    set(this.grass.gain, on.grass * Math.min(0.32, moves * 0.016), 0.05)
+    set(this.gravel.gain, on.gravel * Math.min(0.5, moves * 0.035), 0.04)
+    if (on.gravel > 0.2 && moves > 2 && Math.random() < 0.3)
+      this.hit({ hz: 900 + 2600 * Math.random(), type: 'bandpass', q: 2.4, vol: 0.12 + 0.3 * Math.random(), len: 0.025 })
     if (this.wave) {
       // under the ground there is hardly anything to receive
       const gone = inside ? sim.tun : 1,

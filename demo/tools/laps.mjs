@@ -11,7 +11,7 @@ const tell = (ok, what, more = '') => {
   if (!ok) bad++
   console.log(`${ok ? '✓' : '✗'} ${what.padEnd(66)} ${more}`)
 }
-const { net, make, lib } = await load("export { Night, MORNING } from './night.js'"),
+const { net, make, lib } = await load("export { Night, MORNING } from './night.js'; export * from './rounds.js'"),
   r = net.circuit,
   K = r.track,
   LONG = [2.2, 2.32, 3.4],
@@ -282,6 +282,41 @@ const TESTS = {
       'and there it gets light in seconds as well',
       `${t.toFixed(0)} s for ${((MORNING - 3300) / 3600).toFixed(1)} hours`,
     )
+  },
+  // ---- the two jobs 52in1 may deal: one lap without the grass, and three in a row
+  jobs: () => {
+    const { Round, LIST } = lib,
+      play = (id, hands) => {
+        const S = make(),
+          job = new Round(S, id),
+          go = hands(S)
+        S.weather.mode = 'dry'
+        S.loner = true
+        for (let i = 0; i < LIST[id].seconds * 60 && !job.over; i++) {
+          go()
+          S.step(T)
+          S.events.length = 0
+          job.step(T)
+        }
+        const t = S.t - job.from
+        job.late()
+        return { won: job.over.won, score: job.over.score, t }
+      }
+    for (const id of ['lap', 'laps']) {
+      const lazy = [{}, { gas: 1 }, { gas: 0.5 }, { gas: 0.4, steer: 0.3 }, { brake: 1 }].filter(
+        (i) => play(id, (S) => () => Object.assign(S.input, { steer: 0, gas: 0, brake: 0, keys: false, help: true, along: false }, i)).won,
+      )
+      const done = [
+        ['stick', false, 0.84],
+        ['stick, gently', false, 0.74],
+        ['keys', true, 0.74],
+      ].map(([name, keys, pace]) => [name, play(id, (S) => driver(S, keys, pace))])
+      tell(
+        !lazy.length && done.every(([, r]) => r.won),
+        `"${LIST[id].goal}": not asleep, but with a stick or keys`,
+        done.map(([name, r]) => `${name} ${r.score} in ${r.t.toFixed(0)} s`).join(', '),
+      )
+    }
   },
   // ---- the others
   others: () => {

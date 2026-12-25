@@ -208,7 +208,7 @@ export function circuit({ net, geo, Geo, strip, box, board, lamp, pos, MERC, SOD
       board(r, b - 0.3, DEEP, back, 0, 3.1, 26, [0, 3.1, ROOM, 0], { z: 1 })
       strip(r, a + 0.3, b - 0.3, DEEP - 0.1, 0.012, back, 0.012, 25, { flat: true, step: 5, z: 2.4 })
       strip(r, a + 0.3, b - 0.3, DEEP, 3.1, back, 3.1, 2, { step: 5 })
-      for (const d of [2.1, 5.2]) lamp(r, m + (d > 3 ? 0.3 : -0.3), DEEP + d, 3.0, 760, 0.62, true, TUBE, 5200).deep = -1
+      for (const d of [2.1, 5.2]) lamp(r, m + (d > 3 ? 0.3 : -0.3), DEEP + d, 3.0, 760, 0.62, true, TUBE, 5200).deep = -2
       block(m + left * 2.1, back - 1.5, back - 0.25, 0.1, 1.15, 0.7, 13, { z: 1.6, col: [0.5, 0.03, 0.02] })
       for (const e of [0, 0.66]) {
         const x = DEEP + 1.1 + e
@@ -230,7 +230,7 @@ export function circuit({ net, geo, Geo, strip, box, board, lamp, pos, MERC, SOD
   flank(BOX[0], BOX[1] - 1, DEEP - 0.5, TOP, TOP + 0.35, 2, [0, 0, 0.35, 190])
   box(r, BOX[1] - 1, DEEP, DEEP + 9, 0, TOP, 0.3, 2, { uv: [0, 0, 6, 9] })
   box(r, BOX[0], DEEP, DEEP + 9, 0, TOP, 0.3, 2, { uv: [0, 0, 6, 9] })
-  for (let s = BOX[0] + 7; s < BOX[1]; s += 16.8) lamp(r, s, DEEP - 0.9, 3.22, 1100, 0.75, true, TUBE, 5200).deep = 0
+  for (let s = BOX[0] + 7; s < BOX[1]; s += 16.8) lamp(r, s, DEEP - 0.9, 3.22, 760, 0.75, true, TUBE, 5200).deep = -2
   // its name, along the roof
   for (const s of [150, 246]) {
     flank(s - 11, s + 11, DEEP - 0.55, TOP + 0.55, TOP + 3.3, 10, uvOf('shiho'), { z: 95 })
@@ -290,10 +290,10 @@ export function circuit({ net, geo, Geo, strip, box, board, lamp, pos, MERC, SOD
     block(s + 0.58, -21.4, -20.6, 3.0, 4.9, 1.16, 7)
     flank(s + 0.03, s + 1.13, -20.58, 3.08, 4.88, 10, uvOf(name), { z: 235 })
   }
-  lamp(r, 228, -20.2, 4.0, 620, 1.4, true, [0.98, 0.94, 0.88], 0).deep = -1
-  for (const s of [64, 128, 192, 258, 318]) {
-    block(s, -23.06, -22.94, 3, 9.4, 0.12, 7)
-    lamp(r, s, -22.6, 9.3, 5200, 0.34, true, SOD, 15000).deep = 0
+  lamp(r, 228, -20.2, 4.0, 620, 1.4, true, [0.98, 0.94, 0.88], 0).deep = -2
+  for (const s of [62, 108, 146, 184, 222, 270]) {
+    block(s, -22.06, -21.94, 3, 9.4, 0.12, 7)
+    lamp(r, s, -21.4, 9.3, 11000, 0.34, true, SOD, 15000).deep = 0
   }
 
   // ---- who pays for all this
@@ -375,7 +375,7 @@ export function circuit({ net, geo, Geo, strip, box, board, lamp, pos, MERC, SOD
     const x = rail[side < 0 ? 0 : 1](s) + side * 3.6
     for (const a of [-1, 1]) for (const b of [-1, 1]) block(s + b, x + a - 0.04, x + a + 0.04, LOW, 2.5, 0.08, 7)
     block(s, x - 1.2, x + 1.2, 2.5, 2.62, 2.4, 2, { uv: [0, 0, 2.4, 0.2] })
-    lamp(r, s, x, 2.4, 160, 0.3, true, TUBE, 2600).deep = 0
+    lamp(r, s, x, 2.4, 160, 0.3, true, TUBE, 2600).deep = -2
   }
 
   // ---- trees: rows of them behind the rails, thick in the north and the west, and a few by themselves

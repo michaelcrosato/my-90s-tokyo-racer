@@ -143,7 +143,12 @@ export class Night {
     this.nose = 0
     this.long = long
     this.c0 = S.t + S.hour
-    S.jump(S.net.go(this.from.S, -28 * FAST * long * 0.72))
+    // so far back that it gets there in the time it is wound on for
+    S.jump(
+      S.net.road(this.from.S).track
+        ? S.laps.before(this.from.S, long + (FAST - 1) * (long - 0.35))
+        : S.net.go(this.from.S, -28 * FAST * long * 0.72),
+    )
     S.auto = true
     S.idle = 99
     S.jolt = 1

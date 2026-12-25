@@ -91,15 +91,33 @@ At the foot of the big bridge, on a road of its own (`park` in `roads.js`), beca
 - **The can** (`can.js`) leans in a bend, slides at 4.4 m/s² and is gone at 6.6.
 - **Its sound** is made on the way there: six throats that open 104 to 224 times a second, with three resonances each that wander from vowel to vowel, and one more through a horn on a roof. Nobody says anything, and one hears what they mean.
 
+## The circuit
+
+An hour north of the city, because every tuning shop around Tokyo had a place like it, where a car showed what it was worth. `track.js` is its shape and what a driver has to know about it, `circuit.js` what it looks like, `laps.js` who is there and what happens. It is modelled on Tsukuba: two straights and a knot of bends between them, two kilometres, about as wide, with a hill with two peaks beside it. The name, the bends and the advertisements are made up.
+
+- **It is a ring like the loop, twelve kilometres away,** so that nothing of the city is in sight and nothing of it is drawn there. No road leads to it: on the map in the book you pick it, and the tape is wound on for 55 minutes of the night.
+- **The shape is a list of nine bends** (`CORNERS`): how far it is to each, how tight it is, how far round it goes. Two straights and the last angle are left open, and worked out so that the end meets the beginning.
+- **The line** is the one that bends least between the edges, found by letting a stiff rod settle between them. How fast one can go there follows from it: the grip in the bends, the brakes before them, the engine after them. That is the one table everybody drives by. `pace` says how much of it a driver uses.
+- **Every wheel stands on something of its own** (`under`): road, kerb, the pits, grass or gravel, each with so much grip and so much that holds back. Grass has half the grip of the road, gravel piles up in front of a wheel at speed. The hands of a good driver know how much there is and ask for no more. One can always drive out of it again.
+- **There is no going along with the lane here.** Keys and thumbs steer all of it themselves, and it can be done: the modelled player gets round in 1'34 with keys and in 1'21 with a stick, without a wheel on the grass.
+- **The others pass only on a straight, and only if there is enough left of one to finish it** (`plan`). In between they stay behind. Side by side nobody comes closer than 2.45 metres from middle to middle, the slower one eases off until the other is by, and whoever isn't past when the bend comes drops back. The first version passed wherever there was room at the moment, and moved over faster the closer it got, which made everything worse. With these rules they drove round for more than four hours without touching once.
+- **The other coupe** goes as fast as you do. It is quick to see how good you are, and slow to forget it, because behind somebody everybody is slow. When it wants to be behind you it lets you by on a straight; the first version did so in the twisty part, and everybody stood in a queue.
+- **No race.** The clock at the line starts by itself, the board further down says how long the last lap took and the best one, and the tape remembers a first lap, a better one, and three in a row without the grass.
+- **Light only where somebody needs it.** The masts in the bends have 130,000 candela each, as four big floodlights have. At a third of that everything between them drowned on tape. The long straight has none. Because these lamps reach so much further, the shader begins 120 metres behind a place when it looks for lamps there, not 30.
+- **The small tubes in the pits** (`deep: -2`) shine to all sides, but end after 23 metres. Before that every dot along the boxes asked 34 lamps, and a picture there cost as much as in the long tunnel. Now it takes 595 to 630 ms in software, where the loop takes 650 and the tunnel 870; everywhere else on the circuit it is 290 to 440.
+- **Out there** (`land` in `shade.js`) the sky, the haze, what falls down from it and what paint mirrors are the country's: a sixth of the city's light, clearer air, and no windows.
+- **The wall between the track and the pits** is an island: `walls` says from where to where one can go on the side one is on. Its beginning is two metres of tyres, or a car could have straddled it, and it stops a car head-on (`block`).
+- `tools/laps.mjs` is its test: round by itself, among the others and in the rain; with a stick and with keys; straight on into the gravel; in and out of the pits; the two jobs; and somebody who stops in the middle of the straight.
+
 ## The first light
 
 `day` in `sim.js` goes from 0 at 4:27 to 1 at 5:29, and stops there: twenty minutes before sunrise, when the lamps are still on and one could just about read. More would show every simple shape that darkness hides. `dawn` in `shade.js` is the sky in a direction, and everything that mirrors, fogs or is lit by the sky asks it. The light meter aims five times higher by then. Until 4:27 none of it costs anything.
 
-You get there by driving for two hours, or by standing at the parking area with the stick to the right: `lapse` in `night.js` runs fourteen steps to a field, as when the tape is wound on, and lets the clock run on seven minutes a second besides. The weather doesn't notice (`late`), or it would flicker.
+You get there by driving for two hours, or by standing at the parking area, or in the pits, with the stick to the right: `lapse` in `night.js` runs fourteen steps to a field, as when the tape is wound on, and lets the clock run on seven minutes a second besides. The weather doesn't notice (`late`), or it would flicker.
 
 ## When nobody is there
 
-`attract.js`: fourteen scenes, in the way my-game-matrix asks for it (`attr-10s-v3`). In the garage, ten seconds without a touch start it. Every scene sets the night, the dice, the cars and the dashboard itself, so it is the same one every time, and is **one take**: the tool that films it for trailers can't use a cut. In between, the tape is wound on.
+`attract.js`: sixteen scenes, in the way my-game-matrix asks for it (`attr-10s-v3`). In the garage, ten seconds without a touch start it. Every scene sets the night, the dice, the cars and the dashboard itself, so it is the same one every time, whatever others there are, and is **one take**: the tool that films it for trailers can't use a cut. In between, the tape is wound on.
 
 - Your own tape, weather and dashboard are put away while it plays (`kept`), and `stop` puts them back. `Hands.stir` is the first to hear of every touch, and the touch that ends it does nothing else.
 - **The slide** was practised by the computer, on an empty road that is nothing but a curve and a wet surface, where 10,000 tries take half a minute. With the car as it drives now every one of the runs found a way to hold it for four seconds, at 17 to 29 degrees; with the one before it took 5,000 tries in the real night to find a single one.
@@ -107,7 +125,7 @@ You get there by driving for two hours, or by standing at the parking area with 
 
 ## The tape
 
-`tape.js` watches how you drive and marks what is worth remembering. There are about forty kinds of moment, quiet ones, loud ones and what they cost, each with what it is worth, how good this one was, and how soon it can come again. The tenth of a kind is worth a sixth of the first, so variety makes a good tape. Only the best thing within a second and a half gets a mark, and hardly more than three a minute flash.
+`tape.js` watches how you drive and marks what is worth remembering. There are almost fifty kinds of moment, quiet ones, loud ones and what they cost, each with what it is worth, how good this one was, and how soon it can come again. The tenth of a kind is worth a sixth of the first, so variety makes a good tape. Only the best thing within a second and a half gets a mark, and hardly more than three a minute flash.
 
 - Nothing of it is on the screen but `INDEX 07`, which camcorders really did. The rest is on the card.
 - `temper`, from -1 to 1, is how you have been driving lately. The other coupe, the hand that holds the camera and nothing else go by it. Keep it that quiet.
@@ -184,7 +202,9 @@ You get there by driving for two hours, or by standing at the parking area with 
 - The convoy crawled as the other coupe once had: everybody ahead waited for you, and you were behind them. Whoever leads keeps at least 75 km/h.
 - A visit that goes to plan had been tested from the start. Then 120 drivers without any sense drove about the parking area for more than half a minute each and then let go of everything (`tools/turns.mjs` has four of them), and about every fourth never got home: with the nose to the kerb, across the aisle, or in the entrance, where not even the patrol car that ends the evening could get past. All of them do now.
 - Two cars slid sideways at a standstill, because a lane change was a matter of time and not of metres. Nothing goes sideways now without rolling (`slide` and `pilot` in `sim.js`).
-- What draws (`parking.js`, `folk.js`) and what decides (`lot.js`, `ways.js`) are kept apart, because the tests load the simulation without fonts or pictures.
+- The sheet of signs grew when the parking area came, and one place in the shader still had numbers for the old size: the 60 painted on the road was a piece of a number plate for a day, and nobody saw it. What needs a picture from the sheet asks `uvOf` where it is.
+- The last two metres of a ring stood still, and then everything jumped ahead by as much, on the loop as well, once a lap. The test of a scene on the circuit noticed (`tools/attract.mjs` looks for cuts).
+- What draws (`parking.js`, `circuit.js`, `folk.js`) and what decides (`lot.js`, `laps.js`, `ways.js`) are kept apart, because the tests load the simulation without fonts or pictures.
 
 ## Testing without a graphics card
 
@@ -192,8 +212,10 @@ You get there by driving for two hours, or by standing at the parking area with 
 - **About five times faster:** Dawn, Chrome's WebGPU engine, running in Node on Mesa's software driver, with no browser (`tools/stage.mjs`, `tools/film.mjs`). A field with 8 exposures took about 2 seconds instead of 9 on two CPU cores. It's also a second driver, so it catches shaders that only work by luck on the first.
 - `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram. `film.mjs` writes down what happened next to its film, and with that `hear.mjs` records the sound to go with it.
 - `tools/car.mjs` walks round one car.
-- `npm run check` opens the built page, draws with each camera, over the back seat, in the rain, in the garage, at the parking area, in the morning and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the page in three test languages.
-- `npm test` needs no picture: the words (`tools/words.mjs`), the road test of `tools/handling.mjs`, the weather, the wipers and the same again on a wet road (`tools/rain.mjs`), the short jobs (`tools/rounds.mjs`), a visit to the parking area (`tools/parking.mjs`), how to get out of there (`tools/turns.mjs`), the scenes that play by themselves (`tools/attract.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
+- `npm run check` opens the built page, draws with each camera, over the back seat, in the rain, in the garage, at the parking area, in the pits, in the morning and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the page in three test languages.
+- `npm test` needs no picture: the words (`tools/words.mjs`), the road test of `tools/handling.mjs`, the weather, the wipers and the same again on a wet road (`tools/rain.mjs`), the short jobs (`tools/rounds.mjs`), a visit to the parking area (`tools/parking.mjs`), how to get out of there (`tools/turns.mjs`), an hour at the circuit (`tools/laps.mjs`), the scenes that play by themselves (`tools/attract.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
+
+`npm run bench` times one picture at eleven places and what the driving costs, on whatever machine it is started on. In this container the driving takes 0.2 to 0.4 ms a picture, a hundredth or two of the time there is.
 
 With a card, the same tools use it: on an RTX 3060 Ti three seconds of film with 16 exposures took under 3 seconds.
 

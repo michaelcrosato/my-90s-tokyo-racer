@@ -491,6 +491,38 @@ ok(
   '✕ on a sign: the tape is wound on to there',
   (await state()) === 'wind' && (await hidden('#book')) && (await has(() => D.net.road(D.night.from.S).name === 'bay')),
 )
+// ---- an hour north: the last sign is the circuit's, and in the pits there it goes as at the parking area
+await load('', '#n=2&road')
+{
+  const from = await later()
+  await S(() => D.dash.press('book'))
+  await wait(80)
+  await press(14)
+  await press(14)
+  ok('to the left of the first sign is the last one, the circuit', await has(() => /紫峰/.test(document.activeElement.textContent)))
+  await press(0, 100)
+  ok(
+    'to the circuit the tape is wound on for the better part of an hour',
+    (await until(() => D.night.state === 'drive' && D.sim.laps.here, 60000)) && (await later()) > from + 3000,
+    await has(() => D.clock().toTimeString().slice(0, 5)),
+  )
+  await S(() => {
+    const { sim, net } = D
+    sim.jump(net.circuit.from + 172)
+    Object.assign(sim.me, { d: 12.2, psi: 0 })
+    sim.drive.roll_at(0)
+    sim.auto = false
+    sim.idle = 0
+  })
+  ok('in the pits the engine goes off as well', await until(() => D.sim.laps.rest?.t > 1 && D.sim.engine === 0, 15000))
+  await p.keyboard.down('d')
+  ok('and the night can be wound on', await until(() => D.sim.laps.quick > 0.9, 8000))
+  await p.keyboard.up('d')
+  await until(() => D.sim.laps.quick === 0, 8000)
+  await p.keyboard.down('w')
+  ok('W: out again', await until(() => !D.sim.laps.rest && D.sim.me.v > 2, 15000))
+  await p.keyboard.up('w')
+}
 // ---- nobody there: the tape plays by itself, until somebody is
 await load()
 ok('ten seconds with nobody there: it plays by itself', await until(() => D.demo.on, 25000))

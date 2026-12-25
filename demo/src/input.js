@@ -567,8 +567,12 @@ export class Hands {
     const s = this.D.sim
     if (now - (this.felt || 0) < 60 || s.auto || !this.on.dash.set.buzz) return
     const v = Math.abs(s.me.v),
-      weak = (s.bump > 0.4 ? 0.16 : 0) + Math.min(0.4, Math.max(0, s.slip - 0.7) * 0.5) * Math.min(1, v / 8),
-      strong = Math.min(1, s.shake * 0.7) + (s.rub > 0 && v > 2 ? 0.25 : 0)
+      weak =
+        (s.bump > 0.4 ? 0.16 : 0) +
+        0.4 * s.on.kerb +
+        0.2 * s.on.grass +
+        Math.min(0.4, Math.max(0, s.slip - 0.7) * 0.5) * Math.min(1, v / 8),
+      strong = Math.min(1, s.shake * 0.7 + 0.35 * s.on.gravel * Math.min(1, v / 8)) + (s.rub > 0 && v > 2 ? 0.25 : 0)
     if (weak + strong < 0.04) return
     this.felt = now
     this.rumble(weak, strong, 90)

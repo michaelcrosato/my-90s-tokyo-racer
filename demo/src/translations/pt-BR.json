@@ -249,6 +249,7 @@
     "label.stops": "boas paradas",
     "label.kmh": "km/h",
     "label.km": "quilômetros",
-    "label.roads": "vias"
+    "label.roads": "vias",
+    "label.laps": "voltas limpas"
   }
 }

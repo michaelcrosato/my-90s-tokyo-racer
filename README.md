@@ -1,6 +1,6 @@
 # my-90s-tokyo-racer
 
-A driving game in 1990s Tokyo that should look as if somebody filmed it back then. What is here so far is **Night Tape**: you turn the key in an underground garage, and then it is a night on four expressways in a car with some weight to it, some of it in the rain, filmed by whoever sits next to you. By the water there is a parking area where people with cars like this one meet, and if you stay long enough, it gets light. It is about the driving. There is no race, no menu, and nothing to win.
+A driving game in 1990s Tokyo that should look as if somebody filmed it back then. What is here so far is **Night Tape**: you turn the key in an underground garage, and then it is a night on four expressways in a car with some weight to it, some of it in the rain, filmed by whoever sits next to you. By the water there is a parking area where people with cars like this one meet, an hour north a circuit in the fields, and if you stay out long enough, it gets light. It is about the driving. There is no race, no menu, and nothing to win.
 
 ![Four roads on tape: the Inner Loop with the red tower ahead, the bridge on the Bayshore, neon in Shinjuku from the car behind, and the works along the Yokohane](docs/four-roads.jpg)
 
@@ -30,7 +30,7 @@ Pause, and the tape is held: the same dashboard is there. The car's book, on the
 | Camcorder, 16 mm film, no camera | 1, 2, 3 | □ goes round | the left dial |
 | Film from the car behind, or from inside | V | △ | the third switch |
 | Film the speedometer, while held | C | press the left stick | |
-| At the parking area: let the night go by faster | hold D | hold the left stick to the right | slide the left thumb right and hold |
+| At the parking area or in the pits: let the night go by faster | hold D | hold the left stick to the right | slide the left thumb right and hold |
 | Zoom; sound, full screen, frame rate | wheel; M, F, I | | |
 
 On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. Out of the box it is a forgiving one: the tail comes out if you ask for it, and doesn't come round. Switch the help off, and it does. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time. If it had got light by then, the tape was full: it is on the shelf, and the next time is another night.
@@ -49,7 +49,7 @@ The dial on the left of the clock decides: dry, changing, or rain, at once and a
 
 ### Where to go
 
-![The four roads from above, one way each: the Inner Loop, the Bayshore over the bridge and under the harbour, Shinjuku between the towers, and the Yokohane past the works; and the parking area at the foot of the bridge](docs/map.svg)
+![The four roads from above, one way each: the Inner Loop, the Bayshore over the bridge and under the harbour, Shinjuku between the towers, and the Yokohane past the works; the parking area at the foot of the bridge; and in a corner of its own the circuit](docs/map.svg)
 
 Where a road splits, **the left lane is the one that leaves**. Signs tell you 800 and 400 metres before, and once more over the split itself.
 
@@ -65,19 +65,29 @@ Sooner or later a patrol car rolls through and asks everybody to go home, and th
 
 Nobody on this tape has a face. The camera puts blocks over every head, as television does with people it hasn't asked.
 
+### The circuit
+
+![Four pictures from the circuit: the hairpin in the rain under a floodlight mast, the pits with somebody bent over a blue coupe, the finishing straight with the board that shows the lap times, and the long straight as it gets light, with a hill with two peaks beside it](docs/circuit.jpg)
+
+An hour north of the city, out in the fields, there is a circuit of two kilometres: two straights and a knot of bends between them. It is modelled on [Tsukuba](https://en.wikipedia.org/wiki/Tsukuba_Circuit), where the tuning shops around Tokyo took their cars, but its name, its bends and its advertisements are made up. Pick it on the map in the car's book. Tonight somebody has rented it until sunrise.
+
+Lamps on masts light the bends, the long straight is dark, and in the end the sky gets light beside the hill. The other coupe has come along, and four others go round as well as they can, one of them a taxi with the night off. It is no race: a board over the finishing straight says how long your last lap took and which was your best, and that is all.
+
+There the car doesn't follow the road by itself, not even with keys or a thumb. Grass is slippery and gravel holds on to you, but you always get out again. At the end of the last bend the way to the right leads into the pits. Stop there, and the engine goes off, somebody has a look at your tyres, and the night can be wound on.
+
 ### When nobody is there
 
-After ten seconds in the garage without a hand on anything, the tape plays by itself: fourteen scenes, from neon in the rain to the bridge in the morning. Any key, button, finger or a push of the mouse ends it, and nothing of yours has changed.
+After ten seconds in the garage without a hand on anything, the tape plays by itself: sixteen scenes, from neon in the rain to the bridge in the morning. Any key, button, finger or a push of the mouse ends it, and nothing of yours has changed.
 
 Every scene is one take, so they can be filmed one at a time. In the page's console, `attract.clips` lists their names, and `await attract.play('coffee')` plays one from its start until it is over. `?noui` at the end of the address leaves out everything the video deck writes; the camcorder's date stays, because it is part of the recording.
 
 ### What the tape is for
 
-Nobody keeps a score while you drive. When something is worth finding again, quiet or loud, the camcorder flashes an index mark and moves on. Take the tape out and it is all on the card in the box, in a line each and in your language: room you made for a taxi, a tunnel on one breath, a slide you caught, a wall you didn't, a coffee through the window, wipers nobody had told that the rain was over. Doing something new counts for more than doing it again, and both ways of driving make a good tape. The road notices as well: people thank you or use their horn, and the other coupe that is out tonight settles down next to you, or decides it has seen enough.
+Nobody keeps a score while you drive. When something is worth finding again, quiet or loud, the camcorder flashes an index mark and moves on. Take the tape out and it is all on the card in the box, in a line each and in your language: room you made for a taxi, a tunnel on one breath, a slide you caught, a wall you didn't, a coffee through the window, a lap that was quicker than the last, wipers nobody had told that the rain was over. Doing something new counts for more than doing it again, and both ways of driving make a good tape. The road notices as well: people thank you or use their horn, and the other coupe that is out tonight settles down next to you, or decides it has seen enough.
 
 ### With others
 
-[52in1](https://52in1.com) brings up to four people together, each on their own machine. Everybody drives the same night, through the same showers, with the others see-through on the road or not there at all, and the tape with the most moments is the one to watch. Or it deals one of fifteen short jobs, from ten seconds (find the red tower, slide sideways, stop at the barrels) to ten minutes.
+[52in1](https://52in1.com) brings up to four people together, each on their own machine. Everybody drives the same night, through the same showers, with the others see-through on the road or not there at all, and the tape with the most moments is the one to watch. Or it deals one of seventeen short jobs, from ten seconds (find the red tower, slide sideways, stop at the barrels) over a clean lap of the circuit to ten minutes.
 
 You can try the jobs without it: add `#play=all` to the address of the page, or `#play=` and a name from `demo/src/rounds.json`.
 
@@ -95,8 +105,9 @@ npx playwright-core install chromium-headless-shell
 
 npm run check    # does the page start, draw with every camera and at every shape, and do what every button says?
 npm test         # does the car drive like one, on a dry road and on a wet one, does a night go by without anybody hitting
-                 # anything, does everybody get home from the parking area, does every scene play to its end, can the
-                 # jobs be done, and are all the words there?
+                 # anything, does everybody get home from the parking area, can one drive round the circuit, does every
+                 # scene play to its end, can the jobs be done, and are all the words there?
+npm run bench    # how long does a picture take on this machine, at eleven places, and what does the driving cost?
 ```
 
 Commit `night-tape.html` together with the source it was built from.
@@ -116,7 +127,8 @@ Commit `night-tape.html` together with the source it was built from.
 - **On a phone:** on a Samsung Galaxy S25 it runs smoothly from 52in1, in the rain and at the parking area as well, and the touch controls work (2026-12-24 and 25).
 - **On computers:** the owner and a friend have played it on two different ones, and with a controller (told on 2026-12-25).
 - **The parking area** costs less than the long tunnel does, measured in software: 650 to 780 ms for a picture that takes 670 to 720 on the loop and 850 in the tunnel. Everywhere else a picture costs what it did, and is the same to the dot, but for a few dozen of them.
-- **Not tried yet:** the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
+- **The circuit** costs less than the city, except along the pits, which cost about as much as the loop: 290 to 440 ms in software for a picture of its bends and straights, 595 to 630 along the boxes, 650 on the loop and 870 in the long tunnel.
+- **Not tried yet:** the circuit on anything but software; the way the car has driven since 2026-12-25, with modelled drivers only; the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
 - **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: full daylight, and shadows.
 
 ## Whose work is inside

@@ -250,6 +250,7 @@
     "label.stops": "次停准",
     "label.kmh": "公里/小时",
     "label.km": "公里",
-    "label.roads": "条路"
+    "label.roads": "条路",
+    "label.laps": "干净的圈数"
   }
 }

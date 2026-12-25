@@ -302,7 +302,7 @@ for (const nose of ['first', 'last']) {
     for (const from of ['garage', 'drive']) {
       const S = make(),
         night = new lib.Night({ sim: S, rec: {}, panel: { put() {} }, roll() {} }),
-        road = net.roads.find((r) => r.name === name)
+        road = [...net.roads, net.circuit].find((r) => r.name === name)
       if (from === 'garage') night.park()
       else night.road()
       night.from = { S: road.from + at, clock: 500 }

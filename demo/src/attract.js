@@ -176,6 +176,19 @@ const SCENES = {
     },
     step: (Q, dt, x) => (Q.D.sim.input.steer = x < 10 ? 1 : 0),
   },
+  // an hour north of all that: past the pits, and into the first bend
+  circuit: {
+    long: 12.4,
+    dice: 14,
+    set: (Q) => Q.track({ s: 2080, share: 0.94, gap: 18, clock: HOUR(4, 41) }),
+  },
+  // and the long straight, with a hill at the end of it, when it gets light
+  sunrise: {
+    long: 12,
+    dice: 15,
+    set: (Q) => Q.track({ s: 1246, share: 0.92, gap: 20, clock: HOUR(5, 16) }),
+    step: (Q, dt, x) => Q.look(x > 4.6 && x < 8.4 ? { p: [2900, 150, -11810], zoom: 50, foc: 60 } : null),
+  },
   // and home over the bridge, when it gets light
   morning: {
     long: 11,
@@ -186,6 +199,8 @@ const SCENES = {
   },
 }
 export const NAMES = Object.keys(SCENES)
+// What everybody else on the road does is up to dice, and every scene has its own, so that another one in between changes none of them.
+const DICE = NAMES.filter((n) => !SCENES[n].dice)
 
 export class Attract {
   // told: { others(), paper(), close(), changed() }: is this a night with others, is there something to read, put it away, and it has begun
@@ -324,9 +339,9 @@ export class Attract {
   scene(o) {
     const { sim: S, net, night, dash } = this.D,
       { weather: W } = S,
-      r = net.roads.find((q) => q.name === o.road)
+      r = [...net.roads, net.circuit].find((q) => q.name === o.road)
     this.dials(o)
-    S.t = 2000 + 100 * NAMES.indexOf(this.name)
+    S.t = 2000 + 100 * (SCENES[this.name].dice ?? DICE.indexOf(this.name))
     S.pace = o.pace ?? 28
     Object.assign(S.mood, { spot: 24, beside: false, until: 1e9, cruise: 0, part: false, order: 0 })
     Object.assign(W, { mode: o.sky || 'dry', seed: 11, late: 0, hold: null, door: 0 })
@@ -345,6 +360,17 @@ export class Attract {
     if (S.view !== dash.set.view) S.film(dash.set.view, false)
     S.drive.auto = true
     Object.assign(S.op, { look: 'road', until: 1e9 }) // nobody looks at anything unless the scene says so
+  }
+  // round the circuit from s on, using so much of what the car can do, and the other coupe so many metres ahead
+  track({ s, share, gap, ...o }) {
+    const { sim: S } = this.D,
+      { me, friend, laps } = S
+    this.scene({ road: 'circuit', s, pace: 99, ...o })
+    laps.put(me, s, share)
+    laps.put(friend, s + gap, share)
+    me.run.pace = laps.mine = share
+    Object.assign(laps.mood, { spot: gap, until: 1e9 })
+    S.drive.roll_at(me.v)
   }
   // at the parking area
   lot(o) {

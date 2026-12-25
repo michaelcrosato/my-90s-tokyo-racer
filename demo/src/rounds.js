@@ -197,6 +197,23 @@ export const ROUNDS = {
     },
   },
 }
+// So many laps of the circuit without a wheel on the grass, and nobody else there. It begins in the last bend, at an easy pace.
+for (const id of ['lap', 'laps'])
+  ROUNDS[id] = {
+    set: (S) => {
+      const { me, laps, friend } = S
+      S.jump(S.net.circuit.from + 2010)
+      for (const c of [friend, ...laps.out]) Object.assign(c, { off: true, again: 1e9 })
+      laps.put(me, 2010, 0.7)
+      S.drive.roll_at(me.v)
+      S.auto = false
+      S.idle = 0
+    },
+    watch: (S, o) => {
+      o.best = Math.max(o.best || 0, S.laps.tidy)
+      return { score: Math.min(LIST[id].target, o.best) }
+    },
+  }
 // and three that are simply a tape to fill, of different lengths
 for (const id of ['reel', 'cassette', 'night'])
   ROUNDS[id] = {

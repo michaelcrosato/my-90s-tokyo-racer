@@ -10,8 +10,10 @@
   "fast": { "kind": "moment", "verb": "reach", "seconds": 10, "goal": "Reach 160 km/h in the tunnel", "label": "kmh", "target": 160 },
   "reel": { "kind": "short", "verb": "collect", "seconds": 150, "goal": "Put as many moments on the tape as you can", "label": "moments", "target": 4 },
   "calm": { "kind": "short", "verb": "steer", "seconds": 150, "goal": "Touch nothing, and never drop below 80 km/h", "label": "seconds", "target": 150 },
+    "lap": { "kind": "short", "verb": "steer", "seconds": 150, "goal": "Drive a lap of the circuit and keep off the grass", "label": "laps", "target": 1 },
   "bridge": { "kind": "medium", "verb": "reach", "seconds": 300, "goal": "Cross the big bridge and get back to the loop", "label": "km", "target": 7.4 },
   "cassette": { "kind": "medium", "verb": "collect", "seconds": 300, "goal": "Put as many moments on the tape as you can", "label": "moments", "target": 8 },
+    "laps": { "kind": "medium", "verb": "steer", "seconds": 300, "goal": "Drive two laps in a row and keep off the grass", "label": "laps", "target": 2 },
   "roads": { "kind": "long", "verb": "reach", "seconds": 600, "goal": "Drive on all four roads in one night", "label": "roads", "target": 4 },
   "night": { "kind": "long", "verb": "collect", "seconds": 600, "goal": "Put as many moments on the tape as you can", "label": "moments", "target": 16 }
 }

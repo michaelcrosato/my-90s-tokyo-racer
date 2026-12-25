@@ -319,6 +319,8 @@ export class Tape {
       q.ds = ds
     }
     L.eased = D.gas < 0.2 ? (L.eased || 0) + dt : 0
+    // (none of that means anything on a circuit)
+    if (r.track) Object.assign(L, { passes: 0, weave: [] })
     // back to the left, with room to spare: that is how it is done
     if (L.passes && me.d < -1 && this.t - L.passAt > 1.2 && this.t - L.passAt < 14) {
       if (L.passes > 1 || this.t - L.passAt > 5) {

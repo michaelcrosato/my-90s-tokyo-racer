@@ -71,6 +71,7 @@ export class Sim {
     this.hand = 0 // the time of whoever holds the camera: it goes on while the night stands still
     this.hour = 0 // what the camcorder's clock says beyond that, in seconds
     this.engine = this.lit = this.beam = 1 // is it running, is the dashboard lit, are the headlights on
+    this.on = { kerb: 0, grass: 0, gravel: 0 } // what is under your wheels besides the road: how many of the four, as a share
     this.dome = 0 // the little lamp in the roof
     this.day = 0 // how light it has got, from 0 to 1
     this.sweep = 0 // the needles go all the way up once when you turn the key
@@ -820,7 +821,7 @@ export class Sim {
     if (hit(w * c.dir)) c.vnod += 0.055 * k * soft
     if (hit(-w * c.dir)) c.vnod -= 0.055 * k * soft
     if (hit(w * c.dir) || hit(-w * c.dir)) c.vup += 0.07 * k * soft
-    c.vup += (-c.up * 190 - c.vup * 9 + rough * k * 9 * soft) * dt
+    c.vup += (-c.up * 190 - c.vup * 9 + rough * (k * 9 * soft + (c === this.me ? 90 * (this.rough || 0) : 0))) * dt
     c.up += c.vup * dt
     c.vnod += (-c.nod * 170 - c.vnod * 9 + noise(this.t * 3.1 + c.row * 4, 33) * 0.35 * k * soft) * dt
     c.nod += c.vnod * dt
@@ -857,6 +858,14 @@ export class Sim {
       road = { bank: f.bank, slope: Math.asin(clamp(f.t[1], -1, 1)) * Math.cos(me.psi), wet: this.weather.slick(me.s, me.v) },
       track = net.road(me.s).track
     if (track) road.under = this.laps.under()
+    let rough = 0
+    for (const what in this.on) {
+      const n = road.under ? road.under.filter((u) => u[3] === what).length / 4 : 0
+      this.on[what] = ease(this.on[what], n, 16, dt)
+    }
+    if (road.under) for (const u of road.under) rough += u[2] / 4
+    this.rough = rough * clamp(Math.abs(me.v) / 22, 0, 1)
+    this.shake = Math.max(this.shake, 0.42 * this.rough)
     // Slow and pointing at a wall, or the wrong way after a spin: the gas swings the car round. Nobody wants to do a three-point
     // turn on an expressway.
     const askew = Math.abs(me.psi),

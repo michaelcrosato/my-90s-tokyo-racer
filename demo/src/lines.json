@@ -263,7 +263,8 @@
     "label.stops": "good stops",
     "label.kmh": "km/h",
     "label.km": "kilometres",
-    "label.roads": "roads"
+    "label.roads": "roads",
+    "label.laps": "clean laps"
   },
   "notes": {
     "deck.play": "What a video recorder writes on the screen when a tape starts. Many countries kept the English word on their recorders; if yours did, keep it.",
@@ -328,6 +329,7 @@
     "label.exits": "What a number counts, shown behind it on a scoreboard, as in: 1 of 1 exits taken.",
     "label.finds": "What a number counts, shown behind it: 1 of 1 towers found.",
     "label.stops": "What a number counts, shown behind it: 1 of 1 good stops.",
+    "label.laps": "What a number counts, shown behind it: 3 of 3 clean laps. A lap is clean if the car never left the track.",
     "place.line": "On the finishing straight, next to the pits.",
     "place.esses": "Two quick bends right after each other.",
     "place.arch": "An advertisement stands over the track there: half a tyre, big enough to drive through.",
@@ -352,7 +354,8 @@
     "label.stops": 24,
     "label.kmh": 24,
     "label.km": 24,
-    "label.roads": 24
+    "label.roads": 24,
+    "label.laps": 24
   },
   "names": ["Bayshore", "Shinjuku", "Yokohane", "Shiho"],
   "brief": "Night Tape is a calm driving game. It is a little before three in the morning on October 18, 1993, in Tokyo. Two friends are out in a tuned coupe: you drive, and your friend sits next to you with a camcorder. There is no race and no score. What was worth remembering about the drive is written by hand on the card of the video tape, by the friend with the camera.\n\nThe lines under mark. and word. are those handwritten notes. They are short, dry and warm: a close friend who teases you a little, never a coach or a judge. Keep them short and spoken, and keep the understatement. You is always the driver, one person, and familiar. I is the friend with the camera. Neither has a gender in the original; keep it open where your language can.\n\nThe lines under set., key. and hint. are the names of real things on a car's dashboard and what they do: keep them as short as the labels of a car or a video recorder. The lines under book. are from the car's manual. The rest is plain.\n\nThe other coupe is a car whose driver is a stranger with the same idea: company for the night, not an opponent. Bayshore, Shinjuku and Yokohane are expressways of Tokyo, as written on their signs. Inner Loop is the ring road in the centre. Shiho is a small race track in the fields an hour north of the city, where a few people drive round for the pleasure of it."

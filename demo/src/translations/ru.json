@@ -250,6 +250,7 @@
     "label.stops": "точные остановки",
     "label.kmh": "км/ч",
     "label.km": "километры",
-    "label.roads": "дороги"
+    "label.roads": "дороги",
+    "label.laps": "чистых кругов"
   }
 }

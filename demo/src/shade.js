@@ -29,7 +29,8 @@ fn sq(x: f32) -> f32 { return x * x; }                                          
 fn h11(p0: f32) -> f32 { var p = fract(p0 * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 fn h21(p: vec2f) -> f32 { var q = fract(vec3f(p.x, p.y, p.x) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 fn ln(x: f32, c: f32, hw: f32, e: f32) -> f32 { return 1.0 - smoothstep(hw - e, hw + e, abs(x - c)); }
-// Which way a lamp shines: down, and a tube in a deep housing still more so. A window or a vending machine (deep: -1) shines all round.
+// Which way a lamp shines: down, and a tube in a deep housing still more so. A window or a vending machine (deep: -1) shines all round,
+// and so does a small tube (-2), but not far.
 fn falls(y: f32, deep: f32) -> f32 { return select(mix(0.10 + 0.90 * smoothstep(0.03, 0.45, y), 0.05 + 0.95 * smoothstep(0.10, 0.85, y), deep), 1.0, deep < -0.5); }
 fn ggx(n: vec3f, v: vec3f, l: vec3f, a: f32, f0: f32) -> f32 {
   let h = normalize(v + l); let nh = clamp(dot(n, h), 0.0, 1.0); let nv = max(dot(n, v), 0.02); let nl = max(dot(n, l), 0.0); let vh = clamp(dot(v, h), 0.0, 1.0);
@@ -367,11 +368,11 @@ ${cases}
   let i0 = i32(textureLoad(cellT, vec2i(c0, 0), 0).x); let R = reflect(-V, N); let spec = select(select(1.0, 0.35, m == 50), 0.0, m == 5 || m == 51);
   var reach = select(125.0, 26.0, m == 8 || m == 3 || m == 5 || m == 51 || m == 44 || m == 41); if (m >= 30 && m < 50) { reach = min(reach, select(70.0, 35.0, dist > 50.0)); }
   if (m != 6 && m != 10 && m != 12 && m != 13 && (m < 15 || m == 18 || (m > 24 && m < 30 && m != 28) || m >= 30) && m != 38 && m != 45) {
-    for (var k = 0; k < 34; k++) {
+        for (var k = 0; k < 48; k++) {
       let ix = i0 + k; if (ix >= nl0) { break; } let B = textureLoad(lampT, vec2i(ix, 1), 0); if (B.w - s > reach) { break; }
       let A = textureLoad(lampT, vec2i(ix, 0), 0); let C = textureLoad(lampT, vec2i(ix, 2), 0); let L0 = A.xyz - P; let hh = dot(B.xyz, B.xyz);
-      let td = clamp(-dot(L0, B.xyz) / hh, -1.0, 1.0); let Ld = L0 + B.xyz * td; let d2 = dot(Ld, Ld) + 0.02; let ld = Ld * inverseSqrt(d2);
-      var E = A.w * falls(ld.y, C.w) / d2; if (cabin) { E *= cabinVis(loc, vec3f(dot(ld, cr), dot(ld, cu), -dot(ld, cf))); } if (seat) { E *= seatVis(loc, vec3f(dot(ld, cr), dot(ld, cu), -dot(ld, cf))); } E *= open;
+      let td = clamp(-dot(L0, B.xyz) / hh, -1.0, 1.0); let Ld = L0 + B.xyz * td; let d2 = dot(Ld, Ld) + 0.02; var near = 1.0; if (C.w < -1.5) { near = max(1.0 - d2 / 520.0, 0.0); if (near <= 0.0) { continue; } }     // a small tube among many: beyond 23 metres nobody asks for it
+      let ld = Ld * inverseSqrt(d2); var E = near * A.w * falls(ld.y, C.w) / d2; if (cabin) { E *= cabinVis(loc, vec3f(dot(ld, cr), dot(ld, cu), -dot(ld, cf))); } if (seat) { E *= seatVis(loc, vec3f(dot(ld, cr), dot(ld, cu), -dot(ld, cf))); } E *= open;
       var o = alb * (E * max(dot(N, ld), 0.0) / PI);
       let dR = dot(R, B.xyz); let ts = clamp((dot(R, L0) * dR - dot(L0, B.xyz)) / max(hh - dR * dR, 0.0001), -1.0, 1.0); let Ls = L0 + B.xyz * ts; let sd = length(Ls); let aw = min(a + 0.10 / sd, 1.0);
       o += sheen * (ggx(N, V, Ls / sd, aw, f0) * (a / aw) * (a / aw) * E * spec);

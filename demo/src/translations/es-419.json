@@ -249,6 +249,7 @@
     "label.stops": "buenas frenadas",
     "label.kmh": "km/h",
     "label.km": "kilómetros",
-    "label.roads": "caminos"
+    "label.roads": "caminos",
+    "label.laps": "vueltas limpias"
   }
 }

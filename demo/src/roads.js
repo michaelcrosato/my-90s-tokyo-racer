@@ -187,7 +187,7 @@ export function makeRoads() {
   // where a road is at s, without S
   function place(road, s, o = {}) {
     if (road.ring) s = mod(s, road.L)
-    const f = Math.min(road.n - 1.001, Math.max(0, s / DS)),
+    const f = road.ring ? s / DS : Math.min(road.n - 1.001, Math.max(0, s / DS)), // (a ring goes on from its last point to its first)
       i = Math.floor(f) % road.n,
       j = (i + 1) % road.n,
       w = f - Math.floor(f),

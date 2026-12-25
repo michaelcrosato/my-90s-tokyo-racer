@@ -97,7 +97,7 @@ export class Laps extends Stop {
       }),
     )
     this.folk = people(THERE)
-    this.board = { last: '', best: '' } // what stands on the board beside the track
+
     this.fresh()
   }
   fresh() {
@@ -108,8 +108,8 @@ export class Laps extends Stop {
     this.asked = {}
     this.lap = null // the one you are on
     this.best = this.last = null
-    this.count = this.tidy = 0
-    this.off = 0
+    this.tidy = 0 // so many in a row without the grass
+    this.show()
     for (const c of this.cars) {
       const [at, d, psi] = c.home
       Object.assign(c, { s: this.from + at, d, psi, v: 0, vd: 0, off: false, hurt: 0, brake: 0, up: 0, nod: 0, roll: 0, pitch: 0 })
@@ -142,36 +142,43 @@ export class Laps extends Stop {
   }
 
   // ---------------------------------------------------------------- coming and going
+  // a car on the line, s metres along the track, as fast as it would be going there
+  put(c, s, pace) {
+    const { T, sim } = this
+    Object.assign(c, { s: this.from + (((s % T.L) + T.L) % T.L), d: T.val(T.side, s), v: T.val(T.top, s) * pace * this.pace(this.from) })
+    Object.assign(c, { vd: 0, off: false, dir: 1, hurt: 0, wait: 0, over: undefined, lane: 0, lamp: 1, own: 0, stay: true })
+    Object.assign(c.run, { o: 0, vo: 0, push: 0 })
+    c.psi = c === sim.me ? Math.atan(T.val(T.over, s)) : undefined
+  }
   // Your car is put down at S. If that is here, everybody takes their places, and it says so.
   arrive(S) {
     const { sim, T } = this,
       { net, me, friend, cars } = sim
     this.leave()
     if (net.road(S) !== this.road) return false
-    const at = S - this.from,
-      put = (c, s, pace) => {
-        const q = T.near(s)
-        Object.assign(c, { s: this.from + (((s % T.L) + T.L) % T.L), d: T.val(T.side, s), v: T.val(T.top, s) * pace, vd: 0, off: false })
-        Object.assign(c, { dir: 1, hurt: 0, wait: 0, psi: undefined, over: undefined, lane: 0, lamp: 1, own: 0, stay: true })
-        Object.assign(c.run, { o: 0, vo: 0, push: 0 })
-        return q
-      }
+    const at = S - this.from
     this.fresh()
     me.run = { pace: 0.84, o: 0, vo: 0, push: 0 }
     friend.run = { pace: 0.84, o: 0, vo: 0, push: 0 }
-    put(me, at, 0.8)
-    me.psi = Math.atan(T.val(T.over, at))
-    put(friend, at + 30, 0.8)
+    this.put(me, at, 0.8)
+    this.put(friend, at + 30, 0.8)
     this.mood = { spot: 26, until: 45, n: 0 }
     this.mine = 0.8
     for (const c of this.out) {
-      put(c, at + c.run.from * T.L, c.run.pace)
+      this.put(c, at + c.run.from * T.L, c.run.pace)
       cars.push(c)
     }
     this.lap = { from: null, far: 0, off: 0, auto: true }
     this.was = undefined
     this.here = true
     return true
+  }
+  // where to set out from to be at S after so many seconds, if the car drives by itself
+  before(S, secs) {
+    const { T } = this
+    let s = S - this.from
+    for (let t = 0; t < secs; t += T.DS / (T.val(T.top, s) * 0.84 * this.pace(S))) s -= T.DS
+    return this.from + (((s % T.L) + T.L) % T.L)
   }
   leave() {
     const { cars, me, friend } = this.sim
@@ -406,23 +413,18 @@ export class Laps extends Stop {
     this.lap = { from: t, far: 0, off: 0, auto: sim.auto || this.near }
   }
   lapped(time, clean) {
-    const { best } = this,
-      count = ++this.count
+    const { best } = this
     this.last = time
     this.tidy = clean ? this.tidy + 1 : 0
-    this.show()
-    if (!clean) return
-    if (best === null) this.mark('lap', 0.6, { time })
-    else if (time < best - 0.05) this.mark('best', clamp((best - time) / 3, 0.2, 1), { time })
-    if (best === null || time < best) this.best = time
-    if (this.tidy >= 3) {
-      this.mark('laps', clamp(this.tidy / 8, 0.3, 1), { n: this.tidy })
-      if (this.tidy % 3 === 0) this.show()
+    if (clean) {
+      if (best === null) this.mark('lap', 0.6, { time })
+      else if (time < best - 0.05) this.mark('best', clamp((best - time) / 3, 0.2, 1), { time })
+      this.best = Math.min(best ?? time, time)
+      if (this.tidy >= 3) this.mark('laps', clamp(this.tidy / 8, 0.3, 1), { n: this.tidy })
     }
     this.show()
-    return count
   }
-  // as it stands on the board: 1'18"42
+  // what stands on the board over the finishing straight: 1'18"42
   show() {
     this.board = { last: clock(this.last), best: clock(this.best) }
   }
@@ -449,8 +451,17 @@ export class Laps extends Stop {
     this.remember(dt)
     this.visit(dt)
     this.look(dt)
+    // somebody at the wall likes you, and somebody at the end of the pits sees to it that you get out
+    const at = this.at(me)
+    for (const f of this.folk) {
+      if (f.cheers) f.do = !this.near && me.v > 20 && Math.abs(at - f.at) < 30 ? 'cheer' : f.home.way
+      if (f.waves) f.do = this.near && me.v > 1 && at > 190 ? 'baton' : f.home.way
+    }
+    // what there is to hear of it in there: whoever stands round the car with the open bonnet, and the tubes
     const open = this.rest && !this.rest.start ? 1 : 0.3
     this.window = ease(this.window || 0, open, 2, dt)
+    this.ear.hum = this.near ? 0.6 * this.window : 0
+    this.ear.crowd = this.near ? (0.5 * this.window) / (1 + ((at - 196) / 22) ** 2) : 0
   }
   // what is worth telling afterwards
   remember(dt) {
@@ -477,17 +488,19 @@ export class Laps extends Stop {
   visit(dt) {
     const { asked, stood, sim } = this,
       { me } = sim,
-      f = this.folk[0]
+      f = this.folk[0],
+      at = this.at(me),
+      free = 14.4 // so far to the right nothing stands in the way, neither your car nor the noses of the others
     if (this.rest && !this.rest.start && !this.quick) {
-      if (stood > 3 && !asked.tyres && me.d < 17 && Math.abs(me.psi) < 0.5) {
+      if (stood > 3 && !asked.tyres && me.d < free - 1.3 && Math.abs(me.psi) < 0.3 && Math.abs(at - f.home.at) < 45) {
         // somebody has a look at your tyres
         asked.tyres = 'comes'
         f.bits |= HAS.torch
-        const at = this.at(me)
         this.walk(
           f,
           [
-            [at + 2.6, 18.4],
+            [f.home.at, free],
+            [at + 2.3, free],
             [at + 2.3, me.d + 1.9],
           ],
           () => {
@@ -502,23 +515,23 @@ export class Laps extends Stop {
     }
     if (asked.tyres !== 'looks') return
     asked.since += dt
-    if (asked.since > 6 || !this.rest) {
-      asked.tyres = 'done'
-      if (this.rest) this.mark('tyres', 0.7)
-      f.do = 'stand'
-      f.bits &= ~HAS.torch
-      this.walk(
-        f,
-        [
-          [this.at(me) + 3.4, 18.6],
-          [f.home.at, f.home.d],
-        ],
-        () => {
-          f.do = f.home.way
-          f.face = (f.home.face * Math.PI) / 180
-        },
-      )
-    }
+    if (asked.since < 6 && this.rest) return
+    asked.tyres = 'done'
+    if (this.rest) this.mark('tyres', 0.7)
+    f.do = 'stand'
+    f.bits &= ~HAS.torch
+    this.walk(
+      f,
+      [
+        [f.at, free],
+        [f.home.at, free],
+        [f.home.at, f.home.d],
+      ],
+      () => {
+        f.do = f.home.way
+        f.face = (f.home.face * Math.PI) / 180
+      },
+    )
   }
   dry(f) {
     return f.d > 18.8

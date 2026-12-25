@@ -63,8 +63,20 @@ for (const [x, z, name, dx, dy, anchor] of [
   out +=
     `<circle cx="${X(x)}" cy="${Y(z)}" r="3.6" fill="#e9e6df" stroke="none"/>` +
     text(+X(x) + dx, +Y(z) + dy, name, `text-anchor="${anchor}"`)
+// The circuit is an hour further north, so it has a corner to itself, and there it is drawn larger than the rest
+{
+  const r = net.circuit,
+    mid = [r.px, r.pz].map((a) => (Math.min(...a) + Math.max(...a)) / 2),
+    x = (i) => (808 + ((r.px[i] - mid[0]) * 1.7) / 5).toFixed(1),
+    y = (i) => (-44 + ((r.pz[i] - mid[1]) * 1.7) / 5).toFixed(1)
+  let d = ''
+  for (let i = 0; i < r.n; i += 5) d += (d ? 'L' : 'M') + x(i) + ' ' + y(i)
+  out += `<rect x="668" y="-182" width="280" height="262" rx="12" fill="#1a1f2b" stroke="#2c3445"/><path d="${d}Z" stroke="#b49cff" stroke-width="4"/>`
+  out += `<path d="M${x(48)} ${+y(48) - 9}V${+y(48) + 9}" stroke="#e9e6df" stroke-width="3"/>`
+  out += text(684, -154, 'Shiho Circuit', 'fill="#b49cff" font-size="19" font-weight="700"') + text(684, 66, 'an hour north, drawn larger')
+}
 fs.writeFileSync(
   root + '../docs/map.svg',
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 800" font-family="Helvetica, Arial, sans-serif" font-size="14" role="img" aria-label="The four roads and the parking area from above"><rect width="960" height="800" fill="#12151d"/><g fill="none" stroke-linecap="round" stroke-linejoin="round">${out.replace(/<text /g, '<text stroke="none" ').replace(/<text stroke="none" (?![^>]*fill=)/g, '<text stroke="none" fill="#cfcbc1" ')}</g></svg>\n`,
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-70 -200 1040 1000" font-family="Helvetica, Arial, sans-serif" font-size="14" role="img" aria-label="The four roads, the parking area and the circuit from above"><rect x="-70" y="-200" width="1040" height="1000" fill="#12151d"/><g fill="none" stroke-linecap="round" stroke-linejoin="round">${out.replace(/<text /g, '<text stroke="none" ').replace(/<text stroke="none" (?![^>]*fill=)/g, '<text stroke="none" fill="#cfcbc1" ')}</g></svg>\n`,
 )
-for (const road of net.roads) console.log(road.name.padEnd(7), (road.L / 1000).toFixed(1), 'km')
+for (const road of [...net.roads, net.circuit]) console.log(road.name.padEnd(7), (road.L / 1000).toFixed(1), 'km')
