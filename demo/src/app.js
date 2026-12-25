@@ -420,7 +420,7 @@ const titles = () => {
   else if (n.state === 'wind') lines = [...big('▶▶'), ...hints()]
   else if (n.state === 'held') lines = [...big(t('deck.pause') + ' ❚'), ...dash.words()]
   else if (D.sim.lot.quick > 0.1) lines = big('▶▶')
-  else if (D.sim.lot.rest?.t > 2.4 && D.sim.lot.rest.t < 9 && !D.sim.lot.rest.start && !D.sim.auto)
+  else if (D.sim.lot.rest?.t > 2.4 && D.sim.lot.rest.t < 9 && !D.sim.lot.rest.start)
     lines = ['rest.go', 'rest.wind'].map((h) => ({ text: t('hint.' + (hands.last === 'touch' ? 'touch.' : '') + h) }))
   else if (n.t < 2.4) lines = big(t('deck.play') + ' ▶')
   D.rec.say(lines, { lang, dir })

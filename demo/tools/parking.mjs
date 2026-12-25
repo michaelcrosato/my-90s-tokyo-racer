@@ -2,7 +2,7 @@
 // The car pulls in by itself, stands there for a while, and goes home with the others; somebody else parks between two cars and backs
 // out again; and somebody waits until it gets light. Nobody may touch anybody, and nobody may get stuck.
 import { load, drivers } from './sim.mjs'
-const { lib, net, make } = await load(`export { Night } from './night.js'`),
+const { lib, net, make } = await load(`export { Night } from './night.js'; export { PLACES } from './chart.js'`),
   { where } = drivers(net),
   T = 1 / 60,
   HALF = [2.2, 2.32, 3.4],
@@ -118,7 +118,10 @@ for (const [name, o] of [
     S.events.length = 0
   }
   tell(
-    S.cars.length === 24 && S.lot.cars.filter((c) => !c.off).length > 18 && S.lot.folk.every((f) => !f.off),
+    S.cars.length === 24 &&
+      S.lot.cars.filter((c) => !c.off).length > 18 &&
+      S.lot.folk.every((f) => !f.off && !f.leaves && !f.path) &&
+      S.lot.stays === 100,
     'later that night everybody is there again',
     `after ${Math.round(n / 60)} s, ${S.cars.length} cars on the road`,
   )
@@ -192,6 +195,87 @@ for (const keys of [false, true]) {
     `somebody parks between two others with ${keys ? 'keys' : 'a stick'}, and backs out again`,
     `${mode} at ${where(S.me.s)}, d ${S.me.d.toFixed(1)}, ${seen.over} ${S.heard.join(', ')}`,
   )
+}
+
+// ---- and somebody who turns into one, lets go of everything, and falls asleep there. In the end the car comes home by itself.
+for (const nose of ['first', 'last']) {
+  const S = arrive(net.park.lot.from + 116, -3.2),
+    L = S.lot
+  S.friend.off = true
+  S.friend.again = 1e9
+  S.me.v = 3
+  S.drive.roll_at(3)
+  L.stays = 6
+  if (nose === 'last') {
+    // it stands there with its nose out already
+    Object.assign(S.me, { s: L.from + 132.6, d: 8.1, psi: -Math.PI / 2, v: 0 })
+    S.drive.roll_at(0)
+  }
+  let parked = false,
+    asleep = false
+  const seen = run(S, 200, () => {
+    const { me } = S
+    if (!asleep) {
+      S.idle = 0
+      S.auto = false
+      const turning = L.at(me) > 125 && nose === 'first'
+      Object.assign(S.input, { steer: turning ? 1 : 0, gas: S.drive.u < 2.6 && nose === 'first' ? 0.12 : 0, brake: 0 })
+      asleep = nose === 'last' || me.psi > 1.2
+    } else Object.assign(S.input, { steer: 0, gas: 0, brake: 0 })
+    if (L.rest && me.d > 4.5) parked = true
+    return !(parked && !L.near)
+  })
+  tell(
+    parked && !L.near && S.auto && !seen.over && !seen.broken && S.heard.length < 2,
+    `asleep in a bay, nose ${nose}: after everybody has gone, it goes home by itself`,
+    `${where(S.me.s)}, d ${S.me.d.toFixed(1)}, ${seen.over} ${S.heard.join(', ')}`,
+  )
+}
+
+// ---- somebody who drives off just before the coffee comes
+{
+  const S = arrive(net.park.lot.from + 62),
+    L = S.lot
+  let gone = 0
+  const seen = run(S, 80, () => {
+    if (L.asked.coffee === 'here' && !gone) gone = S.t
+    if (gone) {
+      S.idle = 0
+      S.auto = false
+      Object.assign(S.input, { steer: 0, gas: 0.3, brake: 0 })
+    }
+    return !(gone && S.t > gone + 14)
+  })
+  const f = L.folk[0]
+  tell(
+    gone > 0 && !L.can && L.lamp < 0.01 && f.do !== 'offer' && Math.abs(f.d + 13.35) < 4 && !seen.over,
+    'off before the coffee is there: it goes back, and the lamp goes out',
+    `d ${f.d.toFixed(1)}, lamp ${L.lamp.toFixed(2)} ${seen.over}`,
+  )
+}
+
+// ---- the map in the car's book: whichever place it is, the tape is wound on until you are there
+{
+  const { PLACES } = lib,
+    wrong = []
+  for (const [name, at] of Object.entries(PLACES))
+    for (const from of ['garage', 'drive']) {
+      const S = make(),
+        night = new lib.Night({ sim: S, rec: {}, panel: { put() {} }, roll() {} }),
+        road = net.roads.find((r) => r.name === name)
+      if (from === 'garage') night.park()
+      else night.road()
+      night.from = { S: road.from + at, clock: 500 }
+      night.wind(from === 'garage' ? 1.9 : undefined)
+      for (let i = 0; i < 60 * 4 && night.state === 'wind'; i++) {
+        night.step(T)
+        S.events.length = 0
+      }
+      const short = net.between(S.me.s, 0, road.from + at, 0, 2000)[0]
+      if (night.state !== 'drive' || Math.abs(short) > 330)
+        wrong.push(`${name} from ${from}: ${where(S.me.s)}, ${Math.round(short)} m short`)
+    }
+  tell(!wrong.length, 'the map: wound on to every place on it', wrong.join(' | '))
 }
 
 // ---- and somebody who stays until the morning

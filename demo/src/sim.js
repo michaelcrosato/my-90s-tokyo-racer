@@ -207,7 +207,7 @@ export class Sim {
     this.engine = this.lit = this.beam = 1
     this.sweep = 0
     this.gaze = null
-    Object.assign(me, { s: S, d, lane: d, v, vd: 0, psi: 0 })
+    Object.assign(me, { s: S, d, lane: d, v, vd: 0, psi: 0, way: null })
     this.drive.roll_at(v)
     this.line = { d, v: 0, lane: d }
     Object.assign(friend, { s: net.go(S, 26), d: -d, lane: -d, v, vd: 0, off: false, over: undefined, vo: 0 })
@@ -805,7 +805,9 @@ export class Sim {
     const I = this.input
     this.idle = I.steer || I.gas || I.brake || I.shift ? 0 : this.idle + dt
     if (this.idle === 0) this.auto = false
-    // Let go of everything, and it drives itself again: soon if it is heading for the wall, and after a while in any case.
+    // Let go of everything, and it drives itself again: soon if it is heading for the wall, and after a while in any case. In the middle of
+    // turning into a bay it only stops, and that is it: parked.
+    let stop = false
     if (
       !this.auto &&
       !this.loner &&
@@ -813,10 +815,13 @@ export class Sim {
       !(this.lot.near && Math.abs(me.v) < 0.5) &&
       (this.idle > (this.patience ?? 9) || (this.idle > 0.7 && this.wayward()))
     ) {
-      this.auto = true
-      D.auto = true
-      this.line = { d: me.d, v: me.vd, lane: me.d > 0 ? R : L }
-      this.way = null
+      if (this.lot.near && (Math.abs(me.psi) > 0.45 || me.d > 2.8)) stop = true
+      else {
+        this.auto = true
+        D.auto = true
+        this.line = { d: me.d, v: me.vd, lane: me.d > 0 ? R : L }
+        this.way = null
+      }
     }
     this.events.push(...this.weather.step(dt, this.t + this.hour, this.cam))
     const f = net.at(me.s),
@@ -859,11 +864,13 @@ export class Sim {
       I.gas = clamp((this.stuck - D.u) * 0.5 + 0.35, 0, 1)
       I.brake = 0
     }
-    const hands = this.auto ? this.pilot(dt) : I
-    if (!this.lot.rests(dt, hands)) D.step(dt, hands, road)
+    const hands = this.auto ? this.pilot(dt) : stop ? { steer: 0, gas: 0, brake: 0.3, shift: 0 } : I,
+      rests = this.lot.rests(dt, hands),
+      led = !rests && this.lot.leads(dt)
+    if (!rests && !led) D.step(dt, hands, road)
     I.shift = 0
     this.rub = Math.max(0, (this.rub || 0) - dt)
-    this.roll_on(dt)
+    if (!led) this.roll_on(dt)
     this.tidy()
     this.company(dt)
     this.drivers(dt)
@@ -914,7 +921,7 @@ export class Sim {
     this.auto = false
     this.lot.fresh()
     this.engine = this.lit = this.beam = this.sweep = 0
-    Object.assign(me, { s: g, d: 0, lane: 0, v: 0, vd: 0, psi: 0, brake: 0, lamp: 0 })
+    Object.assign(me, { s: g, d: 0, lane: 0, v: 0, vd: 0, psi: 0, brake: 0, lamp: 0, way: null })
     Object.assign(chase, { s: g, d: 0, v: 0, vd: 0 })
     Object.assign(this, { rub: 0, slip: 0, gas: 0, steer: 0, rpm: 0, shake: 0, bump: 0, acc: 0, pull: 0 })
     D.roll_at(0)

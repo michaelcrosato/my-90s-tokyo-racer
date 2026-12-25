@@ -59,6 +59,7 @@ window.hear = async (secs, o = {}) => {
     demo.play(o.clip)
   }
   if (o.radio) await snd.radio()
+  if (demo) await snd.lot()
   // o.device, and how loud o.radio is: always the same, or by the time
   const now = (v) => (typeof v === 'function' ? v(C.currentTime) : v),
     // o.events: what happened in a film of the same scene, as tools/film.mjs wrote it down, instead of what happens here

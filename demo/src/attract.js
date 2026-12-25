@@ -222,7 +222,7 @@ export class Attract {
     Object.assign(this, { on: false, looping: false, name: null, done: null, kept: null })
     S.tape = k.tape
     S.t = Math.max(S.t, k.t)
-    Object.assign(S, { pace: 28, loner: false, hold: null, eyes: null, tele: k.tele, head: [0, 0] })
+    Object.assign(S, { pace: 28, loner: false, hold: null, eyes: null, tele: k.tele, head: [0, 0], meter: this.meter })
     Object.assign(S.input, { steer: 0, gas: 0, brake: 0, shift: 0 })
     Object.assign(S.weather, k.weather)
     Object.assign(S.mood, { beside: false, cruise: 0, until: 0, part: false })

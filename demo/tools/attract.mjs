@@ -137,6 +137,8 @@ const names = some.length ? some : lib.NAMES
         !S.loner &&
         !S.eyes &&
         !S.lot.can &&
+        S.lot.stays === 100 &&
+        S.meter[1] < 0.1 &&
         S.t >= kept.t,
       'whoever comes finds everything as it was',
     )

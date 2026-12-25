@@ -185,7 +185,7 @@ export class Lot {
     this.t = 0 // since you came, and how long of that you have been standing
     this.stood = 0
     this.closing = null
-    this.queue = []
+    this.stays = 100 // so many seconds, and then the patrol car comes
     this.asked = {}
     this.away = 0
     this.convoy = []
@@ -221,6 +221,7 @@ export class Lot {
         roll: 0,
         pitch: 0,
         out: false,
+        parked: true,
         dir: 1,
         hurt: 0,
         revs: 0,
@@ -237,6 +238,7 @@ export class Lot {
         path: null,
         then: null,
         off: false,
+        leaves: false,
         phase: 0,
         yaw: 0,
         nod: 0,
@@ -289,9 +291,9 @@ export class Lot {
     q.t += dt
     D.felt = [0, 0]
     D.gas = D.foot = 0
-    // somebody wants to go on
-    if (I.gas < 0.05 && I.brake < 0.05) q.free = true
-    if (!q.start && ((q.free && (I.gas > 0.15 || I.brake > 0.4)) || this.leaving)) {
+    // Somebody wants to go on. (Whoever has just stopped with a foot on the brake has to take it off first.)
+    if (S.auto || (I.gas < 0.05 && I.brake < 0.05)) q.free = true
+    if (!q.start && ((q.free && !S.auto && (I.gas > 0.15 || I.brake > 0.4)) || this.leaving)) {
       q.start = 1e-6
       S.events.push('starter')
     }
@@ -315,7 +317,6 @@ export class Lot {
       this.rest = null
       this.window = 0
       D.auto = S.auto || D.auto
-      this.drove = S.t
       return false
     }
     return true
@@ -334,6 +335,47 @@ export class Lot {
     this.stop ??= at < KERB_AT - 12 ? KERB_AT : Math.min(190, at + 14)
     const far = this.stop - at
     return { d: -1.72 - 4.73 * sm(this.stop - 52, this.stop - 14, at), v: Math.min(v, Math.sqrt(2 * 0.9 * Math.max(0, far))), far }
+  }
+
+  // Left alone in a bay it gets out of there as the others do: nose first if it points at the aisle, and otherwise backwards.
+  leads(dt) {
+    const { me, drive: D, auto } = this.sim
+    if (me.way && !auto) {
+      // somebody has woken up
+      me.way = null
+      D.u = me.v
+      return false
+    }
+    if (!me.way) {
+      if (!this.leaving || !auto || me.d < 4.5 || Math.abs(Math.abs(me.psi) - Q) > 0.7) return false
+      const at = this.at(me),
+        backwards = me.psi > 0,
+        far = me.d - AISLE - TURN,
+        P = out(at)
+          .map(([a, d, psi]) => (backwards ? [2 * at - a, d, -psi] : [a, d, psi]))
+          .filter(([, d]) => d <= me.d)
+      this.send(
+        me,
+        [
+          {
+            P: [...line([at, me.d], P[0], me.psi).slice(0, far > 0 ? undefined : 1), ...P],
+            back: backwards,
+            out: true,
+            top: backwards ? 1.6 : 2.4,
+          },
+        ],
+        () => {
+          this.sim.line = { d: me.d, v: 0, lane: -1.72 }
+          me.lane = -1.72
+          me.psi = 0
+        },
+      )
+      me.go = 0
+    }
+    this.move(me, dt)
+    D.roll_at(Math.abs(me.v))
+    D.wheel = 0
+    return true
   }
 
   // ---------------------------------------------------------------- cars that move
@@ -608,7 +650,6 @@ export class Lot {
         [at, me.d - 1.38], // off the kerb and down to the window
       ],
       () => {
-        f.face0 = Q
         f.do = 'offer'
         f.since = 0
         this.asked.coffee = 'here'
@@ -632,7 +673,8 @@ export class Lot {
       this.mark('coffee', 0.8)
     }
     if (f.since > 3.6 || !this.rest) {
-      if (!this.rest) f.bits &= ~HAS.can
+      // (if you didn't wait for it, it goes back again)
+      if (this.asked.coffee === 'here') this.asked.coffee = 'late'
       f.do = 'stand'
       this.walk(f, this.back, () => (f.face = -Q * 0.6))
     }
@@ -829,7 +871,7 @@ export class Lot {
         asked.ship = true
         sim.events.push('ship')
       }
-      if (stood > (this.stays ?? 100) && !this.closing) this.close()
+      if (stood > this.stays && !this.closing) this.close()
       if (stood > 45) this.mark('stop', clamp(stood / 200, 0.3, 1))
     }
     if (this.closing) this.closes(dt)

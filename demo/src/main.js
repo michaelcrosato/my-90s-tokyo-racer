@@ -90,6 +90,7 @@ export async function start(canvas, opt = {}) {
     far[name] = add(model(false), sh.cars(SLOTS[name + 'Far'][0]), { frustumCulled: false, count: 2 })
   }
   const folk = add(person(), sh.folk, { frustumCulled: false, count: FOLK, visible: false })
+  let learn = 3
   const parts = world.chunks.map((g) => add(g, sh.world))
   // the shutter of the garage, h metres up
   const shutter = add(world.shutter, sh.world, { frustumCulled: false }),
@@ -189,7 +190,8 @@ export async function start(canvas, opt = {}) {
       back.visible = Math.abs(sim.op.ay) + Math.atan(rec.view(sim.fov)[0]) > 1.2 || Math.abs(sim.op.ap) > 0.3
       for (const [mesh, slot] of close) mesh.visible = dyn[(slot * 8 + 7) * 4] !== NOBODY
       for (const name in far) far[name].count = sim.plain[name]
-      folk.visible = sim.lot.here
+      // (people are drawn at the very start as well, far below the road, so that the graphics card knows them before you arrive)
+      folk.visible = sim.lot.here || learn-- > 0
       dynTex.needsUpdate = true
       stamp()
     },

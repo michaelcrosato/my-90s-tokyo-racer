@@ -76,7 +76,8 @@ const taps = (C, each) => {
 
 // People talking, too far off to follow: a throat for each of them that opens so many times a second, and three resonances that wander
 // from one vowel to the next. `busy` is how seldom they stop for breath. It is looped, so nobody ever gets to the point.
-const talk = (C, secs, throats, busy) => {
+// It takes a fifth of a second to make, which is a long time on the road, so it is made a little at a time.
+const talk = async (C, secs, throats, busy) => {
   const sr = 24000,
     N = Math.round(secs * sr),
     b = C.createBuffer(1, N, sr),
@@ -104,6 +105,7 @@ const talk = (C, secs, throats, busy) => {
       rest = rnd() * sr,
       loud = 0
     for (let i = 0; i < N; i++) {
+      if (i % 5000 === 4999) await new Promise((go) => setTimeout(go))
       if (rest > 0) rest--
       else if (left <= 0) {
         if (more <= 0) {
@@ -542,7 +544,9 @@ export class Sound {
   }
   // The parking area, made on the way there: who talks, an engine that isn't yours, and what comes out of a loudspeaker on a car's roof.
   lot() {
-    if (this.crowd) return
+    return (this.making ||= this.people())
+  }
+  async people() {
     const { c: C, g, f } = this,
       play = (buffer, to, rate = 1) => {
         const s = C.createBufferSource()
@@ -552,13 +556,14 @@ export class Sound {
         s.connect(to)
         s.start(0, Math.random() * 2)
         return s
-      }
-    this.crowd = g(0, this.bus)
-    play(talk(C, 11, [104, 118, 131, 197, 224, 142], 0.45), f('lowpass', 1900, 0.5, f('highpass', 220, 0.5, this.crowd)))
+      },
+      voices = await talk(C, 11, [104, 118, 131, 197, 224, 142], 0.45)
+    this.order = await talk(C, 6, [172], 0.97)
     this.other = g(0, this.bus)
     this.otherF = f('lowpass', 700, 0.7, this.other)
     this.others = play(this.fire.buffer, this.otherF)
-    this.order = talk(C, 6, [172], 0.97)
+    this.crowd = g(0, this.bus)
+    play(voices, f('lowpass', 1900, 0.5, f('highpass', 220, 0.5, this.crowd)))
   }
   // please leave, everybody: that much one can tell without a word of it
   speaker(loud) {
