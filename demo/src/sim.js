@@ -382,13 +382,13 @@ export class Sim {
     this.carry(c, c.v * dt, leave && c.d < -0.6)
   }
 
-  // The other coupe. Sometimes he leads, sometimes he sits in your mirror or draws level for a while. Now and then he takes
-  // another way home, and turns up again later. He goes as fast as you do: there is nothing to win.
+  // The other coupe. Sometimes it leads, sometimes it sits in your mirror or draws level for a while. Now and then it takes
+  // another way home, and turns up again later. It goes as fast as you do: there is nothing to win.
   company(dt) {
     const { net, me, friend: c, mood } = this
     if (c.off) {
       if (this.t > c.again && !net.inTunnel(me.s)) {
-        // his lights in your mirror
+        // its lights in your mirror
         const S = net.go(me.s, -150)
         if (net.between(S, 0, me.s, 0, 300)[0] < 200 && this.clear({ ...c, s: S, d: R, off: false }, R, 12)) {
           Object.assign(c, { s: S, d: R, lane: R, v: me.v + 7, vd: 0, off: false, over: undefined, vo: 0 })
@@ -399,7 +399,7 @@ export class Sim {
     }
     const [gap] = net.between(me.s, me.d, c.s, c.d, 1200)
     if (this.t > mood.until) {
-      // An easy night, and he settles down next to you. A wild one, and he is off in front, seeing whether you will come.
+      // An easy night, and it settles down next to you. A wild one, and it is off in front, seeing whether you will come.
       const k = clamp(
         h(++mood.n * 5.3 + 0.7) + (this.tape.temper < -0.15 ? 0.14 : this.tape.temper > 0.25 ? 0.3 : 0) * (h(mood.n * 2.9) < 0.7 ? 1 : 0),
         0,
@@ -412,7 +412,7 @@ export class Sim {
       })
       mood.part = h(mood.n * 9.7) < 0.22
     }
-    // he watches which way you will go, and mostly he goes the same
+    // it watches which way you will go, and mostly goes the same
     const n = net.ahead(c.s, 420),
       mine = net.ahead(me.s, 500)
     let leave = false
@@ -433,7 +433,7 @@ export class Sim {
     const left = this.runs(c, leave),
       // nobody sits beside you where you may want to change lanes
       beside = mood.beside && !(mine && mine.far < 700) && this.runs(me, me.d < 0) > 239,
-      film = this.view === 'behind' // then there is a car with a camera where he would sit behind you
+      film = this.view === 'behind' // then there is a car with a camera where it would sit behind you
     let spot = mood.beside && !beside ? -15 : mood.spot
     if (film && spot < 0) spot = 30
     let want = beside || (film && gap < 8) ? (me.d < 0 ? R : L) : me.lane
@@ -632,7 +632,7 @@ export class Sim {
     if (hard < 1.2) return
     c.hurt = Math.max(c.hurt, 5 + hard)
     if (c === this.friend)
-      this.mood.part = true // he has seen enough for tonight
+      this.mood.part = true // it has seen enough for tonight
     else this.events.push(c.type === 2 ? 'hornT' : 'horn')
   }
 
@@ -859,7 +859,7 @@ export class Sim {
       }
     const base = inside ? [-0.03, 1.125, -0.06] : [-0.12, 1.125, -0.06]
     let yaw, pitch, zoom, foc
-    // he looks up the road, along the way you are going
+    // up the road, along the way you are going
     const leave = inside ? (this.auto ? !!this.way?.leave : cam.d < -0.3) : this.net.road(this.me.s) !== this.net.road(cam.s),
       S = this.net.go(cam.s, 48, leave),
       other_road = this.net.road(S) !== this.net.road(cam.s),
@@ -907,7 +907,7 @@ export class Sim {
     o.zoom = ease(o.zoom, zoom / (o.look === 'road' ? this.tele || 1 : 1), 2.6, dt)
     o.hunt = Math.max(0, (o.hunt || 0) - dt)
     o.foc = ease(o.foc, foc * (o.hunt > 0 ? 1 + 0.8 * Math.sin(o.hunt * 14) * o.hunt : 1), 5, dt)
-    // he leans against what the car does to him
+    // whoever sits there leans against what the car does
     const k = inside ? this.pull : this.net.at(cam.s).k * v * v,
       S1 = this.shake * (this.calm ?? 1),
       B = this.bump * (this.calm ?? 1),
@@ -1043,7 +1043,7 @@ export class Sim {
     }
     const rv = near.find((n) => n.c === this.friend)
     if (rv && rv.ds > 0 && rv.ds < 160) beams.push([rv.f, 26000, 2.3])
-    // with nothing in its way his light would reach the road in front of you too, so he only has it while you look back at him
+    // with nothing in its way its light would reach the road in front of you too, so it only has it while you look back at it
     const back = clamp((Math.abs(this.op.turn || 0) - 0.9) * 1.6, 0, 1)
     if (rv && inside && rv.ds <= 0 && rv.ds > -80 && back) beams.push([rv.f, 26000 * back, 2.3])
     beams.forEach(([f, I, z], i) => {

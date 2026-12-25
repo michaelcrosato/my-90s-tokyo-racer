@@ -8,7 +8,7 @@ A driving game in 1990s Tokyo that should look filmed, not rendered. So far ther
 - **No keys, accounts or private paths** either.
 - **Change `demo/src/`, never `demo/night-tape.html`.** `npm run build` writes that page. Commit both together.
 - **Measure the look, don't trust your eye.** Compare the same spots in a still and in the demo, in numbers (NOTES, *What mattered most*). The first versions looked right and were twice too bright.
-- **It is about driving, not racing.** The owner wants cruising: no race, no opponent to beat, no score, points or messages on the screen while driving. What the tape remembers is only read once it is taken out. Music stays off until somebody switches the radio on.
+- **It is about driving, not racing.** The owner wants cruising: no race, no opponent to beat, no score, points or messages on the screen while driving, apart from the camcorder's own `INDEX`. What the tape remembers is only read once it is taken out. Music stays off until somebody switches the radio on.
 - **Everything is made by code**: no outside models, photos or sounds. What does come from others brings its licence along (`demo/src/OFL.txt`, and the notices in the built page).
 - Work on `main`, and push each finished change.
 

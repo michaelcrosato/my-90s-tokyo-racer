@@ -161,6 +161,7 @@ function eject(on = !out) {
   if (on === out) return
   out = on
   $('#tape').hidden = !out
+  $('#bar').inert = $('#stage').inert = out
   if (snd) {
     snd.clunk()
     if (out) setTimeout(() => out && snd.update(D.sim, D.rec.device, false), 420)
