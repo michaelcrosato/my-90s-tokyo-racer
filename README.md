@@ -92,9 +92,9 @@ Commit `night-tape.html` together with the source it was built from.
 
 ## Where it stands
 
-- **Speed:** on an RTX 3060 Ti it held 60 pictures a second with all 16 exposures in each, at 7 to 9 ms a picture (2026-12-24). That was with one road, the old cars and a picture of 4:3. Drawn in software, a picture of the same shape takes about as long as before the garage and the dashboard came; one that fills a 16:9 window has a third more dots, and takes a third longer.
-- **On a phone:** on a Samsung Galaxy S25 it ran smoothly from 52in1, and the touch controls worked (2026-12-24).
-- **Not tried yet:** the rain on a phone, where it costs a little more to draw than a dry night, 6 to 9% in software; the garage and everything after it on a computer's graphics card, a real controller (a DualSense's triggers and light bar least of all), an iPhone, and Safari or Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
+- **Speed:** on an RTX 3060 Ti it held 60 pictures a second with all 16 exposures in each, at 7 to 9 ms a picture (2026-12-24). That was with one road, the old cars and a picture of 4:3. Drawn in software, a picture of the same shape takes about as long as before the garage and the dashboard came; one that fills a 16:9 window has a third more dots, and takes a third longer. Rain adds 6 to 9% on tape.
+- **On a phone:** on a Samsung Galaxy S25 it runs smoothly from 52in1, in the rain as well, and the touch controls work (2026-12-24 and 25).
+- **Not tried yet:** the garage and everything after it, the rain too, on a computer's graphics card, a real controller (a DualSense's triggers and light bar least of all), an iPhone, and Safari or Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
 - **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: people, daylight, shadows.
 
 ## Whose work is inside
