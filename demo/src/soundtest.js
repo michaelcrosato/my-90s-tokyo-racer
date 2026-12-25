@@ -25,6 +25,10 @@ window.hear = async (secs, o = {}) => {
   if (o.view) sim.view = o.view
   if (o.s) sim.jump(o.s)
   if (o.v) sim.me.v = o.v
+    // o.rain: 'rain', or 'change' with o.seed; o.wipe: how the wipers are set
+  if (o.rain) Object.assign(sim.weather, { mode: o.rain, seed: o.seed ?? 1 })
+  if (o.wipe) sim.weather.glass.mode = o.wipe
+  sim.weather.settle(0)
   if (o.setup) {
     sim.events.length = 0
     o.setup({ sim, rec: {}, advance: (d) => sim.step(d) })

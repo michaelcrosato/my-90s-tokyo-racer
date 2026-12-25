@@ -70,6 +70,7 @@ export class Drive {
     this.held = 0
     this.gas = this.foot = this.arm = 0
     this.wet = 1
+    this.best = CAR.best
     this.on = [0, 1, 2, 3].map((i) => ({
       x: i < 2 ? CAR.nose : -CAR.tail,
       y: (i % 2 ? 0.5 : -0.5) * CAR.track,
@@ -142,7 +143,10 @@ export class Drive {
       this.ask = 0
     }
     this.slope = road.slope
-    this.wet = 1 - 0.32 * (road.wet || 0) // how much of their grip a wet road leaves the tyres
+    // How much of their grip a wet road leaves the tyres. At an easy pace they answer almost as they do when it is dry; they only
+    // get to their best sooner, and past it sooner. That is what makes it treacherous.
+    this.wet = 1 - 0.32 * (road.wet || 0)
+    this.best = this.wet === 1 ? CAR.best : CAR.best.map((b) => b * this.wet ** 0.7)
     this.box(dt, I)
     for (const t of this.on) t.slip = t.push = 0
     let ax = 0,
@@ -177,7 +181,7 @@ export class Drive {
         // on a wet road it asks for as much less as there is
         turn = clamp((I.bend || 0) + ask * this.wet - back, -8.6 * this.wet, 8.6 * this.wet)
       want =
-        (going * (1 - 0.3 * a) + slip_for(turn / (CAR.grip * this.wet * G)) * CAR.best[1]) * (1 - slow) +
+        (going * (1 - 0.3 * a) + slip_for(turn / (CAR.grip * this.wet * G)) * this.best[1]) * (1 - slow) +
         (s * 0.6 - askew * 0.8 * (1 - a)) * slow
     } else {
       const lean = Math.sign(s) * (0.22 * a + 0.78 * a ** 2.3) * CAR.best[1] * 1.18
@@ -263,7 +267,7 @@ export class Drive {
       N = 0
     const c = Math.cos(this.wheel),
       s = Math.sin(this.wheel),
-      wet = this.wet
+      { wet, best } = this
     on.forEach((t, i) => {
       const front = i < 2,
         vx = this.u - this.r * t.y,
@@ -273,8 +277,8 @@ export class Drive {
         pace = Math.max(3.5, Math.abs(go))
       // rubber has to bend before it pulls, so its slip angle comes along a little behind
       t.lean += (-cross / pace - t.lean) * (1 - Math.exp((-h * Math.max(4, Math.abs(go))) / 0.34))
-      const sx = (t.spin * R - go) / pace / CAR.best[0],
-        sy = t.lean / CAR.best[1],
+      const sx = (t.spin * R - go) / pace / best[0],
+        sy = t.lean / best[1],
         both = Math.hypot(sx, sy),
         // a tyre under twice the weight has less than twice the grip
         mu = CAR.grip * wet * (1 - 0.13 * (t.load / 3335 - 1)),
@@ -291,7 +295,7 @@ export class Drive {
       // the wheel itself: turned by the engine, held by the brake, carried along by the road. The road's part is worked out
       // ahead of time, or a wheel this light would shiver.
       const heavy = CAR.spin + (front || !shut ? 0 : (CAR.flywheel * ratio * ratio) / 2),
-        stiff = (hold * R * R) / (pace * CAR.best[0]),
+        stiff = (hold * R * R) / (pace * best[0]),
         by_road = -fx * R + (front ? 0 : drive + (i === 2 ? -share : share)),
         k = 1 / (heavy + h * stiff)
       let spin = t.spin + h * by_road * k

@@ -45,6 +45,35 @@ const engine = (C) => {
   return b
 }
 
+// Rain on a car, three seconds of it, looped: every drop is a tap of its own. The roof is a thin sheet that booms a little, the glass
+// ticks. A few of them are heard one by one; so many a second that nobody could count them, and it is a roar.
+const taps = (C, each) => {
+  const sr = C.sampleRate,
+    N = sr * 3,
+    b = C.createBuffer(1, N, sr),
+    d = b.getChannelData(0)
+  let p = 0
+  for (let n = 0; n < each * 3; n++) {
+    const glass = Math.random() < 0.45,
+      hz = glass ? 1700 + 2600 * Math.random() : 230 + 420 * Math.random() ** 1.5,
+      gone = glass ? 0.0016 + 0.002 * Math.random() : 0.006 + 0.014 * Math.random(),
+      // most are small, and now and then there is a fat one
+      a = (0.12 + 0.88 * Math.random() ** 4) * (glass ? 0.42 : 1),
+      i0 = Math.floor(Math.random() * N),
+      len = Math.ceil(gone * 6 * sr)
+    let m = 0
+    for (let j = 0; j < len; j++) {
+      const t = j / sr
+      m += (Math.random() * 2 - 1 - m) * 0.6
+      d[(i0 + j) % N] +=
+        a * Math.min(1, t / 0.0003) * Math.exp(-t / gone) * (Math.sin(2 * Math.PI * hz * t) + 0.7 * m * Math.exp(-t / 0.0012))
+    }
+  }
+  for (const v of d) p = Math.max(p, Math.abs(v))
+  for (let i = 0; i < N; i++) d[i] /= p
+  return b
+}
+
 export class Sound {
   constructor(ctx) {
     const C = (this.c = ctx || new (window.AudioContext || window.webkitAudioContext)()),
@@ -214,6 +243,24 @@ export class Sound {
       loop(am)
       loop(lo)
     }
+    // rain: single drops, all of them together, and the water the tyres throw into the wheel arches
+    const plays = (buffer, to) => {
+      const s = C.createBufferSource()
+      s.buffer = buffer
+      s.loop = true
+      s.connect(to)
+      s.start(0, Math.random() * 3)
+    }
+    this.drip = g(0, bus)
+    plays(taps(C, 46), this.drip)
+    this.pour = g(0, bus)
+    this.pourF = f('lowpass', 3000, 0.5, this.pour)
+    const drum = f('peaking', 340, 0.7, this.pourF) // the sheet over your head
+    drum.gain.value = 6
+    plays(taps(C, 1500), drum)
+    this.spray = g(0, bus)
+    this.sprayF = f('bandpass', 3400, 0.45, this.spray)
+    loop(this.sprayF)
     // the garage: tubes that hum, and air that somebody has forgotten to switch off
     this.hum = g(0, bus)
     {
@@ -362,6 +409,47 @@ export class Sound {
       o.stop(t + l)
     }
   }
+  // One stroke of the wipers: a motor behind the dashboard, and rubber over glass. On dry glass it judders.
+  // loud: 1 in a quiet garage, and more on the road, or nobody would hear the one thing that belongs to a night in the rain.
+  wipe(long, dry, loud) {
+    const { c: C, g, f } = this,
+      t = C.currentTime,
+      m = g(0, f('lowpass', 520, 0.7, this.bus)),
+      o = C.createOscillator()
+    o.type = 'sawtooth'
+    o.frequency.setValueAtTime(58, t)
+    o.frequency.linearRampToValueAtTime(74, t + long * 0.4)
+    o.frequency.linearRampToValueAtTime(56, t + long)
+    o.connect(m)
+    m.gain.setValueAtTime(0, t)
+    m.gain.linearRampToValueAtTime(0.05 * loud, t + long * 0.25)
+    m.gain.linearRampToValueAtTime(0, t + long)
+    o.start(t)
+    o.stop(t + long + 0.02)
+    this.hit({ hz: 620, to: 1150, type: 'bandpass', q: 1.1, vol: 0.13 * loud, len: long * 0.95, rise: long * 0.35 })
+    // it comes to the end of its way, and the rubber flips over
+    this.hit({ at: long * 0.97, hz: 210, vol: 0.26 * loud, len: 0.08 })
+    this.hit({ at: long * 0.97, hz: 900, type: 'bandpass', vol: 0.08 * loud, len: 0.04 })
+    if (!dry) return
+    const e = g(0, f('bandpass', 1250, 3, this.bus)),
+      q = C.createOscillator(),
+      k = C.createOscillator()
+    q.type = 'sawtooth'
+    q.frequency.setValueAtTime(610, t)
+    q.frequency.linearRampToValueAtTime(760, t + long)
+    k.type = 'square'
+    k.frequency.setValueAtTime(23, t)
+    k.frequency.linearRampToValueAtTime(34, t + long)
+    k.connect(g(0.02, e.gain))
+    q.connect(e)
+    e.gain.setValueAtTime(0, t)
+    e.gain.linearRampToValueAtTime(0.022, t + long * 0.4)
+    e.gain.linearRampToValueAtTime(0, t + long * 0.9)
+    for (const x of [q, k]) {
+      x.start(t)
+      x.stop(t + long * 0.92)
+    }
+  }
   // The car radio: small speakers in the doors. The tune is made the first time it is wanted.
   async radio() {
     if (this.wave) return
@@ -446,9 +534,18 @@ export class Sound {
     set(this.windF.frequency, 380 + v * 12, 0.1)
     set(this.road.gain, Math.min(0.3, v * 0.0042), 0.1)
     set(this.wet.gain, 0.42 * sim.tun, 0.12)
-    // tyres complain before they let go, and howl once they have
+    // Rain, and nothing of it under a roof. The faster the car, the harder the drops hit the glass. A wet road hisses.
+    const { weather: W } = sim,
+      hard = held ? 0 : W.rain * W.over,
+      road_wet = held ? 0 : Math.min(1, W.wet) * W.damp((inside ? me : sim.chase).s)
+    set(this.drip.gain, 0.62 * Math.min(1, hard * 3) * (1 - 0.45 * hard), 0.05)
+    set(this.pour.gain, hard ** 1.4 * (0.34 + v * 0.0055), 0.05)
+    set(this.pourF.frequency, 1100 + 1500 * hard + v * 32, 0.1)
+    set(this.spray.gain, road_wet * Math.min(0.2, (v / 34) ** 1.6 * 0.095), 0.06)
+    set(this.sprayF.frequency, 2300 + v * 45, 0.1)
+    // tyres complain before they let go, and howl once they have; on water there is hardly anything to hear of it
     const slide = held ? 0 : Math.max(0, Math.min(1, (sim.slip - 0.72) / 0.75)) * Math.min(1, Math.abs(me.v) / 9)
-    set(this.sq.gain, slide * 0.055, 0.06)
+    set(this.sq.gain, slide * 0.055 * (1 - 0.86 * road_wet), 0.06)
     set(this.sqF.frequency, 1120 - 260 * slide, 0.1)
     set(this.grind.gain, sim.rub > 0 && !held ? Math.min(0.3, Math.abs(me.v) * 0.012) : 0, 0.04)
     if (this.wave) {
@@ -492,6 +589,9 @@ export class Sound {
       else if (e === 'wind' || e === 'play' || e === 'held') this.clunk(e === 'held' ? 0.6 : 0.9)
       else if (e === 'horn') this.horn(422, 0.26)
       else if (e === 'hornT') this.horn(262, 0.6)
+      else if (e === 'wipe' || e === 'wipe dry')
+        this.wipe(0.5 / (W.glass.pace || 0.7), e !== 'wipe', 1 + 1.1 * Math.min(1, v / 25) + 3 * hard)
+      else if (e === 'rest') this.hit({ hz: 170, vol: 0.3, len: 0.09 })
       else if (e.startsWith('pass')) {
         const R = e.endsWith('R'),
           T = e.endsWith('T')
@@ -504,6 +604,18 @@ export class Sound {
           len: R ? 0.34 : 0.6,
           rise: R ? 0.09 : 0.18,
         })
+        // and what it drags along behind it
+        if (road_wet > 0.1 && !R)
+          this.hit({
+            at: 0.06,
+            hz: 3600,
+            to: 1500,
+            type: 'bandpass',
+            q: 0.4,
+            vol: (T ? 0.75 : 0.42) * road_wet,
+            len: T ? 1.3 : 0.85,
+            rise: 0.2,
+          })
       }
     }
     if (inside && v * 3.6 > 105) {

@@ -154,7 +154,9 @@ export class Night {
     const { sim: S, rec } = this.D,
       p = this.t / this.long,
       quick = soft(this.t / 0.3) * soft((this.long - this.t) / 0.4),
-      n = 1 + Math.round((FAST - 1) * quick)
+      n = 1 + Math.round((FAST - 1) * quick),
+      { glass } = S.weather,
+      up = glass.up
     let first = null
     for (let i = 0; i < n; i++) {
       S.idle = 99
@@ -163,6 +165,7 @@ export class Night {
       first ||= S.prev
     }
     S.prev = first
+    glass.was = up
     S.events = S.events.filter((e) => e === 'wind')
     S.hour = this.c0 + (this.from.clock - this.c0) * soft(p) - S.t
     rec.search = quick

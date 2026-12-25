@@ -48,8 +48,8 @@ const puffFn = wgslFn(
   /* wgsl */ `
 fn puff(row: vec2f, k: f32, corner: vec2f, eye: vec3f, t: f32, tau: f32, dynT: texture_2d<f32>) -> vec4f {
   let r = i32(row.x + 0.5); if (row.y < 0.01) { return vec4f(0.0, -900.0, 0.0, 0.0); } let A = textureLoad(dynT, vec2i(0, r), 0); let F = textureLoad(dynT, vec2i(1, r), 0).xyz; let W = textureLoad(dynT, vec2i(2, r), 0).xyz; let U = textureLoad(dynT, vec2i(4, r), 0).xyz; let S = cross(F, U); let big = A.w > 1.5;
-  let life = fract(t * (1.5 + 0.9 * rh1(k * 7.7)) + rh1(k * 3.3 + row.x)); let back = select(2.0, 3.0, big) + life * (2.0 + 5.0 * rh1(k * 1.9)); let across = (rh1(k * 5.1) - 0.5) * select(1.7, 2.3, big); let size = select(0.32, 0.55, big) + life * select(0.75, 1.5, big);
-  let P = A.xyz + W * tau - F * back + S * across * (1.0 + 0.4 * life) + U * (0.22 + size * 0.55 + life * 0.25); let V = normalize(P - eye); let R = normalize(cross(V, U)); let T = cross(R, V);
+  let life = fract(t * (1.5 + 0.9 * rh1(k * 7.7)) + rh1(k * 3.3 + row.x)); let back = select(2.0, 3.0, big) + life * (2.0 + 5.0 * rh1(k * 1.9)); let across = (rh1(k * 5.1) - 0.5) * select(1.7, 2.3, big); let size = select(0.30, 0.45, big) + life * select(0.70, 1.05, big);
+  let P = A.xyz + W * tau - F * back + S * across * (1.0 + 0.4 * life) + U * (0.18 + size * 0.50 + life * 0.15); let V = normalize(P - eye); let R = normalize(cross(V, U)); let T = cross(R, V);
   return vec4f(P + (R * corner.x + T * corner.y) * size, row.y * (1.0 - life) * smoothstep(0.0, 0.12, life) / (0.4 + size));
 }`,
   [lib],
@@ -57,8 +57,8 @@ fn puff(row: vec2f, k: f32, corner: vec2f, eye: vec3f, t: f32, tau: f32, dynT: t
 const puffLightFn = wgslFn(
   /* wgsl */ `
 fn puffLight(q: vec4f, row: vec2f, eye: vec3f, cf: vec3f, road: vec4f, camS: f32, lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, cnt: vec4f) -> vec3f {
-  if (q.w <= 0.0) { return vec3f(0.0); } let A = textureLoad(dynT, vec2i(0, i32(row.x + 0.5)), 0); let F = textureLoad(dynT, vec2i(1, i32(row.x + 0.5)), 0); let D = q.xyz - eye; let far = max(length(D), 0.1); let s = camS + dot(q.xyz - road.xyz, cf); let b = q.xyz - (A.xyz - F.xyz * select(2.3, 3.3, A.w > 1.5) + vec3f(0.0, 0.7, 0.0)); let red = (0.9 + 3.6 * F.w) / (0.35 + dot(b, b)) * step(0.0, dot(-D, -F.xyz) + 0.0);
-  return (litDrop(q.xyz, -D / far, s, lampT, cellT, dynT, cnt, 8) * 0.30 + vec3f(1.0, 0.035, 0.015) * red) * q.w * step(0.0, roofAt(s, cellT) + 25.0);
+  if (q.w <= 0.0) { return vec3f(0.0); } let A = textureLoad(dynT, vec2i(0, i32(row.x + 0.5)), 0); let F = textureLoad(dynT, vec2i(1, i32(row.x + 0.5)), 0); let D = q.xyz - eye; let far = max(length(D), 0.1); let s = camS + dot(q.xyz - road.xyz, cf); let big = A.w > 1.5; let b = q.xyz - (A.xyz - F.xyz * select(2.3, 3.7, big) + vec3f(0.0, 0.7, 0.0)); let e = cross(F.xyz, vec3f(0.0, 1.0, 0.0)) * select(0.6, 0.95, big); let red = (0.42 + 1.7 * F.w) * (1.0 / (0.25 + dot(b - e, b - e)) + 1.0 / (0.25 + dot(b + e, b + e)));
+  return (litDrop(q.xyz, -D / far, s, lampT, cellT, dynT, cnt, 8) * 0.62 + vec3f(1.0, 0.035, 0.015) * red) * q.w * step(0.0, roofAt(s, cellT) + 25.0);
 }`,
   [lib],
 )

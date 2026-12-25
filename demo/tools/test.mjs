@@ -1,7 +1,7 @@
 // npm test: everything that needs no picture, side by side. node tools/test.mjs [night words ...] runs some of it.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-const all = ['words', 'handling', 'night', 'rounds'],
+const all = ['words', 'handling', 'night', 'rain', 'rounds'],
   some = process.argv.slice(2)
 const run = (name) =>
   new Promise((done) => {

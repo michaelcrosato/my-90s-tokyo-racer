@@ -253,18 +253,21 @@ function renew() {
   store(LEFT, null)
   cards.drove = false
   hold(null)
-  // a new tape is another night
+  // a new tape is another night, with another weather
+  D.sim.weather.seed = Math.floor(Math.random() * 1e5)
   D.night.park()
 }
 // The tape stays in the camera. Whoever comes back tomorrow finds it, and the road, where they left them.
 const leave = () => {
   if (others || !D || (!D.night.driving && D.night.state !== 'held')) return
   if (D.sim.tape.m < 200) return
-  store(LEFT, { tape: D.sim.tape.pack(), S: D.sim.me.s, d: D.sim.me.d, clock: D.sim.t + D.sim.hour })
+  store(LEFT, { tape: D.sim.tape.pack(), S: D.sim.me.s, d: D.sim.me.d, clock: D.sim.t + D.sim.hour, seed: D.sim.weather.seed })
 }
 const back = () => {
   const o = read(LEFT),
     { sim, net } = D
+  // the same night again; and somebody's first one is a night on which it begins to rain
+  sim.weather.seed = Number.isFinite(o?.seed) ? o.seed : sim.weather.soon(Number.isFinite(o?.clock) ? Math.max(0, o.clock) : 0)
   if (!o || !Number.isFinite(o.S) || !Number.isFinite(o.clock)) return {}
   try {
     sim.tape.unpack(o.tape)
@@ -294,6 +297,7 @@ const manual = () => {
           ['cam', 'cam'],
           ['view', 'view'],
           ['radio', 'radio'],
+          ['wipe', 'wipe'],
           ['hold', 'hold'],
           ['tape', 'tape'],
           ...(pad
@@ -313,8 +317,8 @@ const manual = () => {
     }),
   )
   $('#notes').replaceChildren(
-    ...(touch ? ['touch.steer', 'touch.look', 'touch.dash', 'self', 'fork', 'index'] : ['self', 'fork', 'index']).map((id) =>
-      tag('p', t('book.' + id)),
+    ...(touch ? ['touch.steer', 'touch.look', 'touch.dash', 'self', 'fork', 'rain', 'index'] : ['self', 'fork', 'rain', 'index']).map(
+      (id) => tag('p', t('book.' + id)),
     ),
   )
 }
@@ -482,6 +486,7 @@ function loop(now) {
     button: (a) => hands?.button(a),
     isFull: () => !!document.fullscreenElement,
     noFull: () => !document.fullscreenEnabled,
+    shared: () => !!others || !!joining || q.has('play'),
     inside: () => !!(others?.job?.it.looks || others?.job?.it.hold),
     full,
     eject,

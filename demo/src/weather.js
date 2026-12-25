@@ -1,5 +1,3 @@
-import { mod } from './roads.js'
-
 // The weather, and what it does to the road and to the glass in front of you.
 //
 // A shower comes over, the road gets wet and begins to shine, and it stays wet long after the last drop. Under a roof there is none of
@@ -15,7 +13,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
     return x - Math.floor(x)
   }
 export const SKIES = ['dry', 'change', 'rain']
-const SPELL = 330 // seconds: there is at most one shower in each
+const SPELL = 330 // seconds: in each of them one shower begins, or none
 
 export class Weather {
   constructor(net) {
@@ -36,17 +34,30 @@ export class Weather {
     if (this.mode === 'dry') return 0
     const breath = 0.5 + 0.5 * Math.sin(clock * 0.031 + this.seed) * Math.sin(clock * 0.0127 + 2 * this.seed)
     if (this.mode === 'rain') return 0.55 + 0.4 * breath
-    clock += 135 // so that some nights begin in the middle of one
+
     let r = 0
     for (let k = Math.floor(clock / SPELL) - 1; k <= Math.floor(clock / SPELL); k++) {
-      if (h(this.seed, k) > 0.66) continue
-      const from = k * SPELL + 150 * h(this.seed + 3, k),
+      if (h(this.seed, k) > 0.58) continue
+      const from = k * SPELL + SPELL * h(this.seed + 3, k),
         long = 110 + 190 * h(this.seed + 5, k),
         hard = 0.3 + 0.7 * h(this.seed + 7, k) ** 1.4,
         t = clock - from
       r = Math.max(r, hard * soft(0, 24, t) * (1 - soft(long - 40, long, t)) * (0.8 + 0.2 * breath))
     }
     return r
+  }
+  // The number of a night that is dry when it begins, and a minute or so later the first drops fall. For somebody's first one.
+  soon(clock, from = Math.floor(Math.random() * 1e5)) {
+    const { mode, seed } = this
+    this.mode = 'change'
+    for (let i = 0; i < 4000; i++) {
+      this.seed = from + i
+      const dry = [-60, -30, 0, 20, 40].every((t) => this.fall(clock + t) < 0.02)
+      if (dry && this.fall(clock + 115) > 0.55) break
+    }
+    const found = this.seed
+    Object.assign(this, { mode, seed })
+    return found
   }
   // the weather as it has been for a while: at the start of a night, or after a cut
   settle(clock) {
@@ -84,10 +95,11 @@ export class Weather {
       this.rain += clamp(want - this.rain, -0.2 * dt, 0.2 * dt)
       this.soak(dt, this.rain)
     }
-    if (still) return
+    if (still) return []
     this.t += dt
     this.over += (this.open(car.s) - this.over) * (1 - Math.exp(-dt * 14))
     this.glass.step(dt, this.rain * this.over, Math.abs(car.v))
+    return this.glass.said.splice(0) // something to hear
   }
   // is there sky above this place: 1, or a roof: 0
   open(S) {
@@ -118,7 +130,7 @@ export const BLADES = [
   { p: [0.02, -0.005], from: 3.08, sweep: 1.93, r: [0.13, 0.7] },
   { p: [0.6, 0.012], from: 3.07, sweep: 1.43, r: [0.13, 0.715] },
 ]
-export const SPEEDS = ['auto', 'off', 'slow', 'fast'],
+export const SPEEDS = ['off', 'auto', 'slow', 'fast'],
   BINS = 64 // the way of the wipers, cut into pieces: each knows how much had come down when it was last wiped
 export class Glass {
   constructor() {
@@ -130,13 +142,16 @@ export class Glass {
     this.last = new Float32Array(BINS)
     this.rate = 0
     this.flow = 0 // which way the drops run: -1 down, 1 up, because of the wind
-    this.said = [] // 'wipe' when they set off or turn round, 'rest' when they lie down
+    this.said = [] // 'wipe' when they set off or turn round ('wipe dry' if there is nothing to wipe), 'rest' when they lie down
   }
   // how much there is on it now, on average, where they wipe
   get load() {
     let a = 0
     for (const l of this.last) a += this.water - l
     return a / BINS
+  }
+  get stroke() {
+    return this.load > 0.012 ? 'wipe' : 'wipe dry'
   }
   // as if it had been like this for a while
   fill(rain) {
@@ -159,7 +174,7 @@ export class Glass {
       busy = this.turn > 0
     if (!busy) {
       const go = mode === 'slow' || mode === 'fast' || (mode === 'auto' && this.load > 0.16)
-      if (go) this.said.push('wipe')
+      if (go) this.said.push(this.stroke)
       this.pace = mode === 'fast' || (mode === 'auto' && rain > 0.72) ? 1.12 : 0.7
       if (!go) {
         this.was = this.up
@@ -168,22 +183,18 @@ export class Glass {
     }
     const before = this.turn
     this.turn += dt * this.pace
-    if (before < 0.5 && this.turn >= 0.5) this.said.push('wipe')
+    if (before < 0.5 && this.turn >= 0.5) this.said.push(this.stroke)
     if (this.turn >= 1) {
       // down again: at once from the start if there is enough to do, or a rest
       const go = mode === 'slow' || mode === 'fast' || (mode === 'auto' && this.load > 0.12)
       this.turn = go ? this.turn - 1 || 1e-4 : 0
       this.pace = mode === 'fast' || (mode === 'auto' && rain > 0.72) ? 1.12 : 0.7
-      this.said.push(go ? 'wipe' : 'rest')
+      this.said.push(go ? this.stroke : 'rest')
     }
     this.was = this.up
     this.up = 0.5 - 0.5 * Math.cos(this.turn * Math.PI * 2)
     const a = Math.floor(Math.min(this.up, this.was) * (BINS - 1)),
       b = Math.ceil(Math.max(this.up, this.was) * (BINS - 1))
     for (let i = a; i <= b; i++) last[i] = this.water
-  }
-  // one step on: by themselves, off, slow, fast
-  next(by = 1) {
-    this.mode = SPEEDS[mod(SPEEDS.indexOf(this.mode) + by, SPEEDS.length)]
   }
 }

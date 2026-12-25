@@ -17,6 +17,9 @@ export class Together {
   constructor(D, info, told) {
     Object.assign(this, { D, info, over: false, sent: false, on: false, said: 0 })
     const { sim, night } = D
+    // the same showers for everybody; and a job has to be the same job every time, so there it is dry
+    sim.weather.mode = info.mode === 'moments' ? 'dry' : 'change'
+    sim.weather.seed = hub.seed % 99991
     night.road()
     night.live = true
     night.firm = info.mode === 'moments'
@@ -167,6 +170,7 @@ export class Alone {
   next() {
     const { night, sim } = this.D
     this.at = (this.at + 1) % this.list.length
+    sim.weather.mode = 'dry'
     night.road()
     this.job = new Round(sim, this.list[this.at])
     sim.loner = !ROUNDS[this.job.id].looks

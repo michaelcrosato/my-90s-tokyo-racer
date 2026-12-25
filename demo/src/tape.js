@@ -65,17 +65,23 @@ const KINDS = {
   steady: ['quiet', 1, 150, just('steady')],
   bend: ['quiet', 0.8, 60, turns('bend.one', 'bend.two', 'bend.more')],
   tunnel: ['quiet', 0.9, 60, turns('tunnel.one', 'tunnel.more')],
-  bridge: ['quiet', 0.9, 60, turns('bridge.one', 'bridge.more')],
+  bridge: ['quiet', 0.9, 60, (o) => (o.rain ? 'bridge.rain' : o.nth ? 'bridge.more' : 'bridge.one')],
   beside: ['quiet', 1.2, 120, turns('beside.one', 'beside.two', 'beside.more')],
   let: ['quiet', 0.9, 40, turns('let.one', 'let.more')],
   shift: ['quiet', 0.7, 90, just('shift')],
   follow: ['quiet', 0.6, 180, just('follow')],
   sight: ['quiet', 0.8, 5, (o) => 'sight.' + o.what],
+  wet: ['quiet', 1, 120, just('wet')],
   clean: ['way', 1, 0, just('clean')],
+  // the weather
+  rain: ['way', 0.7, 150, turns('rain.one', 'rain.more')],
+  after: ['way', 0.5, 150, turns('after.one', 'after.more')],
+  roof: ['way', 0.6, 240, turns('roof.one', 'roof.more')],
+  wipe: ['way', 0.8, 900, just('wipe')],
   // loud
   close: ['loud', 0.9, 25, (o) => (o.q > 0.7 ? 'close.paper' : o.nth % 2 ? 'close.more' : 'close.one')],
   weave: ['loud', 0.9, 40, just('weave')],
-  slide: ['loud', 1.1, 20, (o) => (o.n > 2 ? 'slide.long' : o.nth % 2 ? 'slide.more' : 'slide.one')],
+  slide: ['loud', 1.1, 20, (o) => (o.n > 2 ? 'slide.long' : o.nth % 2 ? 'slide.more' : o.wet ? 'slide.wet' : 'slide.one')],
   spin: ['loud', 1, 30, turns('spin.one', 'spin.more')],
   fast: ['loud', 1.1, 90, just('fast')],
   chime: ['loud', 0.7, 400, just('chime')],
@@ -83,6 +89,8 @@ const KINDS = {
   tail: ['loud', 0.6, 90, just('tail')],
   red: ['loud', 0.5, 120, just('red')],
   nose: ['loud', 1, 30, just('nose')],
+  swim: ['loud', 1, 60, turns('swim.one', 'swim.more')],
+  blind: ['loud', 0.8, 300, just('blind')],
   wrong: ['loud', 0.6, 200, just('wrong')],
   // what it cost
   wall: ['cost', 0.6, 14, (o) => (o.q > 0.6 ? 'wall.hard' + (1 + (o.nth % 4)) : o.nth % 2 ? 'wall.more' : 'wall.one')],
@@ -172,6 +180,8 @@ export class Tape {
     if (S.auto) {
       L.cars.clear()
       L.calm = L.bend = L.tunnel = L.bridge = L.beside = L.behind = L.near = L.side = L.brake = null
+      L.wet = L.swim = L.blind = L.idle = 0
+      L.roof = undefined
       S.bumped = S.scraped = null
       return
     }
@@ -330,9 +340,43 @@ export class Tape {
       L.bridge.t += dt
       L.bridge.hi = Math.max(L.bridge.hi, v)
     } else if (L.bridge) {
-      if (L.bridge.whole && L.bridge.hi < 27 && L.bridge.t > 24) this.mark('bridge', clamp((L.bridge.t - 24) / 25, 0.2, 1))
+      if (L.bridge.whole && L.bridge.hi < 27 && L.bridge.t > 24)
+        this.mark('bridge', clamp((L.bridge.t - 24) / 25, 0.2, 1), { rain: S.weather.rain > 0.3 })
       L.bridge = null
     }
+
+    // ---- the weather, and what you make of it
+    const { weather: W } = S,
+      hard = W.rain * W.over // what comes down on the car
+    if (W.rain < 0.02) L.dry = true
+    if (L.dry && W.rain > 0.14 && hard > 0.1) {
+      L.dry = false
+      L.rained = 0
+      this.mark('rain', W.rain)
+    }
+    if (L.dry && L.rained > 45 && W.over > 0.5) {
+      L.rained = 0
+      L.ended = true
+      this.mark('after', 0.5)
+    }
+    if (!L.dry) L.rained = (L.rained || 0) + dt
+    if (L.roof === false && tn && W.rain > 0.45) this.mark('roof', W.rain)
+    L.roof = !!tn
+    // so many minutes on a wet road, and always gently
+    if (hurt || D.foot > 0.5 || L.slide || v < 12) L.wet = 0
+    else if (W.rain > 0.1) L.wet = (L.wet || 0) + dt
+    if (L.wet > 120) {
+      this.mark('wet', 0.7, { n: Math.round(L.wet / 60) })
+      L.wet = 0
+    }
+    // the tyres swim
+    L.swim = W.slick(s, v) > 1.13 ? (L.swim || 0) + dt : 0
+    if (L.swim > 1.2) this.mark('swim', clamp((v - 34) / 18, 0.2, 1), { kmh: Math.floor((v * KMH) / 5) * 5 })
+    // and the wipers: off when they are needed, or still going long after
+    L.blind = W.glass.mode === 'off' && hard > 0.35 && v > 15 ? (L.blind || 0) + dt : 0
+    if (L.blind > 14) this.mark('blind', 0.6)
+    L.idle = L.ended && W.rain < 0.02 && (W.glass.mode === 'slow' || W.glass.mode === 'fast') ? (L.idle || 0) + dt : 0
+    if (L.idle > 50) this.mark('wipe', 0.7)
 
     // ---- the other coupe right next to you
     const [fs, fd] = friend.off ? [99, 0] : net.between(s, me.d, friend.s, friend.d, 60)
@@ -361,7 +405,7 @@ export class Tape {
       L.slide.calm += dt
       if (L.slide.calm > 0.7 && Math.abs(me.psi) < 0.3) {
         if (L.slide.t > 0.45 && !L.turned)
-          this.mark('slide', clamp(L.slide.t / 4 + (L.slide.most - 0.2) * 0.6, 0.1, 1), { n: Math.round(L.slide.t) })
+          this.mark('slide', clamp(L.slide.t / 4 + (L.slide.most - 0.2) * 0.6, 0.1, 1), { n: Math.round(L.slide.t), wet: D.wet < 0.85 })
         L.slide = null
       }
     }
@@ -403,7 +447,7 @@ export class Tape {
     }
     L.over = v > 29.2 ? (L.over || 0) + dt : v < 26 ? 0 : L.over
     if (L.over > 75) this.mark('chime', 0.4)
-    if (along < -7.6 && D.foot > 0.6) L.brake ||= { v }
+    if (along < -7.6 * D.wet && D.foot > 0.6) L.brake ||= { v }
     else if (L.brake) {
       if (L.brake.v - v > 19 && !hurt) this.mark('slam', clamp((L.brake.v - v) / 40, 0.2, 1))
       L.brake = null

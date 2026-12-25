@@ -759,7 +759,7 @@ export class Sim {
       this.line = { d: me.d, v: me.vd, lane: me.d > 0 ? R : L }
       this.way = null
     }
-    this.weather.step(dt, this.t + this.hour, this.cam)
+    this.events.push(...this.weather.step(dt, this.t + this.hour, this.cam))
     const f = net.at(me.s),
       road = { bank: f.bank, slope: Math.asin(clamp(f.t[1], -1, 1)) * Math.cos(me.psi), wet: this.weather.slick(me.s, me.v) }
     // Slow and pointing at a wall, or the wrong way after a spin: the gas swings the car round. Nobody wants to do a three-point
@@ -884,7 +884,7 @@ export class Sim {
   still(dt) {
     this.prev = this.cur
     if (this.parked) this.t += dt
-    this.weather.step(dt, this.t + this.hour, this.cam, !this.parked)
+    this.events.push(...this.weather.step(dt, this.t + this.hour, this.cam, !this.parked))
     this.shake *= Math.exp(-dt * 3.2)
     this.jolt *= Math.exp(-dt * 1.6)
     this.film_it(dt)
@@ -894,7 +894,7 @@ export class Sim {
     const { net, me, drive: D } = this
     this.prev = this.cur
     this.t += dt
-    this.weather.step(dt, this.t + this.hour, me)
+    this.events.push(...this.weather.step(dt, this.t + this.hour, me))
     D.step(dt, I, { bank: 0, slope: Math.asin(net.at(me.s).t[1]), wet: this.weather.slick(me.s, me.v) })
     me.s = net.go(me.s, D.u * dt)
     me.v = D.u

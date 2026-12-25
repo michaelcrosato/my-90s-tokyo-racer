@@ -83,20 +83,21 @@ export const fnGlass = wgslFn(
   /* wgsl */ `
 fn onGlass(p: vec2f, src: texture_2d<f32>, m1: texture_2d<f32>, m2: texture_2d<f32>, m3: texture_2d<f32>, m4: texture_2d<f32>, sm: sampler, wiped: texture_2d<f32>, size: vec2f, cone: vec2f, lens: vec4f, shape: vec4f, O: vec3f, X: vec3f, Y: vec3f, Z: vec3f, w: vec4f, k: vec4f) -> vec4f {
   let uv = p / size; let c = textureLoad(src, vec2i(p), 0); let out = clamp(c.a, 0.0, 1.0); if (out < 0.01) { return c; }
-  let e = wayOf(uv, lens, shape, cone); let d = X * e.x + Y * e.y + Z * e.z; let W = w.x; var q = vec2f(0.0); var A = 0.0; var run = w.z; var film = 0.0;
+  let e = wayOf(uv, lens, shape, cone); let d = X * e.x + Y * e.y + Z * e.z; let W = w.x; var q = vec2f(0.0); var A = 0.0; var run = w.z; var film = 0.0; var here = 1.0;
   // through which of the windows? The one in front first, then those in the doors and the one behind
   let n0 = ${v3(PANE.n)}; let dn = dot(d, n0); var hit = false;
   if (dn > 0.0001) { let g = O + d * dot(${v3(PANE.o)} - O, n0) / dn - ${v3(PANE.o)}; let v = dot(g, ${v3(PANE.v)});
-    if (v > -0.05 && v < 0.86 && abs(g.x) < 0.80 - 0.197 * v) { hit = true; q = vec2f(g.x, v); A = (W - w.y) * smoothstep(0.0, 0.05, v);
+    if (v > -0.05 && v < 0.86 && abs(g.x) < 0.80 - 0.197 * v) { hit = true; q = vec2f(g.x, v); A = W - w.y; here = smoothstep(0.015, 0.06, v) * smoothstep(0.86, 0.82, v);     // black paint hides the edges
       for (var i = 0; i < 2; i++) { let P = select(vec4f(${[...B1.p, B1.from, B1.sweep].map((x) => x.toFixed(4))}), vec4f(${[...B0.p, B0.from, B0.sweep].map((x) => x.toFixed(4))}), i == 0); let r = select(vec2f(${B1.r.map((x) => x.toFixed(3))}), vec2f(${B0.r.map((x) => x.toFixed(3))}), i == 0);
         let f = q - P.xy; let far = length(f); let t = (P.z - atan2(f.y, f.x)) / P.w; if (t < 0.0 || t > 1.0 || far < r.x || far > r.y) { continue; }
         let at = t * ${(BINS - 1).toFixed(1)}; let i0 = i32(at); let a = W - mix(textureLoad(wiped, vec2i(i0, 0), 0).x, textureLoad(wiped, vec2i(min(i0 + 1, ${BINS - 1}), 0), 0).x, fract(at));
         if (a < A) { A = a; let line = wh1(floor(far * 310.0) + 40.0 * f32(i) + 7.0); film = exp(-a * 16.0) * (0.15 + 0.85 * line * line) * smoothstep(0.0, 0.05, W - w.y); } } } }
-  if (!hit) { let s = sign(d.x); let n1 = vec3f(0.931 * s, 0.365, 0.0); let g = O + d * dot(vec3f(0.755 * s, 0.88, 0.0) - O, n1) / max(dot(d, n1), 0.0001); q = vec2f(-g.z, g.y * 1.07) + vec2f(3.0 * s, 5.0); A = (W - w.y) * 0.75; run = -0.2; }
+  if (!hit) { let s = sign(d.x); let n1 = vec3f(0.931 * s, 0.365, 0.0); let g = O + d * dot(vec3f(0.755 * s, 0.88, 0.0) - O, n1) / max(dot(d, n1), 0.0001); if (d.z < 0.0 && g.z < -1.05) { return c; }     // under the windscreen there is no glass
+    q = vec2f(-g.z, g.y * 1.07) + vec2f(3.0 * s, 5.0); A = (W - w.y) * 0.75; run = -0.2; }
   if (!hit && d.z > 0.0 && abs(d.x) < d.z * 0.62) { q = vec2f(d.x, d.y) / d.z * 1.3 + vec2f(9.0, 9.0); run = -0.4; }
   A = max(A, 0.0); if (A < 0.0005 && film < 0.01) { return c; }
   // a sheet of water first: a thin one behind the blades, in the rings they leave, and a thicker one where they never come
-  let sheet = min(0.75, 0.5 * film + 0.55 * smoothstep(0.25, 2.2, A)); var o = mix(c.rgb, mix(textureSampleLevel(m1, sm, uv, 0.0).rgb, textureSampleLevel(m2, sm, uv, 0.0).rgb, 0.5), sheet);
+  let sheet = here * min(0.75, 0.5 * film + 0.55 * smoothstep(0.25, 2.2, A)); var o = mix(c.rgb, mix(textureSampleLevel(m1, sm, uv, 0.0).rgb, textureSampleLevel(m2, sm, uv, 0.0).rgb, 0.5), sheet);
   let b = k.x; let soft = smoothstep(0.0002, 0.0022, b); let far = 0.30 + 0.12 * soft;
   for (var i = 0; i < 3; i++) {
     var L = vec3f(0.0);
@@ -106,7 +107,7 @@ fn onGlass(p: vec2f, src: texture_2d<f32>, m1: texture_2d<f32>, m2: texture_2d<f
     if (L.z < 0.004) { continue; }
     let at = clamp(uv - vec2f(L.x, -L.y) * vec2f(far / shape.x * 1.3, far), vec2f(0.01), vec2f(0.99)); let s0 = textureSampleLevel(m2, sm, at, 0.0).rgb; let s1 = mix(textureSampleLevel(m3, sm, at, 0.0).rgb, textureSampleLevel(m4, sm, at, 0.0).rgb, 0.6);
     var s = mix(s0 * (1.05 - 0.75 * pow(clamp(length(L.xy), 0.0, 1.0), 5.0)), s1, soft); s *= min(1.0, k.w / max(max(s.r, max(s.g, s.b)), 0.01));
-    o = mix(o, s * 0.95, L.z * mix(0.94, 0.86, soft)); }
+    o = mix(o, s * 0.95, here * L.z * mix(0.94, 0.86, soft)); }
   return vec4f(mix(c.rgb, o, out), c.a); }`,
   [lib, drops],
 )

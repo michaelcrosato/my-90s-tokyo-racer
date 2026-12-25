@@ -1,5 +1,6 @@
 import { THINGS, NAMES } from './panel.js'
 import { t, lang, dir, languages, free, speak, nameOf } from './lang.js'
+import { SKIES, SPEEDS } from './weather.js'
 
 // The dashboard is the menu. What the lamp points at is what your hand is on, and it does what it says: a dial turns, a switch
 // rocks, the key drives off. It can be reached with a stick, with keys, with a mouse or with a finger, in the garage and whenever
@@ -15,6 +16,8 @@ const KEPT = 'night-tape.set',
     buzz: true,
     view: 'inside',
     gears: 'auto',
+    sky: 'change',
+    wipe: 'auto',
   },
   CAMS = ['tape', 'film', 'none'],
   SHAKE = ['none', 'little', 'some', 'lots'],
@@ -29,7 +32,7 @@ const PLACE = Object.fromEntries(
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
 export class Dash {
-  // hooks: what somebody else has to do, or knows: { eject, book, full, start, words, shiver, isFull, noFull, hands, button, inside }
+  // hooks: what somebody else has to do, or knows: { eject, book, full, start, words, shiver, isFull, noFull, shared, hands, button, inside }
   constructor(D, hooks) {
     this.D = D
     this.hooks = hooks
@@ -93,10 +96,16 @@ export class Dash {
     s.sound = clamp(s.sound | 0, 0, 10)
     s.music = clamp(s.music | 0, 0, 10)
     if (!CAMS.includes(s.cam)) s.cam = 'tape'
+    if (!SKIES.includes(s.sky)) s.sky = 'change'
+    if (!SPEEDS.includes(s.wipe)) s.wipe = 'auto'
     P.dial('cam', CAMS.indexOf(s.cam) / 2)
     P.dial('sound', s.sound / 10)
     P.dial('music', s.music / 10)
     P.dial('shake', s.shake / 3)
+    P.dial('sky', SKIES.indexOf(s.sky) / 2)
+    P.dial('wipe', SPEEDS.indexOf(s.wipe) / 3)
+    D.sim.weather.glass.mode = s.wipe
+    if (!this.dead('sky')) D.sim.weather.turn(s.sky)
     P.rock('help', this.helped)
     P.rock('buzz', s.buzz)
     P.rock('view', s.view === 'behind')
@@ -136,7 +145,14 @@ export class Dash {
   // how far a dial has been turned, in degrees
   angle(n) {
     const s = this.set,
-      share = { cam: CAMS.indexOf(s.cam) / 2, sound: s.sound / 10, music: s.music / 10, shake: s.shake / 3 }[n]
+      share = {
+        cam: CAMS.indexOf(s.cam) / 2,
+        sound: s.sound / 10,
+        music: s.music / 10,
+        shake: s.shake / 3,
+        sky: SKIES.indexOf(s.sky) / 2,
+        wipe: SPEEDS.indexOf(s.wipe) / 3,
+      }[n]
     return share === undefined ? 0 : THINGS[n].turn * (2 * share - 1)
   }
 
@@ -149,9 +165,12 @@ export class Dash {
     this.look = near ? (name === 'key' ? 'wide' : 'near') : this.look
     this.print()
   }
-  // What does nothing here stays dark: the language, if whoever opened the page has chosen it, and the full screen, where there is none.
+  // What does nothing here stays dark: the language, if whoever opened the page has chosen it, the full screen, where there is none,
+  // and the weather on a night with others, because it is the same for everybody.
   dead(name) {
-    return name === 'lang' ? !free : name === 'full' ? !!this.hooks.noFull?.() : false
+    if (name === 'lang') return !free
+    if (name === 'full') return !!this.hooks.noFull?.()
+    return name === 'sky' && !!this.hooks.shared?.()
   }
   // to whatever lies next in that direction
   move(x, y) {
@@ -180,6 +199,8 @@ export class Dash {
     else if (name === 'sound') s.sound = step(s.sound, 11)
     else if (name === 'shake') s.shake = step(s.shake, 4)
     else if (name === 'music') s.music = step(s.music, 11)
+    else if (name === 'sky') s.sky = SKIES[step(SKIES.indexOf(s.sky), 3)]
+    else if (name === 'wipe') s.wipe = SPEEDS[step(SPEEDS.indexOf(s.wipe), 4)]
     else if (name === 'lang') {
       const L = languages
       speak(L[(L.indexOf(lang) + by + L.length) % L.length])
@@ -197,7 +218,7 @@ export class Dash {
     this.busy = 0.22
     if (name === 'key') return night.state === 'garage' ? this.hooks.start() : night.hold(false)
     if (name === 'music') s.music = s.music ? 0 : s.last || 6
-    else if (['cam', 'sound', 'shake', 'lang'].includes(name)) return this.turn(1, true, name)
+    else if (['cam', 'sound', 'shake', 'lang', 'sky', 'wipe'].includes(name)) return this.turn(1, true, name)
     else if (name === 'help') s.help[this.hooks.hands()] = !this.helped
     else if (name === 'buzz') {
       s.buzz = !s.buzz
@@ -275,7 +296,7 @@ export class Dash {
       beat = 1 + 0.12 * Math.sin(sim.hand * 4)
     W.fill(base)
     if (on) W[NAMES.indexOf(this.at) + 1] = (this.at === 'key' || this.at === 'book' ? 10 : 48) * beat
-    for (const n of ['lang', 'full']) if (this.dead(n)) W[NAMES.indexOf(n) + 1] = 0.5
+    for (const n of ['lang', 'full', 'sky']) if (this.dead(n)) W[NAMES.indexOf(n) + 1] = 0.5
     W[NAMES.indexOf('book') + 1] = this.at === 'book' && on ? 9 : 0.4
     if (this.at !== 'key' || !on) W[NAMES.indexOf('key') + 1] = 2.5
     // the lamp in the roof goes out by itself, as they do
@@ -332,6 +353,8 @@ export class Dash {
       view: () => t('set.view.' + s.view),
       full: () => t(this.hooks.isFull() ? 'set.on' : 'set.off'),
       gears: () => t('set.gears.' + (this.D.sim.drive.auto ? 'auto' : 'hand')),
+      sky: () => t('set.sky.' + s.sky),
+      wipe: () => (s.wipe === 'off' ? t('set.off') : t('set.wipe.' + s.wipe)),
     }[n]
     return value ? [{ text: t('set.' + n) }, { text: two(value()) }] : [{ text: t('set.' + n) }]
   }

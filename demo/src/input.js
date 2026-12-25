@@ -25,6 +25,7 @@ const PS = {
     view: '△',
     hold: 'OPTIONS',
     tape: 'CREATE',
+    wipe: 'R3',
     fresh: '△',
   },
   XB = {
@@ -45,6 +46,7 @@ const PS = {
     view: 'Y',
     hold: 'MENU',
     tape: 'VIEW',
+    wipe: 'RS',
     fresh: 'Y',
   },
   KEYS = {
@@ -65,6 +67,7 @@ const PS = {
     hold: 'Esc',
     tape: ['KeyT'],
     full: ['KeyF'],
+    wipe: ['KeyX'],
     fresh: ['KeyN'],
   }
 
@@ -239,6 +242,7 @@ export class Hands {
       Digit3: () => dash.camera('none'),
       KeyV: () => dash.press('view'),
       KeyB: () => dash.press('book'),
+      KeyX: () => dash.press('wipe'),
     }
     if (mode === 'watch') {
       if (/^(Enter|Space|Escape)$/.test(code)) on.skip()
@@ -330,7 +334,7 @@ export class Hands {
       // a dial turns with the finger that drags it
       const n = Math.round((p.x - p.x0 - (p.y - p.y0)) / 22),
         by = n - (p.n || 0)
-      if (by && ['cam', 'sound', 'shake', 'music', 'lang'].includes(p.thing)) on.dash.turn(Math.sign(by), false, p.thing)
+      if (by && ['cam', 'sound', 'shake', 'music', 'lang', 'sky', 'wipe'].includes(p.thing)) on.dash.turn(Math.sign(by), false, p.thing)
       p.n = n
     }
   }
@@ -473,6 +477,7 @@ export class Hands {
         once('up', b(5) > 0, () => (I.shift = 1))
         once('auto', b(13) > 0, () => (s.drive.auto = true))
         once('radio', b(12) > 0, () => on.dash.press('music'))
+        once('wipe', b(11) > 0, () => on.dash.press('wipe'))
       }
       // the right stick turns your head. Browsers put it on axes 2 and 3 of a pad they know; others may have a trigger in between.
       const [rx, ry] = p.mapping === 'standard' || p.axes.length < 5 ? [2, 3] : [3, 4],

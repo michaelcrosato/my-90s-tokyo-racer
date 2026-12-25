@@ -4,7 +4,8 @@ import { M, range, loft, box, block, ball, tube, pipe, turned, quad } from './sh
 
 // The middle of the dashboard: a radio, a cassette slot, three dials from the heater and a row of switches. There is no menu in
 // this game, so these are its settings. What a thing does is what it would do in a car of the time, as far as that goes: the radio
-// is the music, and on its other knob you tune in a language. All of it is drawn once on one sheet, lit from behind.
+// is the music, and on its other knob you tune in a language. The clock has a weather glass on one side, which here says what the
+// weather is to be, and the wipers on the other. All of it is drawn once on one sheet, lit from behind.
 //
 // A place on the panel is u, metres to the right of its middle, and v, metres down from its upper edge. It leans back a little.
 const O = [0, 0.868, -0.41],
@@ -37,6 +38,9 @@ export const THINGS = {
   full: { u: 0.0855, v: 0.284, r: 0.026 },
   gears: { p: [0.004, 0.66, -0.21], r: 0.06, zoom: 46, lean: [0, 0.02, 0.09] },
   book: { p: [BOOK[0], BOOK[1] + 0.02, BOOK[2]], r: 0.09, zoom: 40, lean: [-0.08, -0.02, 0.02] },
+  // high up, so the hand has to come from further below, or it would hide them
+  sky: { u: -0.082, v: 0.031, r: 0.026, turn: 58, steps: 3, from: [0.1, -0.17, 0.1], lean: [-0.03, -0.02, 0.05] },
+  wipe: { u: 0.082, v: 0.031, r: 0.026, turn: 62, steps: 4, from: [0.08, -0.17, 0.1], lean: [-0.03, -0.02, 0.05] },
 }
 export const NAMES = Object.keys(THINGS)
 for (const t of Object.values(THINGS)) {
@@ -87,6 +91,10 @@ export function console_(g) {
     const t = THINGS[n],
       e = t.v < 0.17 ? 0.0285 : 0.036
     face(t.u - e, t.v - e, t.u + e, t.v + (t.v < 0.17 ? 0.0285 : 0.042), light(n), 0.0012)
+  }
+  for (const n of ['sky', 'wipe']) {
+    const { u, v } = THINGS[n]
+    face(u - 0.0285, v - 0.0235, u + 0.0285, v + 0.0195, light(n), 0.0012)
   }
   // the slot for the cassette
   quad(g, at(-0.062, 0.152, 0.0014), at(0.046, 0.152, 0.0014), at(0.046, 0.132, 0.0014), at(-0.062, 0.132, 0.0014), 51)
@@ -211,6 +219,8 @@ export function moving() {
     }
   knob('music', 0.0125, 0.014, 14)
   knob('lang', 0.0125, 0.014, 14)
+  knob('sky', 0.0108, 0.012, 12)
+  knob('wipe', 0.0108, 0.012, 12)
   for (const n of ['cam', 'sound', 'shake']) knob(n, 0.0185, 0.017, 12)
   // switches that rock: lit symbol, dark cap
   for (const n of ['help', 'buzz', 'view', 'full']) {
@@ -302,6 +312,13 @@ export function moving() {
 // ---------------------------------------------------------------- the sheet
 const AMBER = '#ffd9a0',
   VFD = '#7dffd0'
+const cloud = (g, x, y, k) => {
+  g.beginPath()
+  g.arc(x - 0.42 * k, y + 0.12 * k, 0.34 * k, Math.PI * 0.5, Math.PI * 1.42)
+  g.arc(x - 0.02 * k, y - 0.14 * k, 0.44 * k, Math.PI * 1.12, Math.PI * 1.86)
+  g.arc(x + 0.5 * k, y + 0.14 * k, 0.32 * k, Math.PI * 1.45, Math.PI * 0.5)
+  g.closePath()
+}
 const icons = {
   // all of them in a square from -1 to 1
   tape: (g) => {
@@ -442,6 +459,45 @@ const icons = {
       g.stroke()
     }
   },
+  // a moon and nothing else; a cloud in front of it; and a cloud that means it
+  dry: (g) => {
+    g.beginPath()
+    g.arc(-0.05, 0, 0.78, -1.05, 1.05, true)
+    g.quadraticCurveTo(-0.18, 0, 0.34, -0.68)
+    g.fill()
+    g.fillRect(0.5, -0.12, 0.2, 0.2)
+  },
+  change: (g) => {
+    g.beginPath()
+    g.arc(0.38, -0.36, 0.46, -2.7, 0.75)
+    g.stroke()
+    cloud(g, -0.08, 0.3, 0.92)
+    g.stroke()
+  },
+  rain: (g) => {
+    cloud(g, 0, -0.2, 0.98)
+    g.fill()
+    for (const x of [-0.42, 0.04, 0.5]) {
+      g.beginPath()
+      g.moveTo(x, 0.4)
+      g.lineTo(x - 0.17, 0.92)
+      g.stroke()
+    }
+  },
+  // the windscreen, and what goes to and fro on it
+  wiper: (g) => {
+    g.beginPath()
+    g.moveTo(-0.98, -0.12)
+    g.quadraticCurveTo(0, -0.88, 0.98, -0.12)
+    g.lineTo(0.56, 0.62)
+    g.quadraticCurveTo(0, 0.28, -0.56, 0.62)
+    g.closePath()
+    g.stroke()
+    g.beginPath()
+    g.moveTo(0.02, 0.76)
+    g.lineTo(-0.34, -0.3)
+    g.stroke()
+  },
   eject: (g) => {
     g.beginPath()
     g.moveTo(0, -0.62)
@@ -514,6 +570,20 @@ export class Panel {
         r = i === 1 ? 0.0295 : 0.031
       icon(n, T.cam.u + Math.sin(a) * r, T.cam.v - Math.cos(a) * r, 0.0098)
     }
+    // the weather glass, and the wipers with the words such a switch has
+    for (const [i, n] of ['dry', 'change', 'rain'].entries()) {
+      const a = ((-T.sky.turn + T.sky.turn * i) * Math.PI) / 180
+      icon(n, T.sky.u + Math.sin(a) * 0.0195, T.sky.v - Math.cos(a) * 0.0183, 0.0088)
+    }
+    g.fillStyle = AMBER
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    for (const [i, s] of ['OFF', 'INT', 'LO', 'HI'].entries()) {
+      const a = ((-T.wipe.turn + ((2 * T.wipe.turn) / 3) * i) * Math.PI) / 180
+      g.font = `700 21px ${SANS}`
+      g.fillText(s, X(T.wipe.u + Math.sin(a) * 0.0193), Y(T.wipe.v - Math.cos(a) * 0.0172))
+    }
+    icon('wiper', T.wipe.u, T.wipe.v + 0.0157, 0.0092)
     // the hand: marks that get bigger
     for (let i = 0; i < 4; i++) {
       const a = ((-60 + 40 * i) * Math.PI) / 180
