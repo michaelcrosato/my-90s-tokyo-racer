@@ -28,6 +28,6 @@ The game is on the wall at https://52in1.com/#/g/night-tape, as `games/night-tap
 
 1. Build and check here, and push.
 2. On 52in1's newest `main`, replace `games/night-tape.html` with the new page. If it looks different now, take its three pictures again (`covers/night-tape/`, 640 × 480, from the running game): first the opening view, the only one on its card, then two from the road.
-3. Its details are in the page's own head: `demo/src/hub.json` and `demo/src/rounds.json` here, written the way 52in1's `lib/hub/catalogue.md` says. `node lib/hub/catalogue-check.mjs` there reads them. The entry in its `data/overrides.json` wins over them, so it holds nothing but the day of the change. `hub:model`, the AI model that wrote the game, is the owner's to add.
+3. Its details are in the page's own head: `demo/src/hub.json` and `demo/src/rounds.json` here, written the way 52in1's `lib/hub/catalogue.md` says. `node lib/hub/catalogue-check.mjs` there reads them. The entry in its `data/overrides.json` wins over them, so it holds nothing but the day of the change. `hub:model` and `hub:effort`, which say what AI wrote the game, are the owner's word (2026-12-24): change them only on the owner's word.
 4. Add the line for players to its `PATCH-NOTES.md`, run its tests and push.
 5. Look at the live page before calling it done. The check `Workers Builds` also says success when a newer push overtook yours: then nothing was deployed yet, and the newer one's build brings it, about ten minutes later.
