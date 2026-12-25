@@ -13,7 +13,7 @@ Object.assign(globalThis, globals)
 GlobalFonts.register(fs.readFileSync(root + 'src/jp.woff2'), 'JPSigns')
 const gpu = create([])
 export const W = +(process.env.W || 960),
-  H = W * 0.75
+  H = +(process.env.H || W * 0.75)
 // just enough of a browser for three.js and the demo
 Object.defineProperty(globalThis, 'navigator', {
   value: {
@@ -37,7 +37,25 @@ Object.assign(globalThis, {
   requestAnimationFrame: () => 0,
   cancelAnimationFrame() {},
 })
-globalThis.document = { createElement: () => Object.assign(createCanvas(4, 4), { style: {} }), fonts: { add() {} } }
+// the page's two blocks of words, straight from their files
+const words = () => ({
+  'game-lines': fs.readFileSync(root + 'src/lines.json', 'utf8'),
+  'game-translations': JSON.stringify(
+    Object.fromEntries(
+      (fs.existsSync(root + 'src/translations') ? fs.readdirSync(root + 'src/translations') : []).map((f) => [
+        f.slice(0, -5),
+        JSON.parse(fs.readFileSync(root + 'src/translations/' + f, 'utf8')),
+      ]),
+    ),
+  ),
+})
+let said
+globalThis.document = {
+  createElement: () => Object.assign(createCanvas(4, 4), { style: {} }),
+  fonts: { add() {} },
+  documentElement: {},
+  getElementById: (id) => ({ textContent: (said ||= words())[id] }),
+}
 GPUQueue.prototype.copyExternalImageToTexture = function (s, d, size) {
   const w = size.width ?? size[0],
     h = size.height ?? size[1]
@@ -50,18 +68,24 @@ const ctx = {
   },
   unconfigure() {},
   getConfiguration: () => null,
-  getCurrentTexture: () =>
-    (tex ||= dev.createTexture({
+  getCurrentTexture: () => {
+    if (tex && (tex.width !== canvas.width || tex.height !== canvas.height)) tex = null
+    return (tex ||= dev.createTexture({
       size: [canvas.width, canvas.height],
       format: ctx.format,
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-    })),
+    }))
+  },
 }
 export const canvas = { width: W, height: H, style: {}, getContext: () => ctx, addEventListener() {}, removeEventListener() {} }
 
 export async function open(N) {
   const r = await build({
-    entryPoints: [root + 'src/main.js'],
+    stdin: {
+      contents:
+        "export { start } from './src/main.js'; export { Dash } from './src/dash.js'; export { Hands } from './src/input.js'; export * as lang from './src/lang.js'; export * as tape from './src/tape.js'",
+      resolveDir: root,
+    },
     bundle: true,
     format: 'esm',
     platform: 'browser',
@@ -72,12 +96,17 @@ export async function open(N) {
   fs.mkdirSync(root + '.build', { recursive: true })
   const f = root + '.build/main.' + process.pid + '.mjs'
   fs.writeFileSync(f, r.outputFiles[0].text)
-  const { start } = await import(pathToFileURL(f).href)
+  const { start, ...rest } = await import(pathToFileURL(f).href)
   fs.unlinkSync(f)
-  const D = await start(canvas, { N })
+  const D = Object.assign(await start(canvas, { N }), rest)
   dev = D.renderer.backend.device
   dev.onuncapturederror = (e) => console.log('GPU ERROR', String(e.error.message).slice(0, 800))
   return D
+}
+// the window gets another size
+export const resize = (D, w, h) => {
+  Object.assign(globalThis, { innerWidth: w, innerHeight: h })
+  D.size()
 }
 export const done = () => dev.queue.onSubmittedWorkDone()
 export async function pixels() {

@@ -2,9 +2,11 @@ import { Geo } from './world.js'
 import { uvOf } from './atlas.js'
 import { M, lerp, range, curve, loft, box, block, ball, tube, pipe, turned, settle } from './shapes.js'
 import { surroundings } from './cars.js'
+import { console_ } from './panel.js'
 
 export const HUB = [0.37, 0.835, -0.3],
-  TILT = 0.42
+  TILT = 0.42,
+  RIM = 0.178
 export function cabin() {
   const g = new Geo(),
     prof = [
@@ -114,15 +116,12 @@ export function cabin() {
       55,
     )
   }
-  // centre console: radio and clock
-  g.quad([-0.11, 0.7, -0.452], [0.11, 0.7, -0.452], [0.11, 0.76, -0.44], [-0.11, 0.76, -0.44], uvOf('radio'), [57, 0, 2.6, 0])
-  g.quad([-0.045, 0.8, -0.42], [0.045, 0.8, -0.42], [0.045, 0.835, -0.424], [-0.045, 0.835, -0.424], uvOf('clock'), [57, 0, 3.0, 0])
-  for (const x of [-0.17, 0.16]) {
-    box(g, x - 0.055, x + 0.055, 0.8, 0.86, -0.46, -0.425, 51)
-  }
+  // an air vent; where the other one would be is the lock of the ignition
+  box(g, -0.24, -0.142, 0.8, 0.86, -0.46, -0.425, 51)
   // the dashboard was measured against film as it is, so only the rest gets its corners darkened
   const dash = g.z.length
   doors(g)
+  console_(g)
   surroundings(g, [0.115, 0.125, 0.15])
   const ahead = g.i.length
   seats(g)
@@ -221,10 +220,9 @@ const doors = (g) => {
   tube(g, [-0.6, 1.272, -0.365], [0.6, 1.272, -0.365], 0.022, 0.022, FLAT)
   roof(g, -0.365, 0.1)
   sheet(g, [-0.76, 0.24, -1.05], [0.76, 0.24, -1.05], [0.76, 0.24, 1.03], [-0.76, 0.24, 1.03], CLOTH, black)
-  // the tunnel with its two levers
+  // the tunnel. The gear lever stands on it, and moves (panel.js); so does the handbrake, which doesn't
   block(g, [0, 0.4, -0.05], [0.085, 0.16, 0.6], 0.04, CLOTH, trim)
-  tube(g, [0, 0.55, -0.2], [0.004, 0.69, -0.215], 0.007, 0.006, M.CHROME)
-  ball(g, [0.004, 0.705, -0.216], [0.023, 0.023, 0.023], GLOSS, { col: [0.015, 0.015, 0.016] })
+
   tube(g, [0.045, 0.57, 0.22], [0.045, 0.64, 0.0], 0.013, 0.015, CLOTH, black)
 }
 
@@ -347,36 +345,6 @@ const driver = (g, x) => {
     CLOTH,
     { wrap: true, ...cloth },
   )
-  // an arm: shoulder, elbow, wrist
-  const arm = (P) =>
-    loft(
-      g,
-      range(14, (k) => {
-        const f = k * (P.length - 1),
-          i = Math.min(P.length - 2, Math.floor(f)),
-          t = f - i,
-          c = [0, 1, 2, 3].map((n) => lerp(P[i][n], P[i + 1][n], t * t * (3 - 2 * t) * 0.35 + t * 0.65)),
-          d = [0, 1, 2].map((n) => P[i + 1][n] - P[i][n]),
-          l = Math.hypot(...d),
-          u = [d[1] / l, -d[0] / l, 0],
-          m = Math.hypot(...u) || 1,
-          a = u.map((e) => e / m),
-          b = [(d[1] * a[2] - d[2] * a[1]) / l, (d[2] * a[0] - d[0] * a[2]) / l, (d[0] * a[1] - d[1] * a[0]) / l],
-          r = c[3] * (1 + 0.05 * Math.sin(k * 40))
-        return range(12, (w) => {
-          const q = w * Math.PI * 2
-          return [0, 1, 2].map((n) => c[n] + (a[n] * Math.cos(q) + b[n] * Math.sin(q)) * r)
-        })
-      }),
-      CLOTH,
-      { wrap: true, ...cloth },
-    )
-  for (const s of [-1, 1])
-    arm([
-      [x + s * 0.17, 0.885, 0.165, 0.066],
-      [x + s * 0.245, 0.72, 0.06, 0.056],
-      [x + s * 0.235, 0.665, -0.06, 0.05],
-    ])
   // the helmet: a shell, a dark visor, a chin bar that stands forward
   const at = (v, u, k = 1) => {
     const a = v * Math.PI,
@@ -425,10 +393,10 @@ const driver = (g, x) => {
   )
 }
 
-// the wheel and the hands on it, built round the hub so they can turn
+// the wheel, built round the hub so that it can turn. The hands on it are in arms.js.
 export function steering() {
   const g = new Geo(),
-    r = 0.178,
+    r = RIM,
     R = []
   for (let i = 0; i <= 40; i++) {
     const a = (i / 40) * Math.PI * 2,
@@ -443,18 +411,5 @@ export function steering() {
   loft(g, R, 53, { wrap: true })
   for (const a of [0.12, Math.PI - 0.12, -Math.PI / 2]) tube(g, [0, 0, -0.03], [Math.cos(a) * r, Math.sin(a) * r, 0], 0.017, 0.012, 37)
   tube(g, [0, 0, -0.08], [0, 0, 0.012], 0.05, 0.046, 53)
-  const skin = [0.3, 0.2, 0.145],
-    sleeve = [0.02, 0.021, 0.028]
-  for (const s of [-1, 1]) {
-    const a = Math.PI / 2 - s * 1.12,
-      x = Math.cos(a) * r,
-      y = Math.sin(a) * r
-    ball(g, [x, y, 0.012], [0.03, 0.046, 0.034], 54, { col: skin })
-    for (let k = 0; k < 4; k++)
-      tube(g, [x + s * 0.012, y + 0.03 - k * 0.019, 0.018], [x - s * 0.022, y + 0.032 - k * 0.019, -0.014], 0.0105, 0.0095, 54, {
-        col: skin,
-      })
-    tube(g, [x + s * 0.02, y - 0.02, 0.03], [x + s * 0.075, y - 0.155, 0.235], 0.03, 0.043, 54, { col: sleeve })
-  }
   return g.build()
 }

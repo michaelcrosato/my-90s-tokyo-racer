@@ -1,0 +1,194 @@
+import { SHUTTER } from './roads.js'
+import { DOOR } from './garage.js'
+
+// How a night goes: the garage, the key, the shutter, a piece of tape wound on, and then the road. There is no menu before it and
+// none in between. What stands still can be put right on the dashboard (dash.js); everything else is driving.
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
+  soft = (x) => {
+    const t = clamp(x, 0, 1)
+    return t * t * (3 - 2 * t)
+  }
+const EARLY = -(15 * 60 + 38), // the clock in the garage, before the tape's first minute on the road
+  WOUND = 2.7, // how long the tape is wound on, in seconds, and how many times faster than it was recorded
+  FAST = 14
+
+export class Night {
+  constructor(D) {
+    this.D = D
+    this.state = 'drive' // garage, start, wind, drive, held
+    this.t = 0
+    this.from = null // where the drive begins, and what the camcorder's clock says then
+    this.said = () => {} // somebody may want to know
+  }
+  get driving() {
+    return this.state === 'drive'
+  }
+  set(state) {
+    this.state = state
+    this.t = 0
+    this.said(state)
+  }
+
+  // ---------------------------------------------------------------- the garage
+  park(from = {}) {
+    const { sim, rec, panel, roll } = this.D
+    this.from = { S: sim.net.loop.from + 560, clock: 0, ...from }
+    sim.park()
+    sim.hour = EARLY + this.from.clock - sim.t
+    sim.jolt = 0.7
+    rec.search = rec.still = 0
+    rec.fresh = true
+    roll(0)
+    panel.put('key', [0, 0, 1.05], undefined, 30)
+    panel.put('tag', [0, 0, 0.02])
+    this.set('garage')
+  }
+  // somebody turns the key
+  key() {
+    if (this.state !== 'garage') return
+    this.set('start')
+  }
+  // Enough of that: straight on to the road.
+  skip() {
+    if (this.state === 'start' || this.state === 'garage') this.wind(1.5)
+    else if (this.state === 'wind') this.t = Math.max(this.t, this.long - 0.35)
+  }
+  start(dt) {
+    const { sim: S, panel, roll } = this.D,
+      t = this.t,
+      at = (x) => t >= x && t - dt < x,
+      { me, events } = S
+    // the key: contact, then the starter, and back
+    if (at(0.02)) {
+      panel.put('key', [0, 0, -0.5], undefined, 26)
+      panel.put('tag', [0, 0, 0.55], undefined, 7)
+      events.push('key')
+    }
+    if (at(0.5)) {
+      panel.put('key', [0, 0, -1.32], undefined, 30)
+      events.push('starter')
+    }
+    if (at(1.32)) {
+      panel.put('key', [0, 0, -0.5], undefined, 18)
+      panel.put('tag', [0, 0, -0.28], undefined, 6)
+      S.engine = 1
+      S.shake = 0.2
+      events.push('fire')
+    }
+    if (at(1.9)) panel.put('tag', [0, 0, 0.05], undefined, 4)
+    const turning = t > 0.5 && t < 1.32
+    if (turning) S.engine = 0.25
+    // the lamps come on with the contact, sag while the starter pulls, and settle
+    S.lit += ((t < 0.05 ? 0 : turning ? 0.45 + 0.2 * Math.sin(t * 40) : 1) - S.lit) * Math.min(1, dt * 16)
+    if (at(1.95)) {
+      S.beam = 0.6
+      events.push('switch')
+    }
+    if (S.beam && S.beam < 1) S.beam = Math.min(1, S.beam + dt * 2.5)
+    // the shutter
+    if (at(2.05)) events.push('shutter')
+    const up = clamp((t - 2.15) / 2.2, 0, 1)
+    if (up > 0 && up < 1) S.shake = Math.max(S.shake, 0.012)
+    roll((DOOR[1] + 0.06) * (up < 1 ? up * up * (1.6 - 0.6 * up) : 1))
+    if (t < 1.36) {
+      S.rpm = turning ? 210 + 60 * Math.sin(t * 37) : 0
+      S.bump = turning ? 0.12 : 0
+      S.still(dt)
+      if (turning) S.shake = Math.max(S.shake, 0.05)
+      return
+    }
+    // it wakes with a start and calms down; then, when there is room enough under the shutter, off
+    if (t < 3.15) {
+      S.rpm = 950 + 1500 * Math.exp(-(t - 1.36) * 2.4) * Math.min(1, (t - 1.32) * 12)
+      S.bump = 0
+      return S.still(dt)
+    }
+    S.creep(dt, { steer: 0, wheel: 0, gas: 0.2 + 0.34 * soft((t - 3.15) / 1.4), brake: 0, shift: 0 })
+    const s = me.s - S.net.garage.from
+    if (s > SHUTTER - 2.3 && this.nose !== 1) {
+      this.nose = 1 // over the threshold, front wheels and back
+      S.shake += 0.16
+      events.push('sill')
+    }
+    if (s > SHUTTER + 1.4 && this.nose === 1) {
+      this.nose = 2
+      S.shake += 0.13
+      events.push('sill')
+    }
+    if (s > SHUTTER + 5.5 || t > 10) this.wind()
+  }
+
+  // ---------------------------------------------------------------- wound on
+  // Whoever plays the tape has seen the way to the expressway often enough.
+  wind(long = WOUND) {
+    const { sim: S, rec } = this.D
+    this.nose = 0
+    this.long = long
+    this.c0 = S.t + S.hour
+    S.jump(S.net.go(this.from.S, -28 * FAST * long * 0.72))
+    S.auto = true
+    S.idle = 99
+    S.jolt = 1
+    rec.fresh = true
+    S.events.length = 0
+    S.events.push('wind')
+    this.set('wind')
+  }
+  winding(dt) {
+    const { sim: S, rec } = this.D,
+      p = this.t / this.long,
+      quick = soft(this.t / 0.3) * soft((this.long - this.t) / 0.4),
+      n = 1 + Math.round((FAST - 1) * quick)
+    let first = null
+    for (let i = 0; i < n; i++) {
+      S.idle = 99
+      S.auto = true
+      S.step(dt)
+      first ||= S.prev
+    }
+    S.prev = first
+    S.events = S.events.filter((e) => e === 'wind')
+    S.hour = this.c0 + (this.from.clock - this.c0) * soft(p) - S.t
+    rec.search = quick
+    if (this.t < this.long) return dt * n
+    rec.search = 0
+    S.hour = this.from.clock - S.t
+    S.jolt = Math.max(S.jolt, 0.8)
+    S.events.push('play')
+    this.set('drive')
+    return dt * n
+  }
+  // straight on to the road, with nothing before it: for a round with others, and for the tools
+  road(from = {}) {
+    const { sim: S, rec } = this.D
+    this.from = { S: S.net.loop.from + 560, clock: 0, ...from }
+    S.jump(this.from.S, this.from.d)
+    S.hour = this.from.clock - S.t
+    rec.search = rec.still = 0
+    rec.fresh = true
+    this.set('drive')
+  }
+
+  // ---------------------------------------------------------------- held
+  hold(on = this.state === 'drive') {
+    if (on === (this.state === 'held') || (on && this.state !== 'drive')) return
+    const { sim: S, rec } = this.D
+    S.jolt = Math.max(S.jolt, on ? 0.35 : 0.6)
+    rec.still = on ? 1 : 0
+    S.events.push(on ? 'held' : 'play')
+    this.set(on ? 'held' : 'drive')
+  }
+
+  // One field of the night. Says how much time went by in it, and how much of that the shutter was open for.
+  step(dt) {
+    const { sim: S } = this.D
+    this.t += dt
+    if (this.state === 'drive') S.step(dt)
+    else if (this.state === 'start') this.start(dt)
+    else if (this.state === 'wind') {
+      const gone = this.winding(dt)
+      return [gone, gone * 0.92]
+    } else S.still(dt)
+    return [dt, 0]
+  }
+}

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { mod, LANE, OPEN, APART } from './roads.js'
+import { mod, LANE, OPEN, APART, BAY } from './roads.js'
 import { Drive, CAR } from './drive.js'
 import { Tape } from './tape.js'
 
@@ -59,6 +59,12 @@ export class Sim {
     this.sh = sh
     this.view = 'inside'
     this.t = 0
+    this.hand = 0 // the time of whoever holds the camera: it goes on while the night stands still
+    this.hour = 0 // what the camcorder's clock says beyond that, in seconds
+    this.engine = this.lit = this.beam = 1 // is it running, is the dashboard lit, are the headlights on
+    this.dome = 0 // the little lamp in the roof
+    this.sweep = 0 // the needles go all the way up once when you turn the key
+    this.gaze = null // something in the cabin to look at: { at, zoom, lean }
     this.auto = true
     this.idle = 99
     this.input = { steer: 0, gas: 0, brake: 0, shift: 0, keys: false }
@@ -70,6 +76,7 @@ export class Sim {
     this.lens = 0.003
     this.focus = 18
     this.fov = 70
+    this.shape = 4 / 3 // how wide the picture is for its height
     this.meter = [0.052, 0.045, 0.1]
     this.maxGain = 1 / 25
     this.drive = new Drive()
@@ -153,23 +160,29 @@ export class Sim {
   }
 
   // hand the camera to somebody else
-  film(who) {
+  film(who, still = this.parked) {
     const o = this.op
     this.view = who
     o.look = 'road'
-    o.until = this.t + 12
+    o.until = this.hand + 12
     o.zoom = who === 'inside' ? 70 : 52
     o.yaw = o.pitch = o.vy = o.vp = 0
     o.foc = 18
     this.jn = undefined
-    this.step(1 / 60)
+    // (the night may be standing still while that happens)
+    const go = () => (still ? this.still(1 / 60) : this.step(1 / 60))
+    go()
     this.prev = null
-    this.step(1 / 60)
+    go()
   }
   // put everybody somewhere else: S, and in which lane you are
   jump(S, d = this.me.d > 0 ? R : L) {
     const { net, me, friend } = this,
       v = Math.min(this.pace, this.cap(S, 3.4, 40))
+    this.parked = false
+    this.engine = this.lit = this.beam = 1
+    this.sweep = 0
+    this.gaze = null
     Object.assign(me, { s: S, d, lane: d, v, vd: 0, psi: 0 })
     this.drive.roll_at(v)
     this.line = { d, v: 0, lane: d }
@@ -713,7 +726,7 @@ export class Sim {
     this.idle = I.steer || I.gas || I.brake || I.shift ? 0 : this.idle + dt
     if (this.idle === 0) this.auto = false
     // Let go of everything, and it drives itself again: soon if it is heading for the wall, and after a while in any case.
-    if (!this.auto && (this.idle > 9 || (this.idle > 0.7 && this.wayward()))) {
+    if (!this.auto && (this.idle > (this.patience ?? 9) || (this.idle > 0.7 && this.wayward()))) {
       this.auto = true
       D.auto = true
       this.line = { d: me.d, v: me.vd, lane: me.d > 0 ? R : L }
@@ -759,7 +772,101 @@ export class Sim {
     if (!this.friend.off) this.gap = net.between(me.s, me.d, this.friend.s, this.friend.d, 1200)[0]
     this.follow(dt)
 
-    // what the rest of the demo wants to know about it
+    this.feel(dt)
+    for (const c of this.cars) {
+      if (c.off) continue
+      this.ride(c, dt)
+      if (c !== me && c !== this.friend) c.roll = ease(c.roll, clamp(net.at(c.s).k * c.dir * c.v * c.v * 0.006, -0.05, 0.05), 4, dt)
+      // it signals before it moves over, and both sides at once when it has been hit
+      const over = c.lane - c.d,
+        turn =
+          c === me || c === this.friend || c.dir < 0 ? 0 : c.wait > 0 ? -Math.sign(c.lane) : Math.abs(over) > 0.45 ? Math.sign(over) : 0,
+        flash = (this.t * 1.45 + c.row * 0.37) % 1 < 0.55
+      c.lamp = 1 + (flash ? (c.hurt > 0 || c.thanks > 0 ? 6 : turn ? (turn < 0 ? 2 : 4) : 0) : 0)
+      if (c.thanks > 0) c.thanks -= dt
+    }
+    this.film_it(dt)
+  }
+  get cam() {
+    return this.view === 'inside' ? this.me : this.chase
+  }
+  film_it(dt) {
+    this.hand += dt
+    this.operate(dt, this.cam)
+    this.cur = this.snapshot(this.cam)
+    if (!this.prev) this.prev = this.cur
+    this.table(this.cam)
+  }
+
+  // ---------------------------------------------------------------- when nothing drives
+  // In the garage: engine off, dashboard dark, and the neighbours asleep next to you.
+  park() {
+    const { net, me, friend, chase, drive: D } = this,
+      g = net.garage.from + BAY
+    this.view = 'inside'
+    this.parked = true
+    this.auto = false
+    this.engine = this.lit = this.beam = this.sweep = 0
+    Object.assign(me, { s: g, d: 0, lane: 0, v: 0, vd: 0, psi: 0, brake: 0, lamp: 0 })
+    Object.assign(chase, { s: g, d: 0, v: 0, vd: 0 })
+    Object.assign(this, { rub: 0, slip: 0, gas: 0, steer: 0, rpm: 0, shake: 0, bump: 0, acc: 0, pull: 0 })
+    D.roll_at(0)
+    D.auto = true
+    friend.off = true
+    for (const c of this.cars)
+      if (c !== me)
+        Object.assign(c, {
+          off: true,
+          again: 1e9,
+          v: 0,
+          vd: 0,
+          brake: 0,
+          lamp: 0,
+          wait: 0,
+          hurt: 0,
+          thanks: 0,
+          roll: 0,
+          pitch: 0,
+          up: 0,
+          nod: 0,
+        })
+    for (const [row, d, back] of [
+      [3, -3.12, 0.3],
+      [4, 6.25, 0.1],
+      [6, -6.2, -0.2],
+    ])
+      Object.assign(this.cars[row], { off: false, s: g + back, d, lane: d, dir: 1 })
+    this.tun = 1
+    this.jn = undefined
+    this.prev = null
+    this.still(1 / 60)
+    this.prev = null
+    this.still(1 / 60)
+  }
+  // The world waits, and only the camera moves: in the garage, or while the tape is held.
+  still(dt) {
+    this.prev = this.cur
+    if (this.parked) this.t += dt
+    this.shake *= Math.exp(-dt * 3.2)
+    this.jolt *= Math.exp(-dt * 1.6)
+    this.film_it(dt)
+  }
+  // out of the bay and up the ramp: only your car, and no steering
+  creep(dt, I) {
+    const { net, me, drive: D } = this
+    this.prev = this.cur
+    this.t += dt
+    D.step(dt, I, { bank: 0, slope: Math.asin(net.at(me.s).t[1]) })
+    me.s = net.go(me.s, D.u * dt)
+    me.v = D.u
+    this.feel(dt)
+    this.ride(me, dt)
+    this.film_it(dt)
+  }
+
+  // what the rest of the demo wants to know about your car
+  feel(dt) {
+    const { net, me, drive: D } = this
     for (const e of D.events) this.events.push(e)
     D.events.length = 0
     this.rpm = D.rpm
@@ -773,7 +880,7 @@ export class Sim {
     me.brake = ease(me.brake, D.foot > 0.06 && D.gear > 0 ? 1 : 0, 16, dt)
     me.roll = D.roll
     me.pitch = D.pitch
-    const cam = this.view === 'inside' ? me : this.chase
+    const cam = this.cam
     for (const c of [this.friend, this.chase]) {
       const k = net.at(c.s).k * c.v * c.v
       c.roll = ease(c.roll, clamp(k * 0.0045, -0.05, 0.05), 5, dt)
@@ -789,22 +896,6 @@ export class Sim {
     this.shake *= Math.exp(-dt * 3.2)
     this.jolt *= Math.exp(-dt * 1.6)
     this.tun = ease(this.tun ?? 0, net.inTunnel(cam.s) ? 1 : 0, 9, dt)
-    for (const c of this.cars) {
-      if (c.off) continue
-      this.ride(c, dt)
-      if (c !== me && c !== this.friend) c.roll = ease(c.roll, clamp(net.at(c.s).k * c.dir * c.v * c.v * 0.006, -0.05, 0.05), 4, dt)
-      // it signals before it moves over, and both sides at once when it has been hit
-      const over = c.lane - c.d,
-        turn =
-          c === me || c === this.friend || c.dir < 0 ? 0 : c.wait > 0 ? -Math.sign(c.lane) : Math.abs(over) > 0.45 ? Math.sign(over) : 0,
-        flash = (this.t * 1.45 + c.row * 0.37) % 1 < 0.55
-      c.lamp = 1 + (flash ? (c.hurt > 0 || c.thanks > 0 ? 6 : turn ? (turn < 0 ? 2 : 4) : 0) : 0)
-      if (c.thanks > 0) c.thanks -= dt
-    }
-    this.operate(dt, cam)
-    this.cur = this.snapshot(cam)
-    if (!this.prev) this.prev = this.cur
-    this.table(cam)
   }
   // numbers that must never run away, whatever happens
   tidy() {
@@ -826,10 +917,11 @@ export class Sim {
   // the person holding the camera: looks where the action is, gets there late, never holds quite still
   operate(dt, cam) {
     const o = this.op,
-      t = this.t,
+      t = this.hand,
       inside = this.view === 'inside',
       v = inside ? this.me.v : this.chase.v
     const was = o.look
+    if (this.parked) o.until = t + 9
     if (t > o.until) {
       if (o.look === 'road') {
         o.look = (o.n = (o.n || 0) + 1) % 3 === 2 ? 'driver' : 'speed'
@@ -843,6 +935,8 @@ export class Sim {
     const own = Math.min(1, Math.hypot(...this.head))
     if (!inside || !this.auto || own) o.look = 'road'
     if (this.hold && inside) o.look = this.hold
+    if (this.gaze) o.look = 'thing'
+    else if (o.look === 'thing') o.look = 'road'
     if (o.look !== was) {
       o.hunt = 0.9
       if (o.look === 'road') o.until = Math.max(o.until, t + 8)
@@ -864,7 +958,13 @@ export class Sim {
       S = this.net.go(cam.s, 48, leave),
       other_road = this.net.road(S) !== this.net.road(cam.s),
       far = P(S, other_road ? (leave ? 1.2 : -1.2) : inside ? cam.d * 0.5 : this.me.d, 1.0)
-    if (o.look === 'speed') {
+    if (o.look === 'thing') {
+      const q = this.gaze.at.map((v, i) => v - base[i] - (this.gaze.lean?.[i] || 0))
+      yaw = Math.atan2(q[0], -q[2])
+      pitch = Math.atan2(q[1], Math.hypot(q[0], q[2]))
+      zoom = this.gaze.zoom
+      foc = this.gaze.foc || Math.hypot(...q)
+    } else if (o.look === 'speed') {
       const q = [0.405 - base[0], 0.95 - base[1], -0.545 - base[2]]
       yaw = Math.atan2(q[0], -q[2])
       pitch = Math.atan2(q[1], Math.hypot(q[0], q[2]))
@@ -888,6 +988,8 @@ export class Sim {
         yaw = lerp(yaw, ry, inside ? 0.45 : 0.8)
         if (!inside) pitch = lerp(pitch, Math.atan2(r[1] - base[1], ds), 0.35)
       }
+      // a picture that stands upright has room for the dashboard, and no use for so much roof
+      pitch -= 0.28 * clamp((1.05 - this.shape) / 0.5, 0, 1)
     }
     // Your head: far enough round to look out of the back. It gets there quickly and comes back by itself, and the neck
     // is behind the eyes, so turning moves them too.
@@ -924,9 +1026,17 @@ export class Sim {
       S1 * 0.06 * noise(t * 15, 10) -
       0.01 * wob
     o.ar = clamp(-k * 0.0035, -0.05, 0.05) + A * (0.012 * noise(t * 0.33, 11) + 0.004 * noise(t * 2.1, 12)) + S1 * 0.06 * noise(t * 11, 13)
-    o.x = base[0] + 0.11 * Math.sin(o.turn) + 0.012 * noise(t * 0.7, 14) - clamp(k * 0.0022, -0.03, 0.03) + S1 * 0.02 * noise(t * 12, 15)
-    o.y = base[1] + 0.008 * noise(t * 0.9, 16) - 0.006 * wob + S1 * 0.015 * noise(t * 16, 17)
-    o.z = base[2] + 0.11 * (1 - Math.cos(o.turn)) + 0.01 * noise(t * 0.6, 18) - clamp(this.acc * 0.0045, -0.045, 0.045)
+    // leaning over to see something better
+    o.lean = (o.lean || [0, 0, 0]).map((v, i) => ease(v, this.gaze?.lean?.[i] || 0, 4, dt))
+    o.x =
+      o.lean[0] +
+      base[0] +
+      0.11 * Math.sin(o.turn) +
+      0.012 * noise(t * 0.7, 14) -
+      clamp(k * 0.0022, -0.03, 0.03) +
+      S1 * 0.02 * noise(t * 12, 15)
+    o.y = o.lean[1] + base[1] + 0.008 * noise(t * 0.9, 16) - 0.006 * wob + S1 * 0.015 * noise(t * 16, 17)
+    o.z = o.lean[2] + base[2] + 0.11 * (1 - Math.cos(o.turn)) + 0.01 * noise(t * 0.6, 18) - clamp(this.acc * 0.0045, -0.045, 0.045)
     this.fov = o.zoom
     this.focus = Math.max(0.25, o.foc)
     this.glass = [-o.yaw * 0.7, o.pitch * 0.9]
@@ -1036,7 +1146,7 @@ export class Sim {
     }
     const beams = []
     const cf = eye
-    beams.push([cf, inside ? 33000 : 13000, 1.9])
+    if (!inside || this.beam) beams.push([cf, inside ? 33000 * this.beam : 13000, 1.9])
     if (!inside) {
       const f = near.find((n) => n.c === this.me)
       beams.push([f.f, 26000, 2.3])
@@ -1054,7 +1164,7 @@ export class Sim {
     })
     const lights = [],
       tails = near
-        .filter((n) => n.c.dir > 0 && n.ds > -4 && n.ds < 170)
+        .filter((n) => n.c.dir > 0 && n.c.lamp !== 0 && n.ds > -4 && n.ds < 170)
         .sort((a, b) => a.ds - b.ds)
         .slice(0, 5),
       heads = near
@@ -1089,7 +1199,19 @@ export class Sim {
       ])
     }
     const g = [0, 1, 2].map((k) => cf.p[k] + cf.r[k] * 0.37 + cf.u[k] * 0.95 + cf.f[k] * 0.56)
-    lights.push([g, 0.055, cf.f.map((v) => -v), 1.0, [1, 0.78, 0.5], 0.01, cf.r.map((v) => v * 0.09), 1])
+    lights.push([g, 0.055 * (inside ? this.lit : 1), cf.f.map((v) => -v), 1.0, [1, 0.78, 0.5], 0.01, cf.r.map((v) => v * 0.09), 1])
+    // the lamp in the roof: on while nobody drives, so that you find the key
+    if (this.dome > 0.01 && inside)
+      lights.push([
+        [0, 1, 2].map((k) => cf.p[k] + cf.u[k] * 1.255 + cf.f[k] * 0.12),
+        16 * this.dome,
+        cf.u.map((v) => -v),
+        0.7,
+        [1, 0.74, 0.44],
+        0.004,
+        cf.r.map((v) => v * 0.05),
+        1,
+      ])
     lights.forEach((l, i) => {
       put(44 + i, 0, [...l[0], l[1]])
       put(44 + i, 1, [...l[2], l[3]])
@@ -1117,6 +1239,11 @@ export class Sim {
     u.camTun.value = this.tun
     u.time.value = this.t
     const kmh = (inside ? this.me.v : this.chase.v) * 3.6
-    u.gauge.value.set(Math.abs(kmh) / 320, (inside ? this.rpm : 3400) / 10000, inside ? 0.16 + 0.62 * this.drive.boost : 0.3, 0)
+    u.gauge.value.set(
+      Math.max(Math.abs(kmh) / 320, inside ? this.sweep : 0),
+      Math.max((inside ? this.rpm : 3400) / 10000, inside ? this.sweep : 0),
+      inside ? (0.16 + 0.62 * this.drive.boost) * this.engine + this.sweep * 0.8 : 0.3,
+      inside ? this.lit : 1,
+    )
   }
 }

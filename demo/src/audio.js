@@ -123,7 +123,8 @@ export class Sound {
     mic.connect(hp)
     mic.connect(g(0.55, direct))
     const hs = f('highpass', 2600, 0.5, taped)
-    loop(g(0.01, hs))
+    this.hiss = g(0.01, hs)
+    loop(this.hiss)
     this.whirr = g(0, taped)
     {
       const bp = f('bandpass', 1500, 1.4, this.whirr),
@@ -203,8 +204,111 @@ export class Sound {
       loop(am)
       loop(lo)
     }
+    // the garage: tubes that hum, and air that somebody has forgotten to switch off
+    this.hum = g(0, bus)
+    {
+      const lo = f('lowpass', 900, 0.4, this.hum)
+      for (const [hz, a] of [
+        [100, 0.5],
+        [200, 0.32],
+        [300, 0.2],
+        [500, 0.1],
+        [700, 0.05],
+      ]) {
+        const o = C.createOscillator()
+        o.frequency.value = hz * (1 + (Math.random() - 0.5) * 0.002)
+        o.connect(g(a, lo))
+        o.start()
+      }
+      loop(g(0.5, f('lowpass', 210, 0.5, this.hum)))
+    }
+    // a tape wound on with its heads against the drum: what was said and played on it, fourteen times too fast
+    this.search = g(0, taped)
+    {
+      const am = g(0.5, f('bandpass', 2900, 1.1, this.search)),
+        am2 = g(0.5, f('bandpass', 1500, 2.2, this.search))
+      for (const [to, hz, much] of [
+        [am, 23, 0.5],
+        [am, 7.3, 0.3],
+        [am2, 31, 0.5],
+        [am2, 11.7, 0.35],
+      ]) {
+        const o = C.createOscillator()
+        o.type = hz > 20 ? 'square' : 'sawtooth'
+        o.frequency.value = hz
+        o.connect(g(much, to.gain))
+        o.start()
+      }
+      loop(am)
+      loop(am2)
+      const m = C.createOscillator(),
+        n = C.createOscillator()
+      m.type = 'triangle'
+      m.frequency.value = 1180
+      n.frequency.value = 19
+      n.connect(g(420, m.frequency))
+      m.connect(g(0.16, this.search))
+      m.start()
+      n.start()
+    }
     this.beep = 0
     this.next = 0
+  }
+  // a motor that turns the engine over: six compressions, each a little harder to get past than you would like
+  starter() {
+    const { c: C, g, f } = this,
+      t = C.currentTime,
+      e = g(0, this.bus),
+      q = f('bandpass', 620, 0.9, e),
+      am = g(0.5, q),
+      o = C.createOscillator(),
+      w = C.createOscillator()
+    o.type = 'sawtooth'
+    o.frequency.setValueAtTime(150, t)
+    o.frequency.linearRampToValueAtTime(192, t + 0.18)
+    w.type = 'triangle'
+    w.frequency.setValueAtTime(7, t)
+    w.frequency.linearRampToValueAtTime(9.5, t + 0.75)
+    w.connect(g(0.5, am.gain))
+    w.connect(g(34, o.frequency))
+    o.connect(am)
+    e.gain.setValueAtTime(0, t)
+    e.gain.linearRampToValueAtTime(0.34, t + 0.03)
+    e.gain.setValueAtTime(0.34, t + 0.78)
+    e.gain.linearRampToValueAtTime(0, t + 0.86)
+    for (const x of [o, w]) {
+      x.start(t)
+      x.stop(t + 0.9)
+    }
+    for (let i = 0; i < 7; i++) this.hit({ at: 0.05 + i * 0.112, hz: 190, vol: 0.5, len: 0.08 })
+  }
+  // slats that go up one by one, and a motor that has done this ten thousand times
+  shutter(len = 2.25) {
+    const { c: C, g, f } = this,
+      t = C.currentTime,
+      e = g(0, this.bus),
+      o = C.createOscillator()
+    o.type = 'sawtooth'
+    o.frequency.setValueAtTime(60, t)
+    o.frequency.linearRampToValueAtTime(97, t + 0.3)
+    o.connect(f('lowpass', 420, 0.8, e))
+    e.gain.setValueAtTime(0, t)
+    e.gain.linearRampToValueAtTime(0.11, t + 0.08)
+    e.gain.setValueAtTime(0.11, t + len)
+    e.gain.linearRampToValueAtTime(0, t + len + 0.12)
+    o.start(t)
+    o.stop(t + len + 0.2)
+    this.hit({ hz: 300, vol: 0.9, len: 0.14 })
+    for (let i = 0; i < 25; i++)
+      this.hit({
+        at: 0.1 + (i / 25) * len,
+        hz: 1500 + 900 * Math.random(),
+        type: 'bandpass',
+        q: 1.6,
+        vol: 0.2 + 0.16 * Math.random(),
+        len: 0.05 + 0.04 * Math.random(),
+      })
+    this.hit({ at: len, hz: 240, vol: 0.9, len: 0.16 })
   }
   hit(o) {
     const { c: C, g, f } = this,
@@ -249,9 +353,8 @@ export class Sound {
     }
   }
   // The car radio: small speakers in the doors. The tune is made the first time it is wanted.
-  async radio(on) {
-    this.tuned = on
-    if (!on || this.wave) return
+  async radio() {
+    if (this.wave) return
     const { c: C, g, f } = this,
       door = f('peaking', 1700, 0.8, this.mic)
     door.gain.value = 4
@@ -290,30 +393,39 @@ export class Sound {
     e.gain.linearRampToValueAtTime(0, t + len + 0.05)
   }
   // the tape goes in or comes out
-  clunk() {
+  clunk(k = 1) {
     for (const [at, hz, vol] of [
       [0, 900, 0.5],
       [0.09, 260, 0.8],
       [0.31, 1500, 0.3],
     ])
-      this.hit({ at, hz, vol, len: 0.07, type: 'bandpass', q: 1.4 })
+      this.hit({ at: at * k, hz, vol: vol * k, len: 0.07, type: 'bandpass', q: 1.4 })
   }
-  update(sim, device, on) {
+  // device: what records it. car: how loud everything is, music: how loud the radio is, 1 as it was mixed. wind: the tape is wound on.
+  update(sim, device, { car = 1, music = 0, wind = 0 } = {}) {
     const C = this.c,
       t = C.currentTime,
       set = (p, v, k = 0.05) => p.setTargetAtTime(v, t, k),
       inside = sim.view === 'inside',
       me = sim.me,
       v = inside ? me.v : sim.chase.v,
-      rpm = inside ? sim.rpm : 2700 + v * 22 + 300 * Math.sin(sim.t * 0.4),
+      runs = inside ? sim.engine : 1,
+      rpm = inside ? Math.max(120, sim.rpm) : 2700 + v * 22 + 300 * Math.sin(sim.t * 0.4),
       gas = inside ? sim.gas || 0 : 0.35,
-      blow = inside ? sim.drive.boost : 0.1
-    set(this.out.gain, on ? 0.85 : 0, 0.08)
+      blow = inside ? sim.drive.boost : 0.1,
+      // one microphone hears both, so what counts is how loud they are for each other; the louder one says how loud it all is
+      top = Math.max(car, music, 0.001)
+    if (music && !this.wave) this.radio()
+    set(this.out.gain, 0.85 * Math.max(car, music), 0.08)
+    set(this.bus.gain, (car / top) * (1 - 0.93 * wind), 0.04)
+    set(this.hiss.gain, (0.01 * car) / top)
+    set(this.search.gain, (0.3 * wind * car) / top, 0.04)
+    set(this.hum.gain, sim.parked && inside ? 0.05 : 0, 0.3)
     set(this.taped.gain, device === 'none' ? 0 : 0.42, 0.05)
     set(this.direct.gain, device === 'none' ? 1 : 0, 0.05)
-    set(this.whirr.gain, device === 'film' ? 0.1 : 0, 0.05)
+    set(this.whirr.gain, device === 'film' ? (0.1 * car) / top : 0, 0.05)
     set(this.fire.playbackRate, rpm / 3000, 0.02)
-    set(this.eng.gain, 0.1 + 0.26 * gas + rpm * 0.000012, 0.05)
+    set(this.eng.gain, runs < 0.9 ? 0 : 0.1 + 0.26 * gas + rpm * 0.000012, 0.05)
     set(this.cut.frequency, 260 + rpm * 0.12 + gas * 1500, 0.05)
     set(this.intake.gain, gas * 0.16, 0.05)
     set(this.turbo.frequency, 3000 + 4200 * blow, 0.12)
@@ -331,8 +443,9 @@ export class Sound {
       // under the ground there is hardly anything to receive
       const gone = inside ? sim.tun : 1,
         flicker = 0.5 + 0.5 * Math.sin(sim.t * 7.3) * Math.sin(sim.t * 2.9)
-      set(this.speaker.gain, this.tuned ? 0.95 * (1 - gone * (0.74 + 0.2 * flicker)) : 0, 0.1)
-      set(this.wave.gain, this.tuned ? 0.004 + 0.05 * gone * (0.6 + 0.4 * flicker) : 0, 0.1)
+      const k = (music / top) * (1 - 0.93 * wind)
+      set(this.speaker.gain, k * 0.95 * (1 - gone * (0.74 + 0.2 * flicker)), 0.1)
+      set(this.wave.gain, k * (0.004 + 0.05 * gone * (0.6 + 0.4 * flicker)), 0.1)
     }
     for (const e of sim.events) {
       if (e === 'joint') {
@@ -347,7 +460,25 @@ export class Sound {
       } else if (e === 'crash' || e === 'scrape') {
         this.hit({ hz: 420, vol: 1.2, len: 0.22 })
         this.hit({ hz: 3200, type: 'bandpass', vol: 0.5, len: e === 'scrape' ? 0.34 : 0.14 })
-      } else if (e === 'horn') this.horn(422, 0.26)
+      } else if (e === 'key') {
+        this.hit({ hz: 2400, type: 'bandpass', q: 1.2, vol: 0.4, len: 0.03 })
+        this.hit({ at: 0.07, hz: 1300, type: 'bandpass', q: 1, vol: 0.5, len: 0.05 })
+        this.bell(2093, 0.12)
+      } else if (e === 'starter') this.starter()
+      else if (e === 'fire') {
+        this.hit({ hz: 260, vol: 1.5, len: 0.5, rise: 0.05 })
+        this.hit({ hz: 900, type: 'bandpass', q: 0.6, vol: 0.5, len: 0.35, rise: 0.03 })
+      } else if (e === 'shutter') this.shutter()
+      else if (e === 'sill') {
+        this.hit({ hz: 130, vol: 1.1, len: 0.14 })
+        this.hit({ hz: 700, type: 'bandpass', vol: 0.3, len: 0.07 })
+      } else if (e === 'click' || e === 'switch') {
+        this.hit({ hz: 1900, type: 'bandpass', q: 1.1, vol: 0.42, len: 0.028 })
+        this.hit({ at: 0.03, hz: 900, type: 'bandpass', q: 1.2, vol: 0.3, len: 0.03 })
+      } else if (e === 'notch') this.hit({ hz: 2700, type: 'bandpass', q: 1.6, vol: 0.36, len: 0.02 })
+      else if (e === 'tick') this.hit({ hz: 3600, type: 'bandpass', q: 2, vol: 0.13, len: 0.014 })
+      else if (e === 'wind' || e === 'play' || e === 'held') this.clunk(e === 'held' ? 0.6 : 0.9)
+      else if (e === 'horn') this.horn(422, 0.26)
       else if (e === 'hornT') this.horn(262, 0.6)
       else if (e.startsWith('pass')) {
         const R = e.endsWith('R'),

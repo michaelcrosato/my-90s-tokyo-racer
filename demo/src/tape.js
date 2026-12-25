@@ -1,207 +1,104 @@
 import { OPEN } from './roads.js'
+import { t as line } from './lang.js'
 
 // What is worth remembering about a drive. There is no score to look at while you drive, and nothing to win: whoever holds the
 // camera marks the moments, quiet ones and loud ones, and writes them on the card when the tape comes out. Both kinds count.
 // The first time something happens is worth more than the tenth, so a tape gets better by being a varied night, not by doing
 // one thing over and over. What it does change is the company: see `temper` at the end.
+//
+// A mark keeps what happened, not a sentence about it: the sentence is made when somebody reads the card, in their language.
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   KMH = 3.6,
   HALF = [2.2, 2.32, 3.4],
   WIDE = [0.86, 0.85, 1.08],
-  NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'],
-  TENS = { 15: 'fifteen', 20: 'twenty', 30: 'thirty', 40: 'forty', 50: 'fifty' },
-  say = (n) => NUMBER[n] || TENS[n] || String(n),
-  who = (c) => (c.type === 2 ? 'a truck' : c.type ? (c.kind === 1 ? 'a taxi' : 'a saloon') : 'the other coupe')
+  who = (c) => (c.type === 2 ? 'truck' : c.type ? (c.kind === 1 ? 'taxi' : 'saloon') : 'coupe')
 
-// where you are, as you would tell it afterwards
+// where you are, as you would tell it afterwards: up to which metre of a road it is called what
 const WHERE = {
   loop: [
-    [880, 'in town'],
-    [1240, 'on the way down to the tunnel'],
-    [2120, 'in the long tunnel'],
-    [2900, 'below the red tower'],
-    [3980, 'on the loop'],
-    [4520, 'in the short tunnel'],
-    [9999, 'in town'],
+    [880, 'town'],
+    [1240, 'down'],
+    [2120, 'long'],
+    [2900, 'tower'],
+    [3980, 'loop'],
+    [4520, 'short'],
+    [9999, 'town'],
   ],
   bay: [
-    [600, 'on the way to the bay'],
-    [940, 'under the railway yards'],
-    [2660, 'on the bridge'],
-    [3200, 'by the big wheel'],
-    [4330, 'along the quays'],
-    [5060, 'under the harbour'],
-    [9999, 'coming back into town'],
+    [600, 'bay'],
+    [940, 'yards'],
+    [2660, 'bridge'],
+    [3200, 'wheel'],
+    [4330, 'quays'],
+    [5060, 'harbour'],
+    [9999, 'back'],
   ],
-  towers: [[9999, 'between the towers']],
+  towers: [[9999, 'towers']],
   link: [
-    [1000, 'behind the quays'],
-    [3300, 'by the works'],
-    [9999, 'over the rooftops'],
+    [1000, 'behind'],
+    [3300, 'works'],
+    [9999, 'roofs'],
   ],
 }
-export const NAMES = {
-  loop: ['都心環状線', 'Inner Loop'],
-  bay: ['湾岸線', 'Bayshore'],
-  towers: ['新宿線', 'Shinjuku'],
-  link: ['横羽線', 'Yokohane'],
-}
-// worth turning your head for: x, z, from how far you can see it, and what is said about it
+// the names on the signs
+export const SIGNS = { loop: '都心環状線', bay: '湾岸線', towers: '新宿線', link: '横羽線' }
+// worth turning your head for: x, z, and from how far you can see it
 const SIGHTS = {
-  tower: [-1430, 620, 1000, 'Look, the red tower. Nobody ever looks at it.'],
-  wheel: [-1985, -2590, 1300, 'The big wheel was still lit, with nobody on it.'],
-  twins: [1430, 330, 900, 'Two towers in one. Half the lights were still on. Go home, people.'],
-  flare: [-166, -2330, 900, 'The flame at the works. You could feel it through the glass. I swear.'],
-  flare2: [941, -2193, 900, 'The other flame. Somebody pays for that.'],
+  tower: [-1430, 620, 1000],
+  wheel: [-1985, -2590, 1300],
+  twins: [1430, 330, 900],
+  flare: [-166, -2330, 900],
+  flare2: [941, -2193, 900],
 }
 
-// Every kind of moment: which side it counts for, what it is worth, how long before it can come again, and what gets written.
-// q says how good it was, from 0 to 1, and nth how often it has happened before.
-const cap = (s) => s[0].toUpperCase() + s.slice(1),
-  // the first time, the second, and so on; after the last it starts again with the second
+// Every kind of moment: which side it counts for, what it is worth, how long before it can come again, and which line gets written
+// (they are in lines.json, under mark.). q says how good it was, from 0 to 1, and nth how often it has happened before.
+const // the first time, the second, and so on; after the last it starts again with the second
   turns =
-    (...lines) =>
+    (...ids) =>
     (o) =>
-      lines[o.nth < lines.length ? o.nth : 1 + ((o.nth - 1) % (lines.length - 1))](o)
+      ids[o.nth < ids.length ? o.nth : 1 + ((o.nth - 1) % (ids.length - 1))],
+  just = (id) => () => id
 const KINDS = {
   // quiet
-  pass: [
-    'quiet',
-    0.7,
-    45,
-    (o) =>
-      o.n > 1
-        ? `Past ${say(o.n)} of them ${o.at}, and back to the left every time.`
-        : o.nth % 2
-          ? `Past ${o.who} ${o.at}. Signal, over, past, back.`
-          : `Past ${o.who} ${o.at} and back to the left. Like in the book.`,
-  ],
-  steady: [
-    'quiet',
-    1,
-    150,
-    (o) => `${o.kmh} km/h ${o.at}, for ${o.n > 1 ? say(o.n) + ' minutes' : 'a whole minute'}. The needle never moved.`,
-  ],
-  bend: [
-    'quiet',
-    0.8,
-    60,
-    turns(
-      (o) => `A whole bend ${o.at}, in one movement.`,
-      (o) => `Another bend like that ${o.at}. Like water round a stone.`,
-      (o) => `Leaned on it ${o.at}, just enough, all the way round.`,
-    ),
-  ],
-  tunnel: ['quiet', 0.9, 60, (o) => `${cap(o.at.replace(/^in /, ''))}${o.nth ? ' again' : ', from one end to the other'}, on one breath.`],
-  bridge: [
-    'quiet',
-    0.9,
-    60,
-    turns(
-      () => 'Slowly over the bridge. Good. Look at that.',
-      () => 'Over the bridge again, no hurry. The water was dead flat.',
-    ),
-  ],
-  beside: [
-    'quiet',
-    1.2,
-    120,
-    turns(
-      (o) => `Side by side with the other coupe, ${o.at}. Nobody said a word.`,
-      (o) => `Next to each other again ${o.at}. You could have passed a cigarette across.`,
-      (o) => `Two cars, one speed, ${o.at}.`,
-    ),
-  ],
-  let: [
-    'quiet',
-    0.9,
-    40,
-    turns(
-      (o) => `Made room for ${o.who} ${o.at}. It said thank you.`,
-      (o) => `Let ${o.who} go first ${o.at}. Two blinks. You’re welcome.`,
-    ),
-  ],
-  shift: ['quiet', 0.7, 90, () => 'Changed up right where the engine sings, five times running.'],
-  follow: ['quiet', 0.6, 180, (o) => `Behind a truck for a while, ${o.at}. Nothing wrong with that.`],
-  sight: ['quiet', 0.8, 5, (o) => o.words],
-  clean: ['way', 1, 0, (o) => `${o.n} kilometres and not a scratch on it.`],
+  pass: ['quiet', 0.7, 45, (o) => (o.n > 1 ? 'pass.many' : o.nth % 2 ? 'pass.again' : 'pass.one')],
+  steady: ['quiet', 1, 150, just('steady')],
+  bend: ['quiet', 0.8, 60, turns('bend.one', 'bend.two', 'bend.more')],
+  tunnel: ['quiet', 0.9, 60, turns('tunnel.one', 'tunnel.more')],
+  bridge: ['quiet', 0.9, 60, turns('bridge.one', 'bridge.more')],
+  beside: ['quiet', 1.2, 120, turns('beside.one', 'beside.two', 'beside.more')],
+  let: ['quiet', 0.9, 40, turns('let.one', 'let.more')],
+  shift: ['quiet', 0.7, 90, just('shift')],
+  follow: ['quiet', 0.6, 180, just('follow')],
+  sight: ['quiet', 0.8, 5, (o) => 'sight.' + o.what],
+  clean: ['way', 1, 0, just('clean')],
   // loud
-  close: [
-    'loud',
-    0.9,
-    25,
-    (o) =>
-      o.q > 0.7
-        ? `Past ${o.who} ${o.at} with a sheet of paper to spare.`
-        : o.nth % 2
-          ? `Past ${o.who} ${o.at}. I pulled my elbow in.`
-          : `Past ${o.who} ${o.at} with a hand to spare.`,
-  ],
-  weave: ['loud', 0.9, 40, (o) => `Left, right, left, ${o.at}. ${cap(say(Math.max(2, o.n)))} cars.`],
-  slide: [
-    'loud',
-    1.1,
-    20,
-    (o) =>
-      o.n > 2
-        ? `Sideways for ${say(o.n)} seconds ${o.at}. Somebody laughed. It may have been me.`
-        : o.nth % 2
-          ? `The back came round ${o.at}, had a look, and went home again.`
-          : `Sideways ${o.at}. And back again.`,
-  ],
-  spin: [
-    'loud',
-    1,
-    30,
-    turns(
-      (o) => `Right round ${o.at}, and didn’t touch a thing.`,
-      (o) => `Right round again ${o.at}. I have seen everything twice now.`,
-    ),
-  ],
-  fast: ['loud', 1.1, 90, (o) => `${o.kmh} on the needle ${o.at}. We stopped talking.`],
-  chime: ['loud', 0.7, 400, () => 'The warning bell gave up before you did.'],
-  slam: ['loud', 0.6, 60, () => 'Everything loose in the car is in the front now.'],
-  tail: ['loud', 0.6, 90, (o) => `Close enough to ${o.who} to read the small print.`],
-  red: ['loud', 0.5, 120, () => 'There is another gear, you know.'],
-  nose: ['loud', 1, 30, (o) => `${cap(o.at)}: changed your mind with no road left to change it on.`],
-  wrong: ['loud', 0.6, 200, () => 'The wrong way. We don’t talk about it.'],
+  close: ['loud', 0.9, 25, (o) => (o.q > 0.7 ? 'close.paper' : o.nth % 2 ? 'close.more' : 'close.one')],
+  weave: ['loud', 0.9, 40, just('weave')],
+  slide: ['loud', 1.1, 20, (o) => (o.n > 2 ? 'slide.long' : o.nth % 2 ? 'slide.more' : 'slide.one')],
+  spin: ['loud', 1, 30, turns('spin.one', 'spin.more')],
+  fast: ['loud', 1.1, 90, just('fast')],
+  chime: ['loud', 0.7, 400, just('chime')],
+  slam: ['loud', 0.6, 60, just('slam')],
+  tail: ['loud', 0.6, 90, just('tail')],
+  red: ['loud', 0.5, 120, just('red')],
+  nose: ['loud', 1, 30, just('nose')],
+  wrong: ['loud', 0.6, 200, just('wrong')],
   // what it cost
-  wall: [
-    'cost',
-    0.6,
-    14,
-    (o) =>
-      o.q > 0.6
-        ? ['It had it coming.', 'It started it.', 'It is still there. We checked.', 'You two should talk.'][o.nth % 4].replace(
-            /^/,
-            `Hit the wall ${o.at}. `,
-          )
-        : o.nth % 2
-          ? `A bit more paint for the wall ${o.at}.`
-          : `Left some paint ${o.at}.`,
-  ],
-  knock: [
-    'cost',
-    0.7,
-    10,
-    (o) =>
-      `That was ${o.who}, ${o.at}. ${o.who === 'the other coupe' ? 'We will hear about that.' : o.nth % 2 ? 'I waved.' : 'Sorry, whoever you are.'}`,
-  ],
+  wall: ['cost', 0.6, 14, (o) => (o.q > 0.6 ? 'wall.hard' + (1 + (o.nth % 4)) : o.nth % 2 ? 'wall.more' : 'wall.one')],
+  knock: ['cost', 0.7, 10, (o) => (o.who === 'coupe' ? 'knock.friend' : o.nth % 2 ? 'knock.more' : 'knock.one')],
   // and where it went
-  road: [
-    'way',
-    0.4,
-    0,
-    (o) =>
-      ({
-        bay: 'Off onto the bayshore line.',
-        towers: 'Into the tall part of town.',
-        link: 'The back way, past the works.',
-        loop: 'Back on the loop.',
-      })[o.road],
-  ],
-  all: ['way', 1.5, 0, () => 'Every road there is, in one night.'],
+  road: ['way', 0.4, 0, (o) => 'road.' + o.what],
+  all: ['way', 1.5, 0, just('all')],
 }
+
+// ---------------------------------------------------------------- reading the card
+export const words = (m) => m.text ?? line('mark.' + m.id, { who: m.who && line('who.' + m.who), count: m.n ?? 1, kmh: m.kmh })
+export const place = (m) => (m.at ? line('place.' + m.at) : '')
+// roads used to be kept by the names on their signs
+const OLD = Object.fromEntries(Object.entries(SIGNS).map(([k, v]) => [v, k]))
+export const way = (c) => c.way.map((r) => (Array.isArray(r) ? OLD[r[0]] : r)).filter((r) => SIGNS[r])
+export const verdict = (c) => (/^[a-z]+$/.test(c.word) ? line('word.' + c.word) : c.word)
 
 export class Tape {
   constructor(sim) {
@@ -237,7 +134,7 @@ export class Tape {
     if (t - (this.last[kind] ?? -1e9) < again) return
     const n = this.count[kind] || 0,
       v = (worth * (0.55 + 0.9 * clamp(q, 0, 1))) / (1 + 0.55 * n)
-    const m = { kind, side, v, q, t, clock: this.sim.t, at: this.where(), nth: n, ...o }
+    const m = { kind, side, v, q, t, clock: this.sim.t + this.sim.hour, at: this.where(), nth: n, ...o }
     if (this.waiting && this.waiting.v >= m.v) return
     if (!this.waiting) this.due = t + 1.4
     this.waiting = m
@@ -251,7 +148,7 @@ export class Tape {
     this.last[m.kind] = m.t
     this.count[m.kind] = (this.count[m.kind] || 0) + 1
     this.sum[m.side] += m.v
-    m.text = KINDS[m.kind][3](m)
+    m.id = KINDS[m.kind][3](m)
     this.marks.push(m)
     m.no = this.marks.length
     // not every one of them flashes: that would be a score
@@ -304,7 +201,7 @@ export class Tape {
     }
     L.unhurt += Math.max(0, v) * dt
     if (L.unhurt > L.next) {
-      this.mark('clean', clamp(L.next / 20000, 0.3, 1), { n: say(Math.round(L.next / 1000)).replace(/^./, (c) => c.toUpperCase()) })
+      this.mark('clean', clamp(L.next / 20000, 0.3, 1), { n: Math.round(L.next / 1000) })
       L.next += L.next < 10000 ? 5000 : 10000
     }
 
@@ -341,7 +238,8 @@ export class Tape {
         const side = Math.sign(dd)
         if (!L.weave.length || L.weave.at(-1).side !== side) L.weave.push({ t: this.t, side })
         else L.weave = [{ t: this.t, side }]
-        if (L.weave.length > 1 && v - c.v > 7) this.mark('weave', clamp((L.weave.length - 1) / 3, 0.3, 1), { n: L.weave.length })
+        if (L.weave.length > 1 && v - c.v > 7)
+          this.mark('weave', clamp((L.weave.length - 1) / 3, 0.3, 1), { n: Math.max(2, L.weave.length) })
         q.gap = 9
         q.quick = 0
       }
@@ -482,7 +380,7 @@ export class Tape {
     if (Math.hypot(...S.head) > 0.12) {
       const p = net.pos(s, me.d, 1),
         a = Math.atan2(f.t[0], -f.t[2]) + me.psi + S.op.ay
-      for (const [name, [x, z, far, words]] of Object.entries(SIGHTS)) {
+      for (const [name, [x, z, far]] of Object.entries(SIGHTS)) {
         if (this.seen.includes(name)) continue
         const dx = x - p[0],
           dz = z - p[2],
@@ -491,7 +389,7 @@ export class Tape {
           if ((L.gaze = (L.gaze || 0) + dt) > 1.1) {
             this.seen.push(name)
             L.gaze = 0
-            this.mark('sight', 0.6, { words })
+            this.mark('sight', 0.6, { what: name })
           }
         }
       }
@@ -534,7 +432,7 @@ export class Tape {
     if (this.roads.at(-1) !== r.name) {
       const first = !this.roads.includes(r.name)
       this.roads.push(r.name)
-      if (first && this.roads.length > 1) this.mark('road', 0.3, { road: r.name })
+      if (first && this.roads.length > 1) this.mark('road', 0.3, { what: r.name })
       if (first && new Set(this.roads).size === net.roads.length) this.whole = true
     }
     if (this.whole && this.t - (this.last.road ?? -99) > 20) {
@@ -567,23 +465,36 @@ export class Tape {
       more: this.marks.length - best.length,
       quiet: Math.round(quiet * 2),
       loud: Math.round(loud * 2),
-      way: [...new Set(this.roads)].map((r) => NAMES[r]),
+      way: [...new Set(this.roads)],
       word:
         km < 1
-          ? 'Hardly worth the tape.'
+          ? 'none'
           : cost > 3.2
-            ? 'The door still opens. Mostly.'
+            ? 'cost'
             : quiet > 3 && loud > 3 && quiet < loud * 1.6 && loud < quiet * 1.6
-              ? 'Half ambulance, half getaway. The best one yet.'
+              ? 'both'
               : loud > 5 && loud > quiet * 1.6
-                ? 'Nobody else gets to see this one.'
+                ? 'wild'
                 : loud > quiet * 1.3 && loud > 1.5
-                  ? 'A bit loud. Keeping it.'
+                  ? 'loud'
                   : quiet > 5 && quiet > loud * 1.6
-                    ? 'I could have slept on the back seat. I nearly did.'
+                    ? 'calm'
                     : quiet > loud * 1.3 && quiet > 1.5
-                      ? 'An easy one. The kind you play again.'
-                      : 'Just driving. That was the idea.',
+                      ? 'quiet'
+                      : 'plain',
     }
+  }
+
+  // The tape stays in the camera when the page is closed: everything it takes to go on with it next time.
+  pack() {
+    const { t, m, top, marks, count, last, sum, roads, seen } = this
+    return { t, m, top, marks, count, last, sum, roads, seen }
+  }
+  unpack(o) {
+    this.fresh()
+    const like = (a, b) => typeof a === typeof b && Array.isArray(a) === Array.isArray(b)
+    for (const k of ['t', 'm', 'top', 'marks', 'count', 'last', 'sum', 'roads', 'seen']) if (o && like(this[k], o[k])) this[k] = o[k]
+    for (const k of ['quiet', 'loud', 'cost', 'way']) this.sum[k] = +this.sum[k] || 0
+    this.marks = this.marks.filter((q) => q && KINDS[q.kind] && typeof q.id === 'string')
   }
 }

@@ -1,111 +1,119 @@
 import { start } from './main.js'
 import { Sound } from './audio.js'
+import { Dash } from './dash.js'
+import { Hands } from './input.js'
+import { t, lang, dir, fillPage } from './lang.js'
+import { words, place, way, verdict, SIGNS } from './tape.js'
 
 const $ = (s) => document.querySelector(s),
-  key = {},
   q = new URLSearchParams(location.hash.slice(1)),
-  coarse = matchMedia('(pointer: coarse)').matches
+  coarse = matchMedia('(pointer: coarse)').matches,
+  hub = () => globalThis.AIHubSettings // the volumes of 52in1, when the game is played there
 const LEVELS = [2, 3, 4, 6, 8, 12, 16] // exposures per picture
 let D,
+  dash,
+  hands,
   snd = null,
-  music = false,
-  sound = false,
   last = 0,
   acc = 0,
   shown = 0,
   since = 0,
   info = false,
-  uiAt = 0,
-  touch = 0,
-  touchAt = -1e9,
-  tapAt = 0,
-  hands = 'keys', // what you drove with last: with a stick you steer every bend yourself, with keys or a finger you get some help
-  buzzAt = 0
-let gpu = 0,
+  paper = null, // what is held in front of the camera: the card of the tape, or the car's book
+  gpu = 0,
   busy = false,
   late = 0,
   seen = 0,
   ceiling = 16,
   retry = 0
-const say = (h, t) => {
+const say = (h, p) => {
   const a = document.createElement('h1'),
     b = document.createElement('p')
   a.textContent = h
-  b.textContent = t
+  b.textContent = p
+  a.dir = b.dir = dir
   $('#msg').replaceChildren(a, b)
   $('#msg').hidden = false
-  $('#bar').hidden = $('#load').hidden = true
+  $('#load').hidden = true
 }
-const label = () => {
-  for (const b of document.querySelectorAll('[data-dev]')) b.setAttribute('aria-pressed', b.dataset.dev === D.rec.device)
-  $('#view').textContent = D.sim.view === 'inside' ? 'Film from the car behind' : 'Film from inside'
-  $('#snd').textContent = sound ? 'Sound off' : 'Sound on'
-  $('#radio').textContent = music ? 'Radio off' : 'Radio on'
+const tag = (name, text, cls) => {
+  const e = document.createElement(name)
+  if (text !== undefined) e.textContent = text
+  if (cls) e.className = cls
+  return e
 }
-const device = (d) => {
-  D.rec.use(d)
-  D.sim.jolt = Math.max(D.sim.jolt, 0.5)
-  acc = seen = late = 0
-  label()
+
+// ---------------------------------------------------------------- where you are
+const mode = () => {
+  if (paper) return 'paper'
+  const s = D.night.state
+  return s === 'drive' ? 'drive' : s === 'start' || s === 'wind' ? 'watch' : 'dash'
 }
-const view = () => {
-  const s = D.sim
-  s.film(s.view === 'inside' ? 'behind' : 'inside')
-  s.jolt = 0.7
-  D.rec.fresh = true
-  label()
-}
-const voice = (on) => {
-  if (on && !snd) {
+
+// ---------------------------------------------------------------- sound
+// Browsers want to be touched before they make a sound, so the first key, button or finger switches it on.
+const voice = () => {
+  if (!snd) {
     try {
       snd = new Sound()
     } catch {
       return
     }
   }
-  if (snd) snd.c.resume()
-  sound = on
-  label()
+  if (snd.c.state === 'suspended' && !document.hidden) snd.c.resume().catch(() => {})
 }
-const radio = (on = !music) => {
-  if (on && !sound) voice(true)
-  music = on && !!snd
-  if (snd) snd.radio(music)
-  label()
-}
-const wake = () => {
-  uiAt = performance.now()
-  document.body.classList.remove('quiet')
-}
-const pads = () => {
-  try {
-    return [...navigator.getGamepads()].filter((p) => p && p.connected)
-  } catch {
-    return []
+const loud = () => {
+  const s = dash.set
+  return {
+    car: (s.sound / 7) ** 1.2 * (hub()?.effects ?? 1),
+    music: (s.music / 6) ** 1.4 * (hub()?.music ?? 1),
+    wind: D.night.state === 'wind' ? D.rec.search || 0.4 : 0,
   }
 }
-const once = (id, down, f) => {
-  if (down && !key[id]) f()
-  key[id] = down ? 1 : 0
+const mute = () => {
+  const s = dash.set
+  if (s.sound) dash.quiet = s.sound
+  s.sound = s.sound ? 0 : dash.quiet || 7
+  dash.apply()
+  dash.keep()
+}
+
+// ---------------------------------------------------------------- the window
+const full = () => {
+  if (document.fullscreenElement) document.exitFullscreen()
+  else document.documentElement.requestFullscreen?.().catch(() => {})
+}
+// a screen that goes dark because nobody has touched it for a while is no way to end a drive
+let lock = null
+const awake = async () => {
+  if (lock || document.hidden || !navigator.wakeLock) return
+  try {
+    lock = await navigator.wakeLock.request('screen')
+    lock.addEventListener('release', () => (lock = null))
+  } catch {
+    lock = null
+  }
 }
 
 // ---------------------------------------------------------------- the tape comes out
-let out = false,
-  alone = true // was Back pressed without Menu?
 const SHELF = 'night-tape.shelf',
-  shelf = () => {
+  LEFT = 'night-tape.tape',
+  read = (k) => {
     try {
-      return JSON.parse(localStorage.getItem(SHELF)) || []
+      return JSON.parse(localStorage.getItem(k))
     } catch {
-      return [] // no storage here: then nothing is kept, and that is all
+      return null // no storage here: then nothing is kept, and that is all
     }
   },
-  tag = (name, text, cls) => {
-    const e = document.createElement(name)
-    if (text !== undefined) e.textContent = text
-    if (cls) e.className = cls
-    return e
-  }
+  store = (k, v) => {
+    try {
+      if (v === null) localStorage.removeItem(k)
+      else localStorage.setItem(k, JSON.stringify(v))
+    } catch {
+      /* as above */
+    }
+  },
+  shelf = () => (Array.isArray(read(SHELF)) ? read(SHELF) : []).filter((c) => c && Array.isArray(c.marks) && Array.isArray(c.way))
 // fives, the way they are counted in Japan: one character of five strokes
 const tally = (n) => {
   const strokes = ['M3 3H17', 'M10 3V17', 'M10 10H16', 'M5 9V17', 'M2 17H18'],
@@ -122,160 +130,216 @@ const tally = (n) => {
   }
   return svg
 }
-const clock = (t) => {
-  const d = new Date(new Date(1993, 9, 18, 2, 47, 11).getTime() + t * 1000)
+const time = (sec) => {
+  const d = new Date(new Date(1993, 9, 18, 2, 47, 11).getTime() + sec * 1000)
   return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0')
 }
 const write = (c, no) => {
-  $('#no').textContent = `No. ${no} · OCT. 18, 1993`
+  $('#no').textContent =
+    t('card.no', { no: String(no) }) + ' · ' + new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(new Date(1993, 9, 18))
+  const roads = way(c)
   $('#way').replaceChildren(
-    ...(c.way.length ? c.way : [['', 'nothing on it yet']]).map(([jp, en], i) => {
-      const s = tag('span', (i ? '→ ' : '') + jp)
-      s.append(tag('small', en))
-      return s
-    }),
+    ...(roads.length
+      ? roads.map((r, i) => {
+          const s = tag('span', (i ? (dir === 'rtl' ? '← ' : '→ ') : '') + SIGNS[r])
+          s.append(tag('small', t('road.' + r)))
+          return s
+        })
+      : [tag('span', t('card.empty'))]),
   )
-  $('#far').textContent = `${c.km.toFixed(1)} km, ${Math.round(c.minutes)} minute${Math.round(c.minutes) === 1 ? '' : 's'}`
+  const minutes = Math.round(c.minutes)
+  $('#far').textContent = t('card.km', { km: c.km }) + ' · ' + t('card.minutes', { count: minutes })
   $('#list').replaceChildren(
     ...c.marks.map((m) => {
-      const li = tag('li')
-      li.append(tag('b', String(m.no).padStart(2, '0')), tag('time', clock(m.clock)), tag('span', m.text))
+      const li = tag('li'),
+        what = tag('span', words(m))
+      if (m.at) what.append(tag('small', place(m)))
+      li.append(tag('b', String(m.no).padStart(2, '0')), tag('time', time(m.clock)), what)
       return li
     }),
   )
   $('#tally').replaceChildren(
-    ...[
-      ['quiet', c.quiet],
-      ['loud', c.loud],
-    ]
-      .filter(([, n]) => n > 0)
-      .map(([name, n]) => {
-        const s = tag('span', name)
-        s.append(...tally(n))
-        s.setAttribute('aria-label', `${name}: ${n}`)
+    ...['quiet', 'loud']
+      .filter((k) => c[k] > 0)
+      .map((k) => {
+        const s = tag('span', t('card.' + k))
+        s.append(...tally(c[k]))
+        s.setAttribute('aria-label', `${t('card.' + k)}: ${c[k]}`)
         return s
       }),
   )
-  $('#word').textContent = c.word
+  $('#word').textContent = verdict(c)
 }
-function eject(on = !out) {
-  if (on === out) return
-  out = on
-  $('#tape').hidden = !out
-  $('#bar').inert = $('#stage').inert = out
-  if (snd) {
-    snd.clunk()
-    if (out) setTimeout(() => out && snd.update(D.sim, D.rec.device, false), 420)
-  }
-  if (!out) {
-    last = performance.now()
-    acc = 0
-    D.rec.fresh = true
-    D.sim.jolt = 1
-    return
-  }
+let cards = [],
+  open = 0
+const pick = (i) => {
+  open = Math.min(cards.length - 1, Math.max(0, i))
+  document.querySelectorAll('#shelf button').forEach((b, k) => b.setAttribute('aria-pressed', k === open))
+  write(cards[open], cards.first + open)
+}
+function eject() {
   const past = shelf(),
     mine = D.sim.tape.card()
-  write(mine, past.length + 1)
-  const pick = (b, c, no) => {
-    for (const q of document.querySelectorAll('#shelf button')) q.setAttribute('aria-pressed', q === b)
-    write(c, no)
-  }
+  cards = [...past, mine].slice(-12)
+  cards.first = past.length + 2 - cards.length
   $('#shelf').replaceChildren(
-    ...[...past, mine].slice(-12).map((c, i, a) => {
-      const no = past.length + 2 - a.length + i,
-        li = tag('li'),
-        b = tag('button', `${no}  ${c.way.at(-1)?.[1] ?? 'blank'}`)
-      b.setAttribute('aria-pressed', c === mine)
-      b.onclick = () => pick(b, c, no)
+    ...cards.map((c, i) => {
+      const li = tag('li'),
+        r = way(c).at(-1),
+        b = tag('button', `${cards.first + i}  ${r ? t('road.' + r) : t('card.blank')}`)
+      b.onclick = () => pick(i)
       li.append(b)
       return li
     }),
   )
   $('#shelf').hidden = !past.length
-  for (const k in key) key[k] = 0
-  $('#in').focus({ preventScroll: true })
+  pick(cards.length - 1)
+  hold('tape')
+}
+// something to read, held in front of the camera. The night waits behind it, out of focus.
+function hold(what) {
+  if (paper === what) return
+  if (!what) {
+    $('#' + paper).hidden = true
+    paper = null
+    dash.paper = false
+    hands.clear()
+    if (cards.drove) D.night.hold(false)
+    cards.drove = false
+    return
+  }
+  cards.drove = D.night.state === 'drive'
+  D.night.hold(true)
+  if (what === 'tape') snd?.clunk()
+  if (what === 'book') manual()
+  paper = what
+  dash.paper = true
+  hands.clear()
+  keysOn('#' + what)
+  $('#' + what).hidden = false
+  $('#' + what).scrollTop = 0
+  $('#' + what + ' .first').focus({ preventScroll: true })
 }
 function renew() {
   const c = D.sim.tape.card()
-  if (c.km > 1)
-    try {
-      localStorage.setItem(SHELF, JSON.stringify([...shelf(), c].slice(-40)))
-    } catch {
-      /* as above */
-    }
+  if (c.km > 1) store(SHELF, [...shelf(), c].slice(-40))
   D.sim.tape.fresh()
-  eject(false)
+  store(LEFT, null)
+  cards.drove = false
+  hold(null)
+  // a new tape is another night
+  D.night.park()
 }
-
-function read(now) {
-  const s = D.sim,
-    I = s.input,
-    K = (...a) => a.some((k) => key[k])
-  let steer = (K('ArrowRight', 'KeyD') ? 1 : 0) - (K('ArrowLeft', 'KeyA') ? 1 : 0),
-    gas = K('ArrowUp', 'KeyW') ? 1 : 0,
-    brake = K('ArrowDown', 'KeyS', 'Space') ? 1 : 0,
-    look = K('KeyC'),
-    head = [0, 0]
-  if (steer || gas || brake) hands = 'keys'
-  for (const p of pads()) {
-    const b = (i) => (p.buttons[i] ? p.buttons[i].value : 0),
-      x = p.axes[0] || 0
-    if (Math.abs(x) > 0.12 || b(6) > 0.05 || b(7) > 0.05) hands = 'pad'
-    if (Math.abs(x) > 0.12) steer = (Math.sign(x) * (Math.abs(x) - 0.12)) / 0.88
-    if (b(14) || b(15)) {
-      steer = b(15) ? 1 : -1
-      hands = 'keys'
-    }
-    gas = Math.max(gas, b(7), b(0) ? 1 : 0)
-    brake = Math.max(brake, b(6), b(1) ? 1 : 0)
-    look ||= b(10) > 0
-    once('_down', b(4) > 0, () => (I.shift = -1))
-    once('_up', b(5) > 0, () => (I.shift = 1))
-    once('_auto', b(13) > 0, () => (s.drive.auto = true))
-    once('_radio', b(12) > 0, () => radio())
-    if (hands === 'pad') buzz(p, now)
-    // the right stick turns your head. Browsers put it on axes 2 and 3 of a pad they know; others may have a trigger in between.
-    const [rx, ry] = p.mapping === 'standard' || p.axes.length < 5 ? [2, 3] : [3, 4],
-      hx = p.axes[rx] || 0,
-      hy = p.axes[ry] || 0,
-      far = Math.hypot(hx, hy)
-    if (far > 0.14) {
-      const k = Math.min(1, (far - 0.14) / 0.82) / far
-      head = [hx * k, -hy * k]
-    }
-    once('_view', b(3) > 0, view)
-    once('_dev', b(2) > 0, () => device({ tape: 'film', film: 'none', none: 'tape' }[D.rec.device]))
+// The tape stays in the camera. Whoever comes back tomorrow finds it, and the road, where they left them.
+const leave = () => {
+  if (!D || (!D.night.driving && D.night.state !== 'held')) return
+  if (D.sim.tape.m < 200) return
+  store(LEFT, { tape: D.sim.tape.pack(), S: D.sim.me.s, d: D.sim.me.d, clock: D.sim.t + D.sim.hour })
+}
+const back = () => {
+  const o = read(LEFT),
+    { sim, net } = D
+  if (!o || !Number.isFinite(o.S) || !Number.isFinite(o.clock)) return {}
+  try {
+    sim.tape.unpack(o.tape)
+  } catch {
+    sim.tape.fresh()
+    return {}
   }
-  if (touch) {
-    hands = 'keys'
-    touchAt = now
-    if (touch === 3) brake = 1
-    else {
-      steer = touch === 1 ? -1 : 1
-      gas = 1
-    }
-  } else if (now - touchAt < 6000) gas = Math.max(gas, 0.8)
-  I.steer = steer
-  I.gas = gas
-  I.brake = brake
-  I.keys = hands === 'keys'
-  s.head = head
-  s.hold = look ? 'speed' : null
+  const r = net.road(o.S)
+  return { S: net.roads.includes(r) && o.S < r.from + r.L ? o.S : undefined, clock: Math.max(0, o.clock) }
 }
 
-// what you feel in your hands: the joints of the road, the tyres when they are about to let go, and the wall
-function buzz(p, now) {
-  const s = D.sim
-  if (now - buzzAt < 60 || s.auto || !p.vibrationActuator?.playEffect) return
-  const v = Math.abs(s.me.v),
-    weak = (s.bump > 0.4 ? 0.16 : 0) + Math.min(0.4, Math.max(0, s.slip - 0.7) * 0.5) * Math.min(1, v / 8),
-    strong = Math.min(1, s.shake * 0.7) + (s.rub > 0 && v > 2 ? 0.25 : 0)
-  if (weak + strong < 0.04) return
-  buzzAt = now
-  p.vibrationActuator
-    .playEffect('dual-rumble', { duration: 90, weakMagnitude: Math.min(1, weak), strongMagnitude: Math.min(1, strong) })
-    .catch(() => {})
+// ---------------------------------------------------------------- the car's book: what does what
+const manual = () => {
+  const touch = hands.last === 'touch',
+    pad = hands.last === 'pad',
+    rows = touch
+      ? []
+      : [
+          ['steer', 'steer'],
+          ['gas', 'gas'],
+          ['brake', 'brake'],
+          ['look', 'look'],
+          ['down up', 'gears'],
+          ['auto', 'auto'],
+          ['speed', 'speed'],
+          ['cam', 'cam'],
+          ['view', 'view'],
+          ['radio', 'radio'],
+          ['hold', 'hold'],
+          ['tape', 'tape'],
+          ...(pad
+            ? []
+            : [
+                ['zoom', 'zoom'],
+                ['full', 'full'],
+              ]),
+        ]
+  $('#rows').replaceChildren(
+    ...rows.map(([a, id]) => {
+      const li = tag('li'),
+        k = tag('span')
+      for (const x of a.split(' ')) for (const s of [].concat(hands.label(x).split(/ (?=\S$)/))) k.append(tag('kbd', s), ' ')
+      li.append(k, tag('span', t('book.' + id)))
+      return li
+    }),
+  )
+  $('#notes').replaceChildren(
+    ...(touch ? ['touch.steer', 'touch.look', 'touch.dash', 'self', 'fork', 'index'] : ['self', 'fork', 'index']).map((id) =>
+      tag('p', t('book.' + id)),
+    ),
+  )
+}
+// the button that does it stands on each button of the page, if there is one in your hands
+const keysOn = (where) => {
+  for (const b of document.querySelectorAll(where + ' [data-key]')) {
+    b.querySelector('kbd')?.remove()
+    if (hands.last !== 'touch') b.append(tag('kbd', hands.label(b.dataset.key)))
+  }
+}
+const words_ = () => {
+  document.documentElement.dataset.joined = /^(zh|hi|bn|ar)/.test(lang) ? '1' : ''
+  for (const e of document.querySelectorAll('.paper')) e.dir = dir
+  fillPage()
+  $('#card h1').dir = 'ltr'
+}
+// Keys and buttons while there is something to read. Says whether it was meant for the paper.
+const reading = (code) => {
+  const on = document.activeElement
+  if (paper === 'book') {
+    if (/^(Escape|Enter|Space|KeyB)$/.test(code)) return (hold(null), true)
+    return false
+  }
+  if (code === 'Escape' || code === 'KeyT') return (hold(null), true)
+  if (code === 'KeyN') return (renew(), true)
+  if (code === 'ArrowLeft' || code === 'ArrowRight') return (pick(open + (code === 'ArrowRight' ? 1 : -1)), true)
+  if (code === 'Enter') {
+    if (on?.tagName === 'BUTTON') on.click()
+    else hold(null)
+    return true
+  }
+  return false
+}
+
+// ---------------------------------------------------------------- what the video deck writes on the picture
+const HINTS = { pad: ['steer', 'gas', 'brake', 'look'], keys: ['steer', 'gas', 'brake', 'look'], touch: ['touch.steer', 'touch.speed'] }
+const titles = () => {
+  const n = D.night,
+    tape = D.rec.device === 'tape',
+    big = (text) => (tape ? [{ text, size: 1.15 }, { text: '' }] : []),
+    hints = () => [...HINTS[hands.last], 'self'].map((h) => ({ text: t('hint.' + h) }))
+  let lines = []
+  if (paper) lines = []
+  else if (n.state === 'garage') lines = [...(n.t < 4 ? big(t('deck.play') + ' ▶') : []), ...dash.words()]
+  else if (n.state === 'start') lines = n.t > 1.4 ? hints() : []
+  else if (n.state === 'wind') lines = [...big('▶▶'), ...hints()]
+  else if (n.state === 'held') lines = [...big(t('deck.pause') + ' ❚'), ...dash.words()]
+  else if (n.t < 2.4) lines = big(t('deck.play') + ' ▶')
+  D.rec.say(lines, { lang, dir })
+  // and for those who listen to a screen
+  const text = n.driving ? '' : lines.map((l) => l.text).join(' ')
+  if (text !== titles.was) $('#say').textContent = titles.was = text
 }
 
 // takes as many exposures as this graphics card has time for, and no more
@@ -299,17 +363,22 @@ function picture(now, el) {
   const T = D.rec.device === 'film' ? 1 / 24 : 1 / 60
   acc += el
   if (acc < T * 0.92) return
-  let steps = 0
+  let steps = 0,
+    gone = [T, 0]
   do {
-    read(now)
-    D.advance(T)
+    hands.read(now)
+    D.advance(T, (dt) => {
+      gone = D.night.step(dt)
+      dash.step(dt)
+    })
     acc -= T
     steps++
   } while (acc >= T && steps < 5)
   if (acc > T) acc = 0
   late += ((steps > 1 ? 1 : 0) - late) * 0.04
+  titles()
   const t0 = performance.now()
-  D.shoot(T)
+  D.shoot(...gone)
   D.show()
   shown++
   if (!busy) {
@@ -319,8 +388,9 @@ function picture(now, el) {
       busy = false
     })
   }
-  if (snd) snd.update(D.sim, D.rec.device, sound)
+  if (snd) snd.update(D.sim, D.rec.device, loud())
   else D.sim.events.length = 0
+  hands.sense()
   pace(T)
 }
 
@@ -329,18 +399,7 @@ function loop(now) {
   const el = Math.min(0.25, Math.max(0, (now - last) / 1000))
   last = now
   if (document.hidden) return
-  for (const p of pads()) {
-    const b = (i) => p.buttons[i]?.value > 0
-    // when it comes up again, and only if it went down by itself: Back and Menu together belong to the page the demo may be in
-    if (b(8)) alone = (key._out ? alone : true) && !b(9)
-    else if (key._out && alone) eject()
-    key._out = b(8) ? 1 : 0
-    if (out) {
-      once('_in', b(0) || b(1), () => eject(false))
-      once('_new', b(2) || b(3), renew)
-    }
-  }
-  if (out) return
+  hands.poll(now)
   picture(now, el)
   if (now - since > 1000) {
     const fps = (shown * 1000) / (now - since)
@@ -350,126 +409,134 @@ function loop(now) {
       $('#info').textContent =
         `${fps.toFixed(fps < 10 ? 1 : 0)} pictures a second · ${D.rec.n} exposure${D.rec.n > 1 ? 's' : ''} each, ${D.rec.W} × ${D.rec.H} · ${gpu.toFixed(1)} ms per picture · ${D.gpu}`
   }
-  if (now - uiAt > 5000) document.body.classList.add('quiet')
 }
 
 ;(async () => {
-  if (!navigator.gpu)
-    return say(
-      'This demo needs WebGPU',
-      window.isSecureContext
-        ? 'This browser doesn’t have it, or has it switched off. An up-to-date Chrome or Edge on a computer with a graphics card will play it.'
-        : 'Browsers only allow WebGPU on secure pages. Open the file itself, or use an https address.',
-    )
+  words_()
+  if (!navigator.gpu) return say(t('msg.webgpu'), t(window.isSecureContext ? 'msg.browser' : 'msg.secure'))
   try {
-    D = window.D = await start($('#c'), { N: +q.get('n') || (coarse ? 6 : 16) })
+    D = window.D = await start($('#c'), {
+      N: +q.get('n') || (coarse ? 6 : 16),
+      // how much of the picture a notch or a rounded corner covers
+      safe: () => {
+        const c = getComputedStyle($('#safe')),
+          px = (k) => parseFloat(c[k]) || 0
+        return [
+          px('paddingTop') / innerHeight,
+          px('paddingRight') / innerWidth,
+          px('paddingBottom') / innerHeight,
+          px('paddingLeft') / innerWidth,
+        ]
+      },
+    })
   } catch (e) {
     console.error(e)
-    return e.message === 'no-webgpu'
-      ? say(
-          'This demo needs WebGPU',
-          'The browser has WebGPU but found no graphics card it can use. Check that hardware acceleration is on in its settings.',
-        )
-      : say('The demo could not start', String(e.message || e))
+    return e.message === 'no-webgpu' ? say(t('msg.webgpu'), t('msg.card')) : say(t('msg.fail'), String(e.message || e))
   }
   const dev = D.renderer.backend.device,
     a = dev.adapterInfo || {}
   D.gpu = [a.vendor, a.architecture, a.description].filter(Boolean).join(' ') || 'unnamed graphics card'
   dev.lost.then((i) => {
-    if (i.reason !== 'destroyed') say('The graphics card stopped answering', 'Reload the page to start again.')
+    if (i.reason !== 'destroyed') say(t('msg.lost'), t('msg.reload'))
   })
-  const full = () => {
-    if (document.fullscreenElement) document.exitFullscreen()
-    else document.documentElement.requestFullscreen?.().catch(() => {})
-  }
-  $('#out').onclick = () => eject(true)
-  $('#in').onclick = () => eject(false)
-  $('#new').onclick = renew
-  const does = {
-    KeyT: () => eject(),
-    KeyR: () => radio(),
-    Digit1: () => device('tape'),
-    Digit2: () => device('film'),
-    Digit3: () => device('none'),
-    KeyV: view,
-    KeyM: () => voice(!sound),
-    KeyE: () => (D.sim.input.shift = 1),
-    KeyQ: () => (D.sim.input.shift = -1),
-    KeyG: () => (D.sim.drive.auto = true), // the gearbox looks after itself again
-    KeyF: full,
-    KeyI: () => {
+  dash = D.dash = new Dash(D, {
+    hands: () => hands?.last ?? (coarse ? 'touch' : 'keys'),
+    button: (a) => hands?.button(a),
+    isFull: () => !!document.fullscreenElement,
+    full,
+    eject,
+    book: () => hold('book'),
+    words: words_,
+    shiver: () => hands.rumble(0.7, 0.5, 160),
+    start: () => {
+      // on a phone every bit of the screen counts
+      if (hands.last === 'touch' && window.top === window && !document.fullscreenElement)
+        document.documentElement.requestFullscreen?.().catch(() => {})
+      awake()
+      D.night.key()
+    },
+  })
+  hands = D.hands = new Hands(D, $('#stage'), {
+    mode,
+    dash,
+    night: D.night,
+    awake: (touched) => touched && voice(),
+    changed: () => {
+      dash.apply()
+      if (paper) keysOn('#' + paper)
+      if (paper === 'book') manual()
+    },
+    tape: () => (paper ? hold(null) : mode() === 'watch' ? null : eject()),
+    paper: reading,
+    skip: () => D.night.skip(),
+    scroll: (y) => ($('#' + paper).scrollTop += y),
+    zoom: (k) => (D.sim.tele = Math.min(4, Math.max(1, (D.sim.tele || 1) * k))),
+    lamp: () => [0.5, 0.3, 0.1],
+    full,
+    mute,
+    info: () => {
       info = !info
       $('#info').hidden = !info
-      $('#info').textContent = 'Measuring…'
+      $('#info').textContent = '…'
     },
+  })
+  dash.apply()
+  D.night.said = (state) => {
+    hands.clear()
+    if (state === 'drive') {
+      awake()
+      if (!D.played) {
+        D.played = true
+        dispatchEvent(new Event('52in1:playing'))
+      }
+    }
+    if (state === 'held' || state === 'garage') dash.wake()
   }
-  addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return
-    if (out) {
-      if (e.code === 'KeyT' || e.code === 'Escape') eject(false)
-      return
-    }
-    const drive = /^(Arrow|Space$|Key[WASDQE]$)/.test(e.code)
-    if (drive) e.preventDefault()
-    if (!e.repeat) {
-      does[e.code]?.()
-      if (drive && !snd) voice(true)
-    }
-    key[e.code] = 1
-  })
-  addEventListener('keyup', (e) => {
-    key[e.code] = 0
-  })
-  addEventListener('blur', () => {
-    for (const k in key) key[k] = 0
-    touch = 0
-  })
+  $('#in').onclick = () => hold(null)
+  $('#new').onclick = renew
+  $('#shut').onclick = () => hold(null)
+  // paper can be swiped away
+  for (const e of document.querySelectorAll('.paper')) {
+    let from = null
+    e.addEventListener('pointerdown', (p) => {
+      hands.use(p.pointerType === 'mouse' ? 'keys' : 'touch')
+      from = p.pointerType === 'mouse' ? null : [p.clientX, p.clientY, e.scrollTop]
+    })
+    e.addEventListener('touchend', (p) => {
+      if (!from) return
+      const f = p.changedTouches[0],
+        dx = f.clientX - from[0],
+        dy = f.clientY - from[1]
+      if ((Math.abs(dx) > 90 && Math.abs(dx) > 2 * Math.abs(dy)) || (dy > 110 && from[2] <= 0 && dy > 2 * Math.abs(dx))) hold(null)
+      from = null
+    })
+  }
   document.addEventListener('visibilitychange', () => {
-    if (snd) document.hidden ? snd.c.suspend() : snd.c.resume()
-  })
-  for (const b of document.querySelectorAll('[data-dev]')) b.onclick = () => device(b.dataset.dev)
-  $('#view').onclick = view
-  $('#snd').onclick = () => voice(!sound)
-  $('#radio').onclick = () => radio()
-  $('#full').onclick = full
-  for (const b of document.querySelectorAll('button'))
-    b.addEventListener('click', (e) => {
-      if (e.detail) b.blur()
-    })
-  for (const n of ['pointermove', 'pointerdown'])
-    addEventListener(n, (e) => {
-      if (e.pointerType !== 'touch' || e.target.closest('#bar')) wake()
-    })
-  addEventListener('focusin', wake)
-  addEventListener(
-    'wheel',
-    (e) => {
-      D.sim.tele = Math.min(4, Math.max(1, (D.sim.tele || 1) * Math.exp(-Math.sign(e.deltaY) * 0.12)))
-    },
-    { passive: true },
-  )
-  const T = (e) => {
-    e.preventDefault()
-    const n = e.touches.length
-    if (e.type === 'touchstart') {
-      if (!snd) voice(true)
-      if (n === 1) tapAt = performance.now()
+    if (document.hidden) {
+      leave()
+      // nobody is watching the road
+      if (D.night.driving && !D.sim.auto) D.night.hold(true)
+      snd?.c.suspend()
+    } else {
+      snd?.c.resume()
+      if (!D.night.driving) return
+      awake()
     }
-    if (e.type === 'touchend' && !n && performance.now() - tapAt < 220) wake()
-    touch = n === 0 ? 0 : n > 1 ? 3 : e.touches[0].clientX < innerWidth / 2 ? 1 : 2
-  }
-  for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) $('#stage').addEventListener(n, T, { passive: false })
-  // the first picture takes a moment, because the graphics card has to learn all of this first
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) D.sim.calm = 0.2 // a steadier hand for people who asked their system for less movement
-  D.sim.jolt = 1
-  D.advance(1 / 60)
+  })
+  addEventListener('pagehide', leave)
+  document.addEventListener('fullscreenchange', () => dash.apply())
+  setInterval(leave, 10000)
+  // The first picture takes a moment, because the graphics card has to learn all of this first: the garage, and the road behind it.
+  if (q.has('hold') || q.has('road')) D.night.road()
+  else D.night.park(back())
+  D.advance(1 / 60, (dt) => {
+    D.night.step(dt)
+    dash.step(dt)
+  })
   D.shoot(1 / 60)
   D.show()
-  label()
   await dev.queue.onSubmittedWorkDone()
   $('#load').hidden = true
-  $('#bar').hidden = false
-  wake()
   document.body.dataset.ready = '1'
   if (q.has('hold')) return
   since = last = performance.now()

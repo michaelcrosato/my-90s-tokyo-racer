@@ -10,6 +10,8 @@ export const DS = 2,
   KERB = 0.78, // from that line to the foot of the wall
   OPEN = 38, // where a road splits, both halves are one surface for this long. Then there is a nose between them.
   APART = 1 / 1200 // how they draw apart: metres to the side for every metre along, squared
+export const SHUTTER = 21, // in the garage: metres from its back wall to the shutter, and to the middle of your car
+  BAY = 6.2
 const PAD = 400 // between two roads in S, so that the lamps of one never reach the other by mistake
 const sm = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
@@ -326,9 +328,18 @@ export function makeRoads() {
     ],
   )
 
+  // Where the night begins: a garage under a block of flats, with a shutter at its end and a ramp up to the street. It is a road
+  // like the others, only that it leads nowhere: what comes after it is another cut.
+  const garage = new Road(
+    'garage',
+    Array.from({ length: 71 }, (_, i) => [5200, -i * DS]),
+    (s) => 4.4 * sm(SHUTTER + 1, 62, s),
+    { tunnels: [[-99, SHUTTER]], shut: true },
+  )
+
   // ---------------------------------------------------------------- S
   let S = 0
-  for (const r of roads) {
+  for (const r of [...roads, garage]) {
     r.from = S
     S += Math.ceil((r.L + PAD) / 420) * 420 // the decks are 42 m long, on every road
   }
@@ -336,7 +347,7 @@ export function makeRoads() {
   const road = (S) => {
     let r = roads[0]
     for (const q of roads) if (S >= q.from - PAD / 2) r = q
-    return r
+    return S >= garage.from - PAD / 2 ? garage : r
   }
   const at = (S, o) => {
     const r = road(S)
@@ -440,6 +451,7 @@ export function makeRoads() {
         continue
       }
       if (r.ring) return r.from + mod(to, r.L)
+      if (r.shut) return r.from + Math.min(r.L, Math.max(0, to))
       if (to >= 0 && to <= r.L) return r.from + to
       if (to > r.L) {
         const j = joins.find((j) => j.road === r)
@@ -508,6 +520,7 @@ export function makeRoads() {
     joins,
     total,
     loop,
+    garage,
     road,
     at,
     pos,

@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu'
 import { uvOf } from './atlas.js'
 import { mod, DS, LANE, EDGE, KERB, OPEN } from './roads.js'
 import { places, DRY } from './places.js'
+import { garage } from './garage.js'
 
 // A pile of quads with everything the light needs to know about them.
 export class Geo {
@@ -133,13 +134,13 @@ export function makeWorld(net) {
     at = net.place,
     pos = (r, s, x, y, f = at(r, s)) => net.pos(0, x, y, f),
     // each road in pieces of about 150 m
-    pieces = new Map(net.roads.map((r) => [r, Array.from({ length: Math.round(r.L / 153) }, () => new Geo())])),
+    pieces = new Map([...net.roads, net.garage].map((r) => [r, Array.from({ length: Math.round(r.L / 153) }, () => new Geo())])),
     geo = (r, s) => {
       const g = pieces.get(r),
         k = Math.floor((r.ring ? mod(s, r.L) : Math.min(r.L - 0.01, Math.max(0, s))) / (r.L / g.length))
       return g[k % g.length]
     },
-    dress = (r) => DRESS[r.name],
+    dress = (r) => DRESS[r.name] || {},
     // is the other carriageway beside this one?
     two = (r, s) => r.ring || (r.both && s > r.tunnels[0][1] && s < r.tunnels[1][0]),
     sodium = (r, s) => has(dress(r).orange, s),
@@ -421,10 +422,14 @@ export function makeWorld(net) {
   const lamp = (r, s, x, y, I, half, along, col, lum) => {
     const f = at(r, s),
       p = pos(r, s, x, y, f),
-      h = along ? f.t : f.r
-    lamps.push({ r, s, S: r.from + s, p, I, h: h.map((v) => v * half), col, deep: along ? 1 : 0 })
-    if (along) box(r, s, x - 0.13, x + 0.13, y - 0.05, y + 0.07, half * 2, 6, { z: lum, col, zone: 1 })
+      h = along ? f.t : f.r,
+      l = { r, s, S: r.from + s, p, I, h: h.map((v) => v * half), col, deep: along && r !== net.garage ? 1 : 0 },
+      w = r === net.garage ? 0.02 : 0.13 // a bare tube, or a housing
+    lamps.push(l)
+    if (!lum) return l
+    if (along) box(r, s, x - w, x + w, y - w * 0.4, y + w * 0.55, half * 2, 6, { z: lum, col, zone: 1 })
     else box(r, s, x - half, x + half, y - 0.1, y + 0.08, 0.3, 6, { z: lum, col })
+    return l
   }
   for (const r of net.roads) {
     for (let s = 9; s < r.L; s += 36) {
@@ -459,6 +464,7 @@ export function makeWorld(net) {
         board(r, s, b + 0.07, b + 0.2, 0.7, 0.84, 11, [0, 0, 1, 1], { z: 34, col: two(r, s) ? [1, 0.52, 0.12] : [1, 1, 0.92], zone: z })
     }
   }
+  const home = garage({ net, geo, strip, box, board, lamp, pos, Geo, TUBE, SOD })
   // Where two roads run side by side, each one is lit by the other's lamps as well. And the loop begins where it ends.
   for (const l of lamps.slice()) {
     const copy = (r, s) => lamps.push({ ...l, r, s, S: r.from + s })
@@ -851,6 +857,8 @@ export function makeWorld(net) {
     lampTex,
     cellTex,
     nLamps: n,
+    shutter: home.shutter.build(),
+    dying: lamps.indexOf(home.dying),
     verts: all.reduce((a, g) => a + g.z.length, 0),
   }
 }

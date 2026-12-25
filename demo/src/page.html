@@ -1,64 +1,56 @@
 <!DOCTYPE html>
-<!-- Night tape, from https://github.com/michaelcrosato/my-90s-tokyo-racer. The signs are set in a subset of Noto Sans JP, Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source', under the SIL Open Font License 1.1: https://openfontlicense.org -->
+<!-- Night Tape, from https://github.com/michaelcrosato/my-90s-tokyo-racer. The signs are set in a subset of Noto Sans JP, Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source', under the SIL Open Font License 1.1: https://openfontlicense.org -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Night tape: a drive in 1993</title>
-<meta name="claude:search" content="A playable 3D driving demo that looks like a videotape from 1993: a night on four expressways through Tokyo, over the bridge, under the harbour and between the towers, filmed through an old camcorder. A car with weight, no race, and a tape that remembers the drive. It drives itself until someone takes the wheel. Also on 16 mm film, from the car behind, or with no camera at all. Needs WebGPU.">
+<title>Night Tape — A drive in 1993</title>
+<meta name="claude:search" content="A playable 3D driving game that looks like a videotape from 1993: turn the key in an underground garage and drive four expressways through Tokyo at night, over the bridge, under the harbour and between the towers, filmed through an old camcorder. A car with weight, no race, and a tape that remembers the drive. It drives itself until someone takes the wheel. Needs WebGPU.">
+<!--WORDS-->
 <style>
   :root { color-scheme: dark }
   * { box-sizing: border-box }
-  html, body { margin: 0; height: 100%; background: #000; color: #e9e6df; font: 15px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; overflow: hidden; overscroll-behavior: none }
-  #stage { position: fixed; inset: 0; display: grid; place-items: center; touch-action: none; cursor: default }
-  canvas { display: block; background: #000 }
-  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 10px; padding: 28px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.82)); transition: opacity .35s }
-  .quiet #bar { opacity: 0; pointer-events: none }
-  .quiet #bar:focus-within { opacity: 1; pointer-events: auto }
-  .quiet { cursor: none }
-  .set { display: inline-flex; border: 1px solid rgba(233,230,223,.34); border-radius: 6px; overflow: hidden }
-  button { font: inherit; color: inherit; background: rgba(12,12,12,.84); border: 1px solid rgba(233,230,223,.34); border-radius: 6px; padding: 8px 13px; min-height: 40px; cursor: pointer }
-  .set button { border: 0; border-radius: 0 }
-  .set button + button { border-left: 1px solid rgba(233,230,223,.34) }
-  button[aria-pressed=true] { background: #e9e6df; color: #111 }
-  button:hover { background: rgba(233,230,223,.18) } button[aria-pressed=true]:hover { background: #fff }
-  button:focus-visible { outline: 2px solid #ffb347; outline-offset: 2px }
-  #keys { flex-basis: 100%; text-align: center; margin: 0; font-size: 14px; color: #cfcbc1 }
-  #info { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); margin: 0; padding: 4px 9px; background: rgba(0,0,0,.72); border-radius: 5px; font-size: 14px; font-variant-numeric: tabular-nums }
+  html, body { margin: 0; height: 100%; background: #000; color: #e9e6df; font: 15px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent }
+  #stage, #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none }
+  #safe { position: fixed; visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+  #say { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  #info { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); margin: 0; padding: 4px 9px; background: rgba(0,0,0,.72); border-radius: 5px; font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none }
   #msg { position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; gap: 10px; padding: 24px; background: #0b0b0b }
   #msg h1 { font-size: 26px; font-weight: 600; margin: 0; text-wrap: balance } #msg p { margin: 0; max-width: 46ch; color: #cfcbc1 }
-  #load { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; color: #cfcbc1 }
-  #tape { position: fixed; inset: 0; overflow: auto; display: grid; align-content: safe center; justify-items: center; gap: 18px; padding: 26px 16px calc(26px + env(safe-area-inset-bottom)); background: #0c1c9e; background: radial-gradient(120% 90% at 50% 40%, #1226b4, #08126c) }
-  #tape::before { content: "EJECT"; position: fixed; top: 22px; left: 28px; font: 700 22px/1 "Courier New", monospace; letter-spacing: .12em; color: #fff }
-  #card { width: min(660px, 100%); background: #efe8d6; color: #20202a; border-radius: 3px; padding: 18px 24px 20px; box-shadow: 0 2px 0 #c9c0a8, 0 18px 50px rgba(0,0,0,.45) }
-  #card header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 9px; border-bottom: 3px solid #b3261e; font-size: 13px; letter-spacing: .06em; color: #6a6353 }
-  #card h1 { margin: 0; font-size: 21px; letter-spacing: .1em; color: #20202a }
+  #load { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; color: #cfcbc1; pointer-events: none }
+  button { font: inherit; color: inherit; background: rgba(12,12,12,.84); border: 1px solid rgba(233,230,223,.34); border-radius: 6px; padding: 9px 15px; min-height: 44px; cursor: pointer }
+  button:hover { background: rgba(40,38,34,.92) } button:focus-visible { outline: 2px solid #ffb347; outline-offset: 2px }
+  kbd { display: inline-block; min-width: 1.75em; padding: 1px 6px; border: 1px solid currentColor; border-radius: 5px; font: 600 .82em/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif; text-align: center; opacity: .8 }
+  button kbd { margin-inline-start: 9px }
+  .paper { position: fixed; inset: 0; overflow: auto; display: grid; align-content: safe center; justify-items: center; gap: 16px; padding: calc(20px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); background: radial-gradient(80% 80% at 50% 45%, rgba(0,0,0,.12), rgba(0,0,0,.62)) }
+  .sheet { width: min(660px, 100%); background: #efe8d6; color: #20202a; border-radius: 3px; padding: 18px 24px 20px; box-shadow: 0 2px 0 #c9c0a8, 0 18px 50px rgba(0,0,0,.55) }
+  .sheet header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 9px; border-bottom: 3px solid #b3261e; font-size: 13px; color: #6a6353 }
+  .sheet h1 { margin: 0; font-size: 21px; letter-spacing: .1em; color: #20202a } [data-joined="1"] #book h1 { letter-spacing: normal }
   .pen { font-family: "Bradley Hand", "Segoe Print", "Noteworthy", "Chalkboard SE", "Comic Neue", "Comic Sans MS", cursive; color: #1f2f8a }
-  #way span { display: inline-block; white-space: nowrap; margin-right: .45em } #way { margin: 12px 0 2px; font-size: 19px; font-family: JPSigns, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; color: #1f2f8a } #way small { font-size: 13px; color: #6a6353; margin-left: 5px }
+  #way span { display: inline-block; white-space: nowrap; margin-inline-end: .45em } #way { margin: 12px 0 2px; font-size: 19px; font-family: JPSigns, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; color: #1f2f8a } #way small { font-size: 13px; color: #6a6353; margin-inline-start: 5px }
   #far { margin: 0 0 8px; font-size: 14px; color: #6a6353 }
   #list { list-style: none; margin: 0; padding: 0; font-size: 16px; line-height: 1.35 }
   #list li { display: grid; grid-template-columns: 2.1em 3.4em 1fr; gap: 4px; padding: 5px 0; border-bottom: 1px solid #cfc6ae } #list b { font: 700 13px/1.6 "Courier New", monospace; color: #b3261e } #list time { font: 13px/1.6 "Courier New", monospace; color: #6a6353 }
+  #list small { display: inline-block; margin-inline-start: .6em; font: 12.5px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #7d7562 }
   #tally { display: flex; flex-wrap: wrap; gap: 6px 30px; margin: 13px 0 0; font-size: 14px; color: #6a6353 } #tally span { display: inline-flex; align-items: center; gap: 5px } #tally svg { width: 19px; height: 19px; stroke: #1f2f8a; stroke-width: 2; stroke-linecap: round; fill: none }
   #word { margin: 12px 0 0; font-size: 19px }
   .do { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center }
   #shelf { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin: 0; padding: 0; max-width: 660px }
-  #shelf button { min-height: 0; padding: 5px 11px 5px 9px; font-size: 13px; background: #14141a; border: 0; border-left: 5px solid #b3261e; border-radius: 2px; color: #dcd6c6 } #shelf button[aria-pressed=true] { background: #efe8d6; color: #20202a }
-  @media (max-width: 900px) { #tape { padding-top: 62px } }
+  #shelf button { min-height: 32px; padding: 5px 11px 5px 9px; font-size: 13px; background: #14141a; border: 0; border-inline-start: 5px solid #b3261e; border-radius: 2px; color: #dcd6c6 } #shelf button[aria-pressed=true] { background: #efe8d6; color: #20202a }
+  #book .sheet { width: min(560px, 100%); background: #e4e6de } #book header { border-color: #1d3f77 }
+  #rows { list-style: none; margin: 6px 0 0; padding: 0 } #rows li { display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid #c6c9bd } #rows li > :first-child { text-align: end; color: #1d3f77 }
+  #notes p { margin: 9px 0 0; font-size: 14.5px }
   [hidden] { display: none !important }
-  @media (pointer: coarse) { .k { display: none } } @media (pointer: fine) { .t { display: none } }
+  @media (max-width: 480px) { .sheet { padding: 14px 15px 16px } #rows li { grid-template-columns: 6.5em 1fr } #list { font-size: 15px } }
+  @media (max-height: 460px) { .paper { align-content: start } }
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="c"></canvas></div>
-<p id="load">Loading the tape…</p>
+<p id="load" data-line="load">Loading the tape…</p>
 <p id="info" hidden></p>
-<div id="bar" hidden>
-  <span class="set" role="group" aria-label="Camera"><button data-dev="tape" aria-pressed="true">Camcorder</button><button data-dev="film" aria-pressed="false">16 mm film</button><button data-dev="none" aria-pressed="false">No camera</button></span>
-  <button id="view">Film from the car behind</button><button id="snd">Sound on</button><button id="radio">Radio on</button><button id="full">Full screen</button><button id="out">Take the tape out</button>
-  <p id="keys"><span class="k">Drive with the arrow keys, WASD or a controller. Q and E change gear, or LB and RB; G lets the gearbox do it again. The right stick turns your head. The left lane is the one that leaves where the road splits. Let go of everything and it drives itself.</span><span class="t">Touch the left or right side to steer, two fingers to brake. The left lane is the one that leaves where the road splits. Let go and it drives itself.</span></p>
-</div>
-<div id="tape" role="dialog" aria-modal="true" aria-label="The tape" hidden>
-  <section id="card">
+<div id="tape" class="paper" role="dialog" aria-modal="true" aria-labelledby="no" hidden>
+  <section id="card" class="sheet">
     <header><h1>NIGHT TAPE</h1><span id="no"></span></header>
     <p id="way"></p>
     <p id="far"></p>
@@ -66,10 +58,20 @@
     <p id="tally"></p>
     <p id="word" class="pen"></p>
   </section>
-  <div class="do"><button id="in">Put it back in</button><button id="new">Start a new tape</button></div>
-  <ul id="shelf" aria-label="Earlier tapes"></ul>
+  <div class="do"><button id="in" class="first" data-key="ok"><span data-line="card.in">Put it back in</span></button><button id="new" data-key="fresh"><span data-line="card.new">Start a new tape</span></button></div>
+  <ul id="shelf"></ul>
+</div>
+<div id="book" class="paper" role="dialog" aria-modal="true" aria-labelledby="how" hidden>
+  <section class="sheet">
+    <header><h1 id="how" data-line="book.title">How to drive</h1></header>
+    <ul id="rows"></ul>
+    <div id="notes"></div>
+  </section>
+  <div class="do"><button id="shut" class="first" data-key="ok"><span data-line="book.close">Close</span></button></div>
 </div>
 <div id="msg" hidden></div>
+<p id="say" aria-live="polite"></p>
+<i id="safe"></i>
 <script>/*APP*/</script>
 </body>
 </html>

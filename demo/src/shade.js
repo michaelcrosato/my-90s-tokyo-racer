@@ -156,6 +156,24 @@ const WORLD = /* wgsl */ `
     case 22: { // the flare
       let t = time * 1.7 + dat.w; let n1 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.10 + dat.w, uv.y * 0.16 - t * 0.22), 0.0); let x = uv.x + (n1.x - 0.5) * 1.5 * uv.y + 0.22 * uv.y * sin(t * 1.3); let w = 0.42 * sqrt(uv.y + 0.02) * (1.0 - uv.y) * (1.2 + 0.6 * n1.y) * 1.7; let k = (1.0 - smoothstep(w * 0.3, w + 0.02, abs(x))) * (0.75 + 0.25 * sin(t * 9.0));
       if (pick > k) { discard; return vec4f(0.0); } emi = mix(tint, vec3f(1.0, 0.72, 0.32), k * k * (1.0 - uv.y)) * dat.z * k; alb = vec3f(0.02); break; }
+        case 25: { // the floor of the garage: sealed concrete, rubbed black where the tyres go. dat.z: 1 the ramp, with rings pressed into it, 2 the street
+      let n1 = textureSampleLevel(noi, noiS, uv * 0.17, lodD); let n2 = textureSampleLevel(noi, noiS, uv * vec2f(0.43, 0.045) + 0.31, lodD * 0.5); let e = 0.004 + dist * road.w; var a = 0.115 * (0.60 + 0.55 * n1.x) * (0.72 + 0.45 * n2.y); rough = 0.27 + 0.26 * n1.y; f0 = 0.05; ret = 0.006;
+      a *= 1.0 - 0.5 * exp(-sq((abs(uv.x) - 0.74) * 5.0)) * (0.4 + 0.8 * n2.x);
+      if (dat.z < 0.5) { let d = abs(fract(uv.x / 3.1) - 0.5) * 3.1; let wear = 0.35 + 0.65 * smoothstep(0.30, 0.62, n1.z + 0.15 * n2.z); let bay = max(ln(d, 0.0, 0.05, e) * step(2.3, uv.y) * step(uv.y, 8.9), ln(uv.y, 8.9, 0.05, e) * step(d, 0.35)); let arrow = step(abs(uv.x), 0.085 + 0.42 * clamp((15.9 - uv.y) / 1.1, 0.0, 1.0) * step(14.8, uv.y)) * step(12.4, uv.y) * step(uv.y, 15.9);
+        a = mix(a, 0.52, max(bay, arrow) * wear); a *= 1.0 - 0.55 * exp(-sq(length((uv - vec2f(round(uv.x / 3.1) * 3.1, 7.2)) * vec2f(1.0, 0.7)) * 1.5)) * n1.w; a *= 0.45 + 0.55 * smoothstep(0.0, 0.7, 7.7 - abs(uv.x)); a *= 0.5 + 0.5 * smoothstep(0.5, 1.6, uv.y); }
+      if (dat.z > 0.5 && dat.z < 1.5) { let q = (fract(uv / 0.46) - 0.5) * 0.46; let ring = ln(length(q), 0.15, 0.016, e) * min(1.0, 0.03 / e); a *= 1.0 - 0.55 * ring; rough = 0.62; f0 = 0.03; }
+      if (dat.z > 1.5) { a *= 0.45; rough = 0.55; }
+      alb = vec3f(a, a * 0.985, a * 0.95); break; }
+    case 26: { // its walls: paint up to the hips, whitewash above, and what has run down them since. dat.z: 1 for a wall across, 2 bare concrete
+      let q = select(uv, uv.yx, dat.z > 0.5); let n1 = textureSampleLevel(noi, noiS, vec2f(q.y * 0.31, q.x * 0.27), lodD * 0.7); let n2 = textureSampleLevel(noi, noiS, vec2f(q.y * 0.55, q.x * 0.045) + 0.17, 0.0); let e = 0.004 + dist * road.w;
+      let low = 1.0 - smoothstep(1.2 - e, 1.2 + e, q.x); alb = mix(vec3f(0.27, 0.265, 0.24), vec3f(0.085, 0.135, 0.12), low) * (0.62 + 0.42 * n1.x) * (0.55 + 0.65 * n2.y); alb = mix(alb, vec3f(0.34, 0.05, 0.03), ln(q.x, 1.23, 0.03, e) * 0.7);
+      alb *= mix(0.42, 1.0, smoothstep(0.0, 0.45, q.x)) * (1.0 - 0.5 * (1.0 - smoothstep(0.0, 0.012 + dist * 0.0004, abs(fract(q.y / 2.7) - 0.5) * 2.7))); rough = 0.55 - 0.2 * low; ret = 0.007;
+      if (dat.z > 1.5) { alb = vec3f(0.125, 0.12, 0.11) * (0.5 + 0.7 * n1.x) * (0.7 + 0.45 * n2.x); rough = 0.8; ret = 0.004; }
+      break; }
+    case 27: { // the shutter: painted steel slats, rusty along the bottom
+      let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.21, 0.35), lodD * 0.5); let n2 = textureSampleLevel(noi, noiS, uv * vec2f(0.9, 0.06), 0.0); let e = 0.004 + dist * road.w; let slot = ln(fract(uv.y / 0.1) - 0.5, -0.5, 0.06, 0.05 + e * 6.0) + ln(fract(uv.y / 0.1) - 0.5, 0.5, 0.06, 0.05 + e * 6.0);
+      alb = mix(vec3f(0.215, 0.225, 0.215), vec3f(0.16, 0.075, 0.035), smoothstep(0.55, 0.85, n1.x + 0.5 * exp(-uv.y * 3.0))) * (0.6 + 0.55 * n2.y) * (1.0 - 0.6 * min(slot, 1.0) * min(1.0, 0.02 / e)); rough = 0.42; f0 = 0.09; ret = 0.012; break; }
+    case 28: { let k = h11(floor(time * 15.0)); emi = tint * dat.z * select(0.05, 1.0, k > 0.34 && h11(floor(time * 1.3)) > 0.22); alb = vec3f(0.02); break; }
     case 24: { // the wheel: spokes and rims of neon, and the colour walks round
       let r = length(uv); let R1 = 50.0; let a = atan2(uv.x, uv.y); let px = max(dist * road.w, 0.02); let ns = 60.0; let sa = (fract(a / 6.2831853 * ns) - 0.5) / ns * 6.2831853 * r * R1; let step1 = floor(time * 0.5);
       let rim = max(cover(abs(r - 0.965) * R1, 0.20, px), max(cover(abs(r - 0.90) * R1, 0.14, px), cover(abs(r - 0.10) * R1, 0.16, px))); let spoke = cover(abs(sa), 0.11, px) * step(0.10, r) * step(r, 0.965); let car = cover(length(vec2f((fract(a / 6.2831853 * 30.0) - 0.5) / 30.0 * 6.2831853 * R1, (r - 0.985) * R1)), 0.9, px) * 0.6;
@@ -176,13 +194,13 @@ const CABIN = /* wgsl */ `
     case 58: { cabin = true; let n1 = textureSampleLevel(noi, noiS, loc.xz * 7.0, 0.0); alb = vec3f(0.010); N = normalize(N + (n1.xyz - 0.5) * 0.05); rough = 0.23; f0 = 0.050; break; }
     case 55: { cabin = true; alb = vec3f(0.012); rough = 0.17; f0 = 0.055; break; }
     case 51: { cabin = true; alb = vec3f(0.011); rough = 0.9; f0 = 0.02; break; }
-    case 52: { cabin = true; let t = textureSampleLevel(atlas, atlasS, uv, 0.0); let gi = i32(dat.z + 0.5); var val = gauge.x; if (gi == 1) { val = gauge.y; } if (gi >= 2) { val = gauge.z; } if (gi == 4) { val = 0.42; }
-      let p = tint.xy; let ang = mix(-2.36, 2.36, clamp(val, 0.0, 1.02)); let dir = vec2f(sin(ang), cos(ang)); let al = dot(p, dir); let ac = abs(p.x * dir.y - p.y * dir.x); let nd = (1.0 - smoothstep(0.016, 0.034, ac)) * step(-0.12, al) * step(al, 0.80); let r = length(p); if (r > 1.0) { discard; }
-      emi = t.rgb * dat.w * (1.0 - 0.25 * r) * step(r, 1.0); emi = mix(emi, vec3f(1.0, 0.16, 0.03) * dat.w * 1.5, nd); emi *= 1.0 - (1.0 - smoothstep(0.09, 0.11, r)); alb = vec3f(0.012); rough = 0.3; break; }
+    case 52: { cabin = true; let t = textureSampleLevel(atlas, atlasS, uv, 0.0); let gi = i32(dat.z + 0.5); var val = gauge.x; if (gi == 1) { val = gauge.y; } if (gi >= 2) { val = gauge.z; } if (gi == 4) { val = 0.42 * min(1.0, gauge.z * 6.5); }
+      let p = tint.xy; let ang = mix(-2.36, 2.36, clamp(val, 0.0, 1.02)); let dir = vec2f(sin(ang), cos(ang)); let al = dot(p, dir); let ac = abs(p.x * dir.y - p.y * dir.x); let nd = (1.0 - smoothstep(0.016, 0.034, ac)) * step(-0.12, al) * step(al, 0.80); let r = length(p); if (r > 1.0) { discard; } let glow = dat.w * gauge.w;
+      emi = t.rgb * glow * (1.0 - 0.25 * r) * step(r, 1.0); emi = mix(emi, vec3f(1.0, 0.16, 0.03) * glow * 1.5, nd); emi *= 1.0 - (1.0 - smoothstep(0.09, 0.11, r)); alb = vec3f(0.012); rough = 0.3; break; }
     case 53: { cabin = true; let n1 = textureSampleLevel(noi, noiS, vec2f(loc.x + loc.z, loc.y) * 6.0, 0.0); alb = vec3f(0.017); rough = 0.34 + 0.1 * n1.x; f0 = 0.045; break; }
     case 54: { cabin = true; alb = tint; rough = 0.55; break; }
     case 56: { cabin = true; alb = vec3f(0.004); rough = 0.05; f0 = 0.6; emi = vec3f(0.03, 0.028, 0.026) + tint * 0.0; break; }
-    case 57: { cabin = true; let t = textureSampleLevel(atlas, atlasS, uv, 0.0); emi = t.rgb * dat.z; alb = vec3f(0.01); rough = 0.2; break; }`
+        case 60: { cabin = true; let t = textureSampleLevel(panelT, panelS, uv, clamp(log2(max(dist * road.w * 3100.0, 1.0)), 0.0, 6.0)).rgb; alb = vec3f(0.011) + t * 0.30; rough = 0.40; f0 = 0.03; emi = t * dat.z * ext.y; break; }`
 // loc is where on the car it is: x to the right, y up, z towards the back. shapes.js names these materials.
 const SHINY = /* wgsl */ `
     case 59: { cabin = true; alb = tint; rough = 0.35; coat = 0.045; blur = 0.006; break; }`
@@ -203,14 +221,14 @@ const CARS = /* wgsl */ `
       let q = (uv * 2.0 - 1.0) * vec2f(dat.w, 1.0); let edge = min(dat.w - abs(q.x), 1.0 - abs(q.y)); let kind = i32(dat.z + 0.5); let near = clamp(1.6 - dist * road.w * 160.0, 0.0, 1.0);
       let ribs = 1.0 + near * (0.30 * sin(q.x * 42.0) + 0.16 * sin(q.y * 30.0)); let hot = exp(-dot(q, q) * 2.2); let face = smoothstep(-0.1, 0.5, dot(N, V)) * smoothstep(0.0, 0.16, edge) * ribs;
       let lid = ribs * (0.35 + 0.65 * smoothstep(0.0, 0.22, edge)); alb = vec3f(0.12, 0.004, 0.003); sheet = 0.5; coat = 0.05; blur = 0.004; rough = 0.3;
-      if (kind == 0) { emi = mix(vec3f(1.0, 0.018, 0.009), vec3f(1.0, 0.060, 0.014), hot) * (140.0 + 1500.0 * hot + ext.y * (560.0 + 5800.0 * hot)) * face; }
+      if (kind == 0) { emi = mix(vec3f(1.0, 0.018, 0.009), vec3f(1.0, 0.060, 0.014), hot) * (140.0 + 1500.0 * hot + ext.y * (560.0 + 5800.0 * hot)) * face * min(ext.z, 1.0); }
       if (kind == 1) { let on = select(step(3.5, ext.z), step(1.5, ext.z - 4.0 * step(3.5, ext.z)), loc.x < 0.0); alb = vec3f(0.30, 0.10, 0.01); sheet = 0.12; emi = vec3f(1.0, 0.34, 0.03) * (400.0 + 7000.0 * hot) * face * on; }
       if (kind == 2) { alb = vec3f(0.16); sheet = 0.012; }
       if (kind == 3) { sheet = 0.9; }
       alb *= lid; break; }
     case 33: { emi = vec3f(1.0, 0.05, 0.02) * 1500.0 * ext.y; alb = vec3f(0.03, 0.0, 0.0); break; }
     case 34: { let c = max(dot(N, V), 0.0); emi = tint * min(ext.z, 1.0) * (900.0 + 90000.0 * pow(c, 260.0) + 9000.0 * pow(c, 30.0)); alb = vec3f(0.3); coat = 0.05; blur = 0.004; break; }
-    case 35: { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); alb = t.rgb * 0.7; emi = t.rgb * max(2.2 + 24.0 * (loc.y - dat.w), 0.0) * step(0.1, dat.w); ret = 0.12; break; } // dat.w: how high it hangs under its own little lamp
+    case 35: { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); alb = t.rgb * 0.7; emi = t.rgb * max(2.2 + 24.0 * (loc.y - dat.w), 0.0) * step(0.1, dat.w) * min(ext.z, 1.0); ret = 0.12; break; } // dat.w: how high it hangs under its own little lamp
     case 36: { alb = vec3f(0.013); rough = 0.5; ret = 0.003; if (dat.w > 0.5) { alb = vec3f(0.005); f0 = 0.0; coat = 0.05; blur = 0.004; } break; }
     case 37: { alb = vec3f(0.05); rough = 0.3; f0 = 0.45; ret = 0.01; coat = 0.55; blur = 0.010; if (dat.w > 0.5) { alb = vec3f(0.0); f0 = 0.0; coat = 0.85; blur = 0.002; N = normalize(N + cr * (uv.x - 0.5) * 0.30 + cu * (0.5 - uv.y) * 0.16); } break; }
     case 38: { emi = tint * dat.z; alb = vec3f(0.05); break; }
@@ -219,7 +237,7 @@ const CARS = /* wgsl */ `
       alb = mix(tint, vec3f(0.42, 0.42, 0.40), 0.6) * (0.52 + 0.30 * n2.x + 0.28 * n1.y) * mix(0.55, 1.0, smoothstep(0.98, 1.5, loc.y + 0.3 * n1.x)); let g = (0.5 - abs(fract(u / 1.194 + 0.5 * wall) - 0.5)) * 1.194;
       alb *= 1.0 - wall * 0.7 * min(1.0, 0.004 / e) * exp(-sq(g / e)); let rv = vec2f(g - 0.03, (fract(loc.y / 0.11) - 0.5) * 0.11); alb *= 1.0 + wall * near * 0.35 * exp(-dot(rv, rv) / 0.00006);
       N = normalize(N + cu * wall * near * 0.22 * sin(loc.y * 78.0)); rough = 0.42; f0 = 0.07; ret = 0.02; coat = 0.02; blur = 0.05; break; }
-    case 40: { emi = vec3f(1.0, 0.86, 0.55) * 210.0; alb = vec3f(0.3); break; }
+    case 40: { emi = vec3f(1.0, 0.86, 0.55) * 210.0 * min(ext.z, 1.0); alb = vec3f(0.3); break; }
     case 41: { let r = length(vec2f(loc.y - dat.w, loc.z - dat.z)) / dat.w; alb = vec3f(0.020, 0.019, 0.018) * (1.0 + 0.7 * ln(r, 0.875, 0.006, 0.008) + 0.5 * ln(r, 0.79, 0.004, 0.008)); rough = 0.72; f0 = 0.03; ret = 0.003; wheel = true; break; }
     case 42: { alb = tint * 0.45; rough = 0.36; f0 = 0.30; sheen = tint; ret = 0.006; coat = 0.05; blur = 0.012; wheel = true; break; }
     case 43: { alb = tint * 0.13; rough = 0.42; f0 = 0.30 * tint.r; ret = 0.004; wheel = true; break; }
@@ -230,7 +248,7 @@ const surfaceFn = (cases) =>
   wgslFn(
     /* wgsl */ `
 fn surface(P: vec3f, Nin: vec3f, uv: vec2f, dat: vec4f, tint: vec3f, loc: vec3f, ext: vec4f, cam: vec3f,
-  lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, atlas: texture_2d<f32>, atlasS: sampler, noi: texture_2d<f32>, noiS: sampler,
+  lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, atlas: texture_2d<f32>, atlasS: sampler, noi: texture_2d<f32>, noiS: sampler, panelT: texture_2d<f32>, panelS: sampler,
   time: f32, cnt: vec4f, cr: vec3f, cu: vec3f, cf: vec3f, gauge: vec4f, bake: f32, road: vec4f, at: vec2f, eye: vec2f) -> vec4f {
   let toCam = cam - P; let dist = max(length(toCam), 0.001); let V = toCam / dist;
   var N = normalize(Nin); let inward = dot(N, V) < 0.0; if (inward) { N = -N; }
@@ -252,7 +270,7 @@ ${cases}
   var c = vec3f(0.0); let a = max(rough * rough, 0.012); let nl0 = i32(cnt.w); let nc = i32(textureDimensions(cellT).x); let c0 = clamp(i32(floor((s + 170.0) / 10.0)), 0, nc - 1); // the table begins 200 m before the first road
   let i0 = i32(textureLoad(cellT, vec2i(c0, 0), 0).x); let R = reflect(-V, N); let spec = select(select(1.0, 0.35, m == 50), 0.0, m == 5 || m == 51);
   var reach = select(125.0, 26.0, m == 8 || m == 3 || m == 5 || m == 51 || m == 44 || m == 41); if (m >= 30 && m < 50) { reach = min(reach, select(70.0, 35.0, dist > 50.0)); }
-  if (m != 6 && m != 10 && m != 12 && m != 13 && (m < 15 || m == 18 || m >= 30) && m != 38 && m != 45) {
+  if (m != 6 && m != 10 && m != 12 && m != 13 && (m < 15 || m == 18 || (m > 24 && m < 28) || m >= 30) && m != 38 && m != 45) {
     for (var k = 0; k < 34; k++) {
       let ix = i0 + k; if (ix >= nl0) { break; } let B = textureLoad(lampT, vec2i(ix, 1), 0); if (B.w - s > reach) { break; }
       let A = textureLoad(lampT, vec2i(ix, 0), 0); let C = textureLoad(lampT, vec2i(ix, 2), 0); let L0 = A.xyz - P; let hh = dot(B.xyz, B.xyz);
@@ -288,7 +306,7 @@ ${cases}
     let up = 0.5 + 0.5 * N.y; if (cabin || seat) { c += alb * mix(vec3f(0.10, 0.10, 0.12), vec3f(1.2, 1.16, 1.0), tun) * 0.35 * amb; } else { c += alb * mix(vec3f(0.30, 0.25, 0.24) * (0.35 + 0.65 * up), vec3f(2.9, 2.8, 2.45) * (0.6 + 0.4 * (1.0 - up)), tun) / PI * amb; }
     if (coat > 0.0 && !cabin) { let o = P - road.xyz; c += mirror * around(vec3f(dot(R, cr), dot(R, cu), dot(R, cf)), vec2f(dot(o, cr), dot(o, cu)), s, tun, select(0.0, 1.0, m == 31 || (m == 37 && dat.w > 0.5)), textureLoad(cellT, vec2i(clamp(i32(floor((s + 200.0) / 10.0)), 0, nc - 1), 0), 0).yz); if (m == 37 && dat.w > 0.5) { c += 0.8 * others(P, R, dynT, road.w); } }
     // ---- shadow under the cars
-    if (m == 0) { for (var k = 0; k < i32(cnt.z); k++) { let A = textureLoad(dynT, vec2i(0, 54 + k), 0); let F = textureLoad(dynT, vec2i(1, 54 + k), 0); let D = P - A.xyz; let z = abs(dot(D, F.xyz)) - A.w; let x = abs(D.x * -F.z + D.z * F.x) - F.w; let q = length(max(vec2f(x, z), vec2f(0.0))) + min(max(x, z), 0.0); ao *= 1.0 - 0.90 * (1.0 - smoothstep(-0.30, 0.55, q)); } c *= ao; }
+    if (m == 0 || m == 25) { for (var k = 0; k < i32(cnt.z); k++) { let A = textureLoad(dynT, vec2i(0, 54 + k), 0); let F = textureLoad(dynT, vec2i(1, 54 + k), 0); let D = P - A.xyz; let z = abs(dot(D, F.xyz)) - A.w; let x = abs(D.x * -F.z + D.z * F.x) - F.w; let q = length(max(vec2f(x, z), vec2f(0.0))) + min(max(x, z), 0.0); ao *= 1.0 - 0.90 * (1.0 - smoothstep(-0.30, 0.55, q)); } c *= ao; }
   }
   c = (c + emi) * through;
   if (!cabin) { let haze = mix(vec3f(0.085, 0.070, 0.062), vec3f(0.35, 0.34, 0.30), tun); c = mix(haze, c, exp(-dist * mix(0.0011, 0.0026, tun))); }
@@ -325,7 +343,7 @@ const rowFn = wgslFn(
 const mulFn = wgslFn(/* wgsl */ `fn mulPos(M: mat4x4f, p: vec4f) -> vec3f { return (M * p).xyz; }`)
 
 export const MAXN = 16
-export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseTex }) {
+export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseTex, panelTex }) {
   const u = {
     time: uniform(0),
     cnt: uniform(new THREE.Vector4(0, 0, 0, nLamps)),
@@ -333,6 +351,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
     cu: uniform(new THREE.Vector3(0, 1, 0)),
     cf: uniform(new THREE.Vector3(0, 0, -1)),
     gauge: uniform(new THREE.Vector4()),
+    glow: uniformArray(new Array(16).fill(0), 'float'), // the lights behind the dashboard's panel, one for each thing on it
     camS: uniform(0),
     camTun: uniform(0),
     road: uniform(new THREE.Vector4(0, 0, 0, 0.002)), // the middle of the road beside the camera, and how much one pixel sees at a metre
@@ -346,7 +365,14 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
       'mat4',
     ),
   }
-  const T = { lampT: texture(lampTex), cellT: texture(cellTex), dynT: texture(dynTex), atlas: texture(atlasTex), noi: texture(noiseTex) }
+  const T = {
+    lampT: texture(lampTex),
+    cellT: texture(cellTex),
+    dynT: texture(dynTex),
+    atlas: texture(atlasTex),
+    noi: texture(noiseTex),
+    panel: texture(panelTex),
+  }
   const kinds = { world: surfaceFn(WORLD), sky: surfaceFn(SKY), cars: surfaceFn(CARS), cabin: surfaceFn(CABIN + SHINY + CARS) }
   const surf = (kind, o) =>
     kinds[kind]({
@@ -365,6 +391,8 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
       atlasS: sampler(T.atlas),
       noi: T.noi,
       noiS: sampler(T.noi),
+      panelT: kind === 'cabin' ? T.panel : T.atlas,
+      panelS: sampler(kind === 'cabin' ? T.panel : T.atlas),
       time: u.time,
       cnt: u.cnt,
       cr: u.cr,
@@ -455,7 +483,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
     dat: varying(vec4(aDat.x, u.camS, aDat.z, aDat.w)),
     tint: varying(aCol),
     loc: varying(aP),
-    ext: vec4(u.camTun, 0, 0, 1),
+    ext: vec4(u.camTun, varying(u.glow.element(aDat.w.clamp(0, 15).toInt())), 0, 1),
     bake: varying(attribute('zone', 'float')),
   })
   return { u, world, sky, cars, cabin }

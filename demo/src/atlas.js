@@ -60,6 +60,14 @@ export const R = {
   r4: [1024, 768, 256, 128],
   r5: [1280, 768, 256, 128],
   wind: [1536, 768, 256, 128],
+  // the garage
+  wayOut: [1024, 896, 256, 50],
+  height: [1024, 948, 512, 32],
+  run: [1920, 576, 128, 64],
+  b11: [1920, 640, 64, 64],
+  b12: [1984, 640, 64, 64],
+  b13: [1920, 704, 64, 64],
+  coffee: [1792, 768, 128, 240],
 }
 export const uvOf = (n, pad = 1.5) => {
   const [x, y, w, h] = R[n]
@@ -362,6 +370,83 @@ export async function makeAtlas() {
       txt(s, w / 2, h / 2 + 3, px, ink)
     }),
   )
+  // the garage: the way out, how high you may be, the way out when it burns, whose bay is whose, and the machine in the corner
+  at('wayOut', (w, h) => {
+    g.fillStyle = '#0b6a3c'
+    g.fillRect(0, 0, w, h)
+    txt('出口', 92, h / 2 + 1, 38, '#f4f7f2')
+    arrow(196, h / 2, 19, 0)
+  })
+  at('height', (w, h) => {
+    g.fillStyle = '#e8b21c'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#14110a'
+    for (const a of [-16, 372])
+      for (let i = 0; i < 5; i++) {
+        g.beginPath()
+        g.moveTo(a + i * 34, h)
+        g.lineTo(a + i * 34 + 17, h)
+        g.lineTo(a + i * 34 + 33, 0)
+        g.lineTo(a + i * 34 + 16, 0)
+        g.fill()
+      }
+    g.fillStyle = '#e8b21c'
+    g.fillRect(140, 0, 232, h)
+    txt('高さ制限 2.1 m', w / 2, h / 2 + 2, 27, '#14110a')
+  })
+  at('run', (w, h) => {
+    g.fillStyle = '#0a9a52'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#e9fff0'
+    g.fillRect(72, 8, 40, 48)
+    g.strokeStyle = '#0a9a52'
+    g.lineCap = g.lineJoin = 'round'
+    g.lineWidth = 7
+    line([84, 24], [74, 40], [84, 46], [80, 57])
+    line([74, 40], [62, 47], [52, 44])
+    g.lineWidth = 5
+    line([82, 25], [70, 23], [62, 31])
+    line([84, 26], [92, 34], [101, 30])
+    g.fillStyle = '#0a9a52'
+    g.beginPath()
+    g.arc(89, 16, 6, 0, 7)
+    g.fill()
+    txt('◀', 28, h / 2, 34, '#e9fff0', E)
+  })
+  for (const n of [11, 12, 13])
+    at('b' + n, (w, h) => {
+      g.fillStyle = '#dfe3dc'
+      g.fillRect(0, 0, w, h)
+      txt(String(n), w / 2, h / 2 + 2, 42, '#1c2a5a', E)
+    })
+  at('coffee', (w, h) => {
+    g.fillStyle = '#0e2a78'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#dff0ff'
+    g.fillRect(7, 26, w - 14, 122)
+    const cans = ['#8a1c14', '#c89a34', '#2c1a10', '#1d6b3c', '#d8d8d8', '#1c3f9a', '#b8501c']
+    for (let r = 0; r < 3; r++)
+      for (let i = 0; i < 8; i++) {
+        const x = 12 + i * 13.4,
+          y = 34 + r * 39
+        g.fillStyle = cans[(i * 3 + r * 5) % 7]
+        g.beginPath()
+        g.roundRect(x, y, 9.5, 23, 2.5)
+        g.fill()
+        g.fillStyle = 'rgba(255,255,255,.55)'
+        g.fillRect(x + 1.5, y + 5, 2, 14)
+        g.fillStyle = (i + r) % 5 ? '#d02a1a' : '#2a62d0'
+        g.fillRect(x, y + 27, 9.5, 4)
+      }
+    txt('つめたい', 40, 13, 17, '#ffffff')
+    g.fillStyle = '#9fb4d8'
+    g.fillRect(92, 158, 26, 40)
+    g.fillStyle = '#ff5a2a'
+    g.fillRect(97, 163, 16, 6)
+    g.fillStyle = '#071233'
+    g.fillRect(12, 200, 66, 26)
+    txt('珈琲', 44, 174, 30, '#ffd9a0')
+  })
   const face = (n, lab, steps, major, sub, red, tint) =>
     at(n, (w) => {
       const q = w / 2

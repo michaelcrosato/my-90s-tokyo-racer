@@ -19,8 +19,7 @@ window.frame = async (warm, dt = 1 / 60) => {
 
 window.quick = async (w = 640, h = 480) => {
   const D = window.D
-  D.rec.plain = [w, h, 1]
-  delete D.rec.sets.none
+  D.rec.plain = 1
   D.rec.use('none')
   return window.frame(1)
 }

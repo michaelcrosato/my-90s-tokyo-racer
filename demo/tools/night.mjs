@@ -8,7 +8,8 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 globalThis.self = globalThis
 const r = await build({
   stdin: {
-    contents: "export * from './sim.js'; export * from './roads.js'; export * as THREE from 'three/webgpu'",
+    contents:
+      "export * from './sim.js'; export * from './roads.js'; export { words, place, verdict } from './tape.js'; export * as THREE from 'three/webgpu'",
     resolveDir: root + 'src',
   },
   bundle: true,
@@ -20,7 +21,10 @@ const r = await build({
 fs.mkdirSync(root + '.build', { recursive: true })
 const file = root + '.build/night.' + process.pid + '.mjs'
 fs.writeFileSync(file, r.outputFiles[0].text)
-const { Sim, makeRoads, THREE } = await import(pathToFileURL(file).href)
+// the lines of the card come out of the page; here they come straight from their file
+const lines = JSON.parse(fs.readFileSync(root + 'src/lines.json', 'utf8'))
+globalThis.document = { getElementById: (id) => ({ textContent: id === 'game-lines' ? JSON.stringify(lines) : '{}' }) }
+const { Sim, makeRoads, words, place, verdict, THREE } = await import(pathToFileURL(file).href)
 fs.unlinkSync(file)
 
 const T = 1 / 60,
@@ -287,23 +291,52 @@ for (const [keys, kmh] of [
       'road',
       'all',
     ],
-    lines = []
+    read = []
   for (const kind of kinds)
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 16; k++) {
       S.tape.last = {}
       S.tape.waiting = null
-      S.tape.mark(kind, k / 4, {
-        n: kind === 'clean' ? 'Five' : k + 1,
-        who: ['a taxi', 'the other coupe'][k % 2],
+      S.tape.mark(kind, (k % 5) / 4, {
+        n: [1, 1, 2, 3, 4][k % 5],
+        who: ['taxi', 'coupe', 'truck', 'saloon'][k % 4],
         kmh: 97,
-        words: 'Look.',
-        road: 'bay',
+        what: (kind === 'sight' ? ['tower', 'wheel', 'twins', 'flare', 'flare2'] : ['bay', 'towers', 'link', 'loop', 'bay'])[k % 5],
       })
       S.tape.write(S.tape.waiting)
-      lines.push(S.tape.marks.at(-1).text)
+      // it goes to the shelf and comes back
+      read.push(JSON.parse(JSON.stringify(S.tape.marks.at(-1))))
     }
-  const odd = lines.filter((s) => !s || /undefined|NaN|null|\[object|\b(\w+) \1\b/.test(s) || !/^[A-Z0-9].*[.]$/.test(s))
+  const said = read.map(words),
+    odd = said.filter((s) => !s || /undefined|NaN|null|[{}]|\[object|^mark\.|\b(\w+) \1\b/.test(s) || !/^[A-Z0-9].*[.]$/.test(s))
   tell(!odd.length && S.tape.card().marks.length === 12, 'every line on the card is a sentence', odd.slice(0, 3).join(' | '))
+  const ids = new Set(read.map((m) => 'mark.' + m.id)),
+    never = Object.keys(lines.lines).filter((k) => k.startsWith('mark.') && !ids.has(k))
+  tell(!never.length, 'and every line there is gets written some night', never.join(' '))
+  const at = read
+    .map(place)
+    .concat(
+      net.roads.flatMap((r) =>
+        [50, 1000, 1500, 2500, 3000, 4100, 5000].map((s) => place({ at: S.tape.where(r.from + Math.min(s, r.L - 1)) })),
+      ),
+    )
+  tell(
+    at.every((s) => s && !s.startsWith('place.')),
+    'every place has a name',
+  )
+  const words_ = ['none', 'cost', 'both', 'wild', 'loud', 'calm', 'quiet', 'plain'].map((word) => verdict({ word }))
+  tell(
+    words_.every((s) => !s.startsWith('word.')) && verdict(S.tape.card()).length > 5,
+    'and the card ends with a word about the night',
+    verdict(S.tape.card()),
+  )
+  // tomorrow the tape is still in the camera
+  const kept = JSON.stringify(S.tape.pack()),
+    other = make()
+  other.tape.unpack(JSON.parse(kept))
+  const same = (o) => JSON.stringify({ ...o.tape.card(), more: 0 })
+  tell(same(other) === same(S), 'a tape that was put away reads the same the next day')
+  other.tape.unpack({ marks: [{ kind: 'nonsense' }, null], sum: 'x', t: NaN })
+  tell(other.tape.card().marks.length === 0, 'and one that is broken is an empty one')
 }
 console.log(bad ? `✗ ${bad} of them went wrong` : '✓ a quiet night')
 process.exit(bad ? 1 : 0)

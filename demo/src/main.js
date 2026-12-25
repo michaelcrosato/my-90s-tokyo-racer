@@ -4,9 +4,13 @@ import { makeAtlas } from './atlas.js'
 import { makeWorld } from './world.js'
 import { makeShading, noiseTexture } from './shade.js'
 import { coupe, sedan, truck } from './cars.js'
-import { cabin, steering, HUB, TILT } from './cabin.js'
+import { cabin, steering, HUB, TILT, RIM } from './cabin.js'
+import { Arms } from './arms.js'
+import { Panel } from './panel.js'
 import { Sim, SLOTS, NOBODY } from './sim.js'
 import { Recorder, FAR } from './camera.js'
+import { Night } from './night.js'
+import { TUBES } from './garage.js'
 
 export async function start(canvas, opt = {}) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false })
@@ -22,13 +26,15 @@ export async function start(canvas, opt = {}) {
     dyn = new Float32Array(8 * 64 * 4),
     dynTex = new THREE.DataTexture(dyn, 8, 64, THREE.RGBAFormat, THREE.FloatType)
   dynTex.needsUpdate = true
-  const sh = makeShading({
+  const panel = new Panel(),
+    sh = makeShading({
       lampTex: world.lampTex,
       cellTex: world.cellTex,
       nLamps: world.nLamps,
       dynTex,
       atlasTex: atlas,
       noiseTex: noiseTexture(),
+      panelTex: panel.sheet,
     }),
     scene = new THREE.Scene(),
     add = (g, m, o = {}) => {
@@ -43,9 +49,12 @@ export async function start(canvas, opt = {}) {
     st = steering(),
     wheelGeo = st,
     wheelBase = { p: st.attributes.position.array.slice(), n: st.attributes.normal.array.slice() }
+  add(panel.geo, sh.cabin, { frustumCulled: false })
   add(cab, sh.cabin, { frustumCulled: false })
   const back = add(rear, sh.cabin, { frustumCulled: false })
   add(wheelGeo, sh.cabin, { frustumCulled: false })
+  const arms = new Arms(HUB, TILT, RIM)
+  add(arms.geo, sh.cabin, { frustumCulled: false })
   const turnWheel = (a) => {
     const ca = Math.cos(a),
       sa = Math.sin(a),
@@ -77,6 +86,31 @@ export async function start(canvas, opt = {}) {
     far[name] = add(model(false), sh.cars(SLOTS[name + 'Far'][0]), { frustumCulled: false, count: 2 })
   }
   const parts = world.chunks.map((g) => add(g, sh.world))
+  // the shutter of the garage, h metres up
+  const shutter = add(world.shutter, sh.world, { frustumCulled: false }),
+    slats = world.shutter.attributes.position.array.slice()
+  const roll = (h) => {
+    const P = world.shutter.attributes.position
+    for (let i = 1; i < slats.length; i += 3) P.array[i] = slats[i] + h
+    P.needsUpdate = true
+  }
+  // One tube in the garage is on its last legs. The shader flickers the tube, this the light it gives, and both by the same dice.
+  const fr = (x) => x - Math.floor(x),
+    h11 = (x) => {
+      let p = fr(x * 0.1031)
+      p *= p + 33.33
+      p *= p + p
+      return fr(p)
+    }
+  const flicker = (t) => {
+    const on = h11(Math.floor(t * 15)) > 0.34 && h11(Math.floor(t * 1.3)) > 0.22,
+      i = world.dying * 4 + 3,
+      A = world.lampTex.image.data,
+      I = on ? TUBES : TUBES * 0.04
+    if (A[i] === I) return
+    A[i] = I
+    world.lampTex.needsUpdate = true
+  }
   const skyMesh = add(
     new THREE.SphereGeometry(FAR * 0.95, 24, 16)
       .setAttribute('dat', new THREE.Float32BufferAttribute(new Float32Array(25 * 17 * 4), 4))
@@ -86,11 +120,12 @@ export async function start(canvas, opt = {}) {
   )
   const sim = new Sim(net, dyn, sh),
     rec = new Recorder(renderer, scene, sh)
-  if (opt.N) rec.use(rec.device, opt.N)
+  if (opt.N) rec.N = opt.N
   const start0 = new Date(1993, 9, 18, 2, 47, 11),
     two = (n) => String(n).padStart(2, '0'),
+    clock = () => new Date(start0.getTime() + (sim.t + sim.hour) * 1000),
     stamp = () => {
-      const d = new Date(start0.getTime() + sim.t * 1000)
+      const d = clock()
       // a moment worth finding again: it flashes a few times, stays a second, and is gone
       const m = sim.tape.flash,
         on = m && (sim.t - m.from > 1.5 || (sim.t - m.from) % 0.5 < 0.32)
@@ -99,20 +134,23 @@ export async function start(canvas, opt = {}) {
         on ? 'INDEX ' + two(m.no) : '',
       )
     }
+  // the picture fills the window. While somebody drags its edge the picture stretches along, and gets its new shape once they let go.
   const size = () => {
-    const w = innerWidth,
-      h = innerHeight,
-      k = Math.min(w / 4, h / 3),
+    const w = Math.max(1, innerWidth),
+      h = Math.max(1, innerHeight),
       dpr = Math.min(devicePixelRatio || 1, 2),
-      W = Math.max(4, Math.round(k * 4 * dpr)),
-      H = Math.max(3, Math.round(k * 3 * dpr)),
-      m = Math.min(1, 1440 / H)
-    renderer.setSize(Math.round(W * m), Math.round(H * m), false)
-    canvas.style.width = k * 4 + 'px'
-    canvas.style.height = k * 3 + 'px'
+      k = Math.min(dpr, Math.sqrt(3.7e6 / (w * h)))
+    renderer.setSize(Math.max(4, Math.round(w * k)), Math.max(4, Math.round(h * k)), false)
+    rec.safe = opt.safe?.() ?? rec.safe
+    rec.shape(w / h)
+    sim.shape = rec.aspect
   }
   size()
-  addEventListener('resize', size)
+  let soon
+  addEventListener('resize', () => {
+    clearTimeout(soon)
+    soon = setTimeout(size, 140)
+  })
   // nearest first, so that what is hidden costs nothing, and what the haze has swallowed isn't drawn at all
   const at = new THREE.Vector3(1e9, 0, 0),
     here = new THREE.Vector3()
@@ -130,18 +168,25 @@ export async function start(canvas, opt = {}) {
     )
     scene.children.sort((a, b) => (far.get(a) ?? (a === skyMesh ? 1e9 : -1)) - (far.get(b) ?? (b === skyMesh ? 1e9 : -1)))
   }
-  const advance = (dt) => {
-      sim.step(dt)
+  // one step of the night. `go` is what happens in it: driving, unless somebody says otherwise.
+  const advance = (dt, go = (dt) => sim.step(dt)) => {
+      go(dt)
       order()
+      shutter.visible = sim.net.road(sim.me.s) === net.garage
+      if (shutter.visible) flicker(sim.t)
+      panel.step(dt, sh.u.glow.array)
       turnWheel(-sim.steer * 0.62)
+      arms.step(dt, -sim.steer * 0.62, sim.reach?.at, sim.reach?.twist, sim.reach?.near, sim.reach?.from)
       // the seats are behind you until you turn round far enough
-      back.visible = Math.abs(sim.op.ay) + (sim.fov * Math.PI) / 360 > 1.2 || Math.abs(sim.op.ap) > 0.3
+      back.visible = Math.abs(sim.op.ay) + Math.atan(rec.view(sim.fov)[0]) > 1.2 || Math.abs(sim.op.ap) > 0.3
       for (const [mesh, slot] of close) mesh.visible = dyn[(slot * 8 + 7) * 4] !== NOBODY
       for (const name in far) far[name].count = sim.plain[name]
       dynTex.needsUpdate = true
       stamp()
     },
-    shoot = (dt) => rec.shoot(sim, dt),
+    shoot = (dt, open) => rec.shoot(sim, dt, open),
     show = () => rec.show(canvas.width, canvas.height)
-  return { renderer, scene, net, world, sim, rec, sh, advance, shoot, show, size, stamp }
+  const D = { renderer, scene, net, world, sim, rec, sh, panel, roll }
+  D.night = new Night(D)
+  return Object.assign(D, { advance, shoot, show, size, stamp, clock })
 }
