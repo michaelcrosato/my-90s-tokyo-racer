@@ -68,6 +68,7 @@ export class Dash {
     this.at = 'key'
     this.moved = false
     this.look = 'wide'
+    this.soon = 0
     this.stow(false)
     this.D.rec.still = this.D.night.state === 'held' && !this.D.night.live ? 1 : 0
     // a car that has been parked begins with the gearbox it is set to
@@ -85,6 +86,13 @@ export class Dash {
     if (this.stow()) return // first whatever one has in one's hands
     if (night.state === 'garage') this.hooks.start()
     else night.hold()
+  }
+  // Off we go, to wherever the finger has pointed: the hand goes back to the key, and a moment later it turns.
+  off() {
+    this.stow(false)
+    this.at = 'key'
+    this.look = 'wide'
+    this.soon = this.still ? 0.02 : 0.75
   }
   // may somebody's hand be on it?
   get open() {
@@ -181,6 +189,7 @@ export class Dash {
       return
     }
     if (!THINGS[name] || this.dead(name)) return
+    this.soon = 0
     if (this.at !== name) this.D.sim.events.push('tick')
     this.at = name
     if (name !== 'key') this.moved = true
@@ -224,6 +233,7 @@ export class Dash {
     const { night, sim, papers } = this.D,
       drove = night.state === 'drive'
     if (this.dead(what)) return
+    this.soon = 0
     if (drove) night.hold(true)
     if (!this.open) return
     this.at = what
@@ -439,6 +449,10 @@ export class Dash {
       this.going = 0
       if (this.sheet === 'map') this.hooks.travel(this.place)
     }
+    if (this.soon && (this.soon -= dt) <= 0) {
+      this.soon = 0
+      if (night.state === 'garage') this.hooks.start()
+    }
     if (this.sheet && papers.tall !== rec.aspect < 1) this.read()
     sim.page += ((this.sheet ? 1 : 0) - sim.page) * Math.min(1, dt * 6)
     const to = this.sheet === 'map' && papers.spots.find((s) => s.name === this.place)
@@ -571,8 +585,15 @@ export class Dash {
         ? ['map.touch', 'map.touch.back'].map((id) => ({ text: t(id) }))
         : [{ text: t('road.' + this.place) }, ...['map.go', 'map.pick', 'map.back'].map((id) => ({ text: t(id) }))]
     if (this.sheet) return [{ text: two(`${num(this.leaf + 1)}/${num(this.pages)}`) }, { text: t(touch ? 'book.touch.back' : 'book.back') }]
-    if (n === 'key')
-      return [{ text: this.D.night.state === 'garage' ? t(touch ? 'key.start.touch' : 'key.start') : t(touch ? 'key.go.touch' : 'key.go') }]
+    if (n === 'key') {
+      const { state, t: since } = this.D.night,
+        garage = state === 'garage'
+      return [
+        { text: garage ? t(touch ? 'key.start.touch' : 'key.start') : t(touch ? 'key.go.touch' : 'key.go') },
+        // and the other thing one may want here. In the garage it takes the place of PLAY, once that has gone.
+        ...(touch || this.dead('map') || (garage && since < 4) ? [] : [{ text: button('map') + ' ' + t('set.map') }]),
+      ]
+    }
     const value = {
       cam: () => t('set.cam.' + s.cam),
       sound: () => (s.sound ? num(s.sound) : t('set.off')),

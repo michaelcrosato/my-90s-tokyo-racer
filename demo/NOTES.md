@@ -44,7 +44,8 @@ They used to be a web page over the picture. The owner found it out of place, an
 - **The hand throws its shadow on the paper.** There are no shadows anywhere else. Here there is one hand and one sheet, so the shader can ask for every dot of the paper whether finger, hand or arm (`bones` in `arms.js`) are between it and the lamp. Without it the hand floated.
 - **The print is one canvas** of 1536 dots a side, for whichever of the two is open, and both covers. It is drawn when somebody takes one, which takes 15 to 50 ms, and the night stands still at that moment anyway. On the road nothing of it costs anything.
 - **The map is drawn from the roads as they are,** with streets, railways and names round them that only exist on it. The red pencil goes round what was driven tonight (`tape.roads`).
-- Choosing a place taps on it, and winds the tape on (`travel` in `app.js`). From the garage it goes by way of the key and the shutter.
+- Choosing a place taps on it, and winds the tape on (`travel` in `app.js`). From the garage it goes by way of the key and the shutter: the hand goes back to the key first (`off`), or the camera would look at the place where the map was while it turns.
+- **L2 takes the map at once,** and N does. From the key it is three pushes away otherwise. The deck says so while the tape is held, and in the garage as soon as it has stopped saying PLAY.
 - **While the book is open the camcorder's date is off,** because it stood on the last two rows.
 
 ## Words

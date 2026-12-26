@@ -19,7 +19,7 @@ Pause, and the tape is held: the same dashboard is there. Everything on it says 
 | | Keys and mouse | Controller | Touch |
 |---|---|---|---|
 | On the dashboard | arrows, Enter, Q and E to turn; or the mouse and its wheel | cross or stick, ✕, L1 and R1 to turn | tap; drag a dial |
-| The road map: take it, choose a place, go there, fold it up | N, arrows, Enter, Esc; or the mouse | ✕ on it, cross or stick, ✕, ○ | tap it, tap a sign, tap beside it |
+| The road map: take it, choose a place, go there, fold it up | N, arrows, Enter, Esc; or the mouse | L2 on the dashboard, or ✕ on it; cross or stick, ✕, ○ | tap it, tap a sign, tap beside it |
 | The booklet: take it, turn a page, put it back | B, Q and E, Esc; or the mouse | ✕ on it, L1 and R1, ○ | tap it, swipe, tap beside it |
 | Steer, gas, brake | WASD or the arrows; Space brakes too | left stick, R2, L2 | left thumb, on the left side: sideways, up, down |
 | Turn your head, as far round as the rear window | drag with the mouse | right stick | right thumb, on the right side |

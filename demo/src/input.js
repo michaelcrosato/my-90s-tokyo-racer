@@ -17,6 +17,7 @@ const PS = {
     less: 'L1',
     more: 'R1',
     pick: 'L',
+    map: 'L2',
     down: 'L1',
     up: 'R1',
     auto: '▼',
@@ -40,6 +41,7 @@ const PS = {
     less: 'LB',
     more: 'RB',
     pick: 'LS',
+    map: 'LT',
     down: 'LB',
     up: 'RB',
     auto: '▼',
@@ -482,6 +484,7 @@ export class Hands {
         if (hit[1]) on.dash.back()
         if (hit[4]) on.dash.turn(-1)
         if (hit[5]) on.dash.turn(1)
+        if (hit[6]) on.dash.press('map')
       }
     }
   }

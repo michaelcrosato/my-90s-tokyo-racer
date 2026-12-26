@@ -612,9 +612,16 @@ const parts = {
     )
     await press(1, 100)
     ok('○: folded up again', (await taken()) === null && (await state()) === 'garage')
-    await press(0)
+    await press(1)
+    ok('later the deck says how one gets there', (await until(() => D.night.t > 4.2)) && /L2 Road map/.test(await said()), await said())
+    await press(6)
+    ok('L2: the map at once', (await taken()) === 'map')
+    await press(6)
+    ok('L2 again: folded up', (await taken()) === null && (await state()) === 'garage')
+    await press(6)
     await S(() => (D.dash.place = 'circuit'))
     await press(0)
+    ok('the hand goes back to the key', (await until(() => !D.dash.sheet)) && (await at()) === 'key' && (await state()) === 'garage')
     ok(
       'from the garage one drives there: the key turns first',
       (await until(() => D.night.state === 'start')) && (await has(() => D.net.road(D.night.from.S).name === 'circuit' && !D.dash.sheet)),

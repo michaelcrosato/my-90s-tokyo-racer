@@ -317,10 +317,10 @@ const travel = (name) => {
     // out to the circuit it is the better part of an hour, and back again; but not so late that the night is over by then
     far = (r === net.circuit) !== (net.road(garage ? night.from.S : sim.me.s) === net.circuit),
     clock = now + (far ? Math.max(240, Math.min(55 * 60, MORNING - 25 * 60 - now)) : garage ? 0 : 240)
-  dash.stow(false)
-  if (!garage) night.hold(false)
   night.from = { S, clock }
-  if (garage) return key()
+  if (garage) return dash.off()
+  dash.stow(false)
+  night.hold(false)
   awake()
   night.wind()
 }
