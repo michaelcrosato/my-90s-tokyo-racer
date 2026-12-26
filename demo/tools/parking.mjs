@@ -294,7 +294,7 @@ for (const nose of ['first', 'last']) {
   )
 }
 
-// ---- the map in the car's book: whichever place it is, the tape is wound on until you are there
+// ---- the road map: whichever place it is, the tape is wound on until you are there, from the garage by way of the shutter
 {
   const { PLACES } = lib,
     wrong = []
@@ -306,8 +306,9 @@ for (const nose of ['first', 'last']) {
       if (from === 'garage') night.park()
       else night.road()
       night.from = { S: road.from + at, clock: 500 }
-      night.wind(from === 'garage' ? 1.9 : undefined)
-      for (let i = 0; i < 60 * 4 && night.state === 'wind'; i++) {
+      if (from === 'garage') night.key()
+      else night.wind()
+      for (let i = 0; i < 60 * 20 && night.state !== 'drive'; i++) {
         night.step(T)
         S.events.length = 0
       }

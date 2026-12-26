@@ -126,6 +126,24 @@ const SCENES = {
       ])
     },
   },
+  // where to? A finger goes from place to place on the road map
+  map: {
+    long: 10.4,
+    dice: 16,
+    set: (Q) => Q.home({ cam: 'tape' }),
+    step: (Q, dt, x) => {
+      const { dash } = Q.D
+      Q.at(x, dt, [
+        [0.4, () => dash.focus('map')],
+        [1.5, () => dash.press('map')],
+        [3.9, () => dash.focus('bay')],
+        [5.1, () => dash.focus('park')],
+        [6.5, () => dash.focus('link')],
+        [7.8, () => dash.focus('circuit')],
+        [9.5, () => dash.tap()],
+      ])
+    },
+  },
   // out of the tunnel, and there is the red tower
   tower: {
     long: 9,
@@ -248,6 +266,7 @@ export class Attract {
     dash.apply()
     night.park(k.from)
     dash.wake()
+    dash.clear()
     S.events.push('play')
     this.told.changed()
     done?.()
@@ -277,6 +296,7 @@ export class Attract {
     this.name = name
     this.x = 0
     this.idle = 0
+    dash.clear()
     S.lot.can = 0
     SCENES[name].set(this)
     // the camera is used to the light already
@@ -313,9 +333,12 @@ export class Attract {
   }
   // what the video deck writes on it
   lines(any) {
-    if (!this.looping) return this.name === 'dashboard' ? this.D.dash.words() : []
+    const { dash } = this.D,
+      // on the map only where the finger is: there is nobody to press anything
+      own = this.name === 'dashboard' ? dash.words() : this.name === 'map' ? dash.words().slice(0, 1) : null
+    if (!this.looping) return own || []
     if (this.x > SCENES[this.name].long - APART) return [{ text: '▶▶', size: 1.15 }]
-    if (this.name === 'dashboard') return this.D.dash.words()
+    if (own) return own
     return this.name === NAMES[0] || this.x < 3.4 ? [{ text: 'NIGHT TAPE', size: 1.5 }, { text: '' }, { text: t(any) }] : [{ text: t(any) }]
   }
 

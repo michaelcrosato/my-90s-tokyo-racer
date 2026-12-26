@@ -177,17 +177,19 @@ export class Deck {
     this.c = canvas
     this.key = ''
   }
-  // w and h: how big the picture is in the picture's own dots; safe: how much of it a phone's edge or notch covers
-  draw(lines, { lang = 'en', dir = 'ltr', safe = [0, 0, 0, 0] } = {}) {
+  // safe: how much of the picture a phone's edge or notch covers; free: how much of its width is there to write on
+  draw(lines, { lang = 'en', dir = 'ltr', safe = [0, 0, 0, 0], free = 1 } = {}) {
     const { width: W, height: H } = this.c,
-      key = JSON.stringify([lines, lang, dir, safe, W, H])
+      key = JSON.stringify([lines, lang, dir, safe, free, W, H])
     if (key === this.key) return false
     this.key = key
     const g = this.c.getContext('2d')
     g.clearRect(0, 0, W, H)
     const u = Math.min(H / 480, W / 520), // one line of the picture
-      left = 30 * u + safe[3] * W,
-      right = W - 30 * u - safe[1] * W
+      edge = 30 * u,
+      ends = [edge + safe[3] * W, W - edge - safe[1] * W],
+      left = free < 1 && dir === 'rtl' ? W * (1 - free) + edge * 0.4 : ends[0],
+      right = free < 1 && dir !== 'rtl' ? W * free - edge * 0.4 : ends[1]
     let y = 34 * u + safe[0] * H
     for (const { text, size = 1, dim } of lines) {
       if (!text) {
@@ -208,10 +210,11 @@ export class Deck {
         const h = Math.max(1, Math.round(3.1 * u * size)),
           ink = dim ? 'rgba(255,255,255,0.72)' : '#fff'
         for (const r of rows) {
-          let x = Math.round(left)
+          const parts = r.split(/(\u0001[^\u0002]*\u0002)/).filter(Boolean),
+            wide = parts.reduce((n, p) => n + dots(p) * w + (p[0] === BOX[0] ? 4.25 : 1.25) * w, -1.25 * w)
+          let x = Math.round(dir === 'rtl' ? right - wide : left)
           y = Math.round(y)
-          for (const part of r.split(/(\u0001[^\u0002]*\u0002)/)) {
-            if (!part) continue
+          for (const part of parts) {
             const long = dots(part) * w
             if (part[0] === BOX[0]) {
               // black on white, like the menus of the time
@@ -230,33 +233,34 @@ export class Deck {
         }
       } else {
         const px = 25 * u * size,
-          [, key, rest] = text.match(/^\u0001([^\u0002]*)\u0002\s*(.*)$/s) || [],
-          words = plain(rest ?? text)
-        g.font = `700 ${px}px ${SANS}`
+          [, key, rest, tail] = text.match(/^(?:\u0001([^\u0002]*)\u0002\s*)?(.*?)(?:\s*\u0001([^\u0002]*)\u0002)?$/s) || [],
+          words = plain(rest ?? text),
+          rtl = dir === 'rtl',
+          font = `700 ${px}px ${SANS}`,
+          w = Math.max(1, Math.round(2.9 * u * size)),
+          h = Math.max(1, Math.round(3.1 * u * size)),
+          wide = (label) => (blocky(label) ? dots(label) * w : g.measureText(label).width) + w * 3,
+          // a button in its box, the way it stands before or after the words
+          cap = (label, x, y) => {
+            const long = wide(label)
+            g.fillStyle = 'rgba(6,6,6,0.92)'
+            g.fillRect(x - w * 0.5, y - h * 2.5, long + w, h * 12)
+            g.fillStyle = '#fff'
+            g.fillRect(x, y - h * 2, long, h * 11)
+            if (blocky(label)) return block_letters(g, label, x + Math.round(w * 1.5), Math.round(y), w, h, '#0a0a0a', null)
+            g.fillStyle = '#0a0a0a'
+            g.fillText(label, rtl ? x + long - w * 1.5 : x + w * 1.5, y + px * 0.88)
+          }
+        g.font = font
         g.textBaseline = 'alphabetic'
         g.direction = dir
-        g.textAlign = dir === 'rtl' ? 'right' : 'left'
+        g.textAlign = rtl ? 'right' : 'left'
         g.lineJoin = 'round'
         // the button the line begins with, in its box; the words go on after it, on whichever side that is
-        let start = 0
-        if (key) {
-          const w = Math.max(1, Math.round(2.9 * u * size)),
-            h = Math.max(1, Math.round(3.1 * u * size)),
-            label = key.toLocaleUpperCase(lang),
-            ours = blocky(label),
-            wide = (ours ? dots(label) * w : g.measureText(label).width) + w * 3,
-            x = Math.round(dir === 'rtl' ? right - wide : left)
-          g.fillStyle = 'rgba(6,6,6,0.92)'
-          g.fillRect(x - w * 0.5, y - h * 2.5, wide + w, h * 12)
-          g.fillStyle = '#fff'
-          g.fillRect(x, y - h * 2, wide, h * 11)
-          if (ours) block_letters(g, label, x + Math.round(w * 1.5), Math.round(y), w, h, '#0a0a0a', null)
-          else {
-            g.fillStyle = '#0a0a0a'
-            g.fillText(label, dir === 'rtl' ? x + wide - w * 1.5 : x + w * 1.5, y + px * 0.88)
-          }
-          start = wide + px * 0.4
-        }
+        const first = key?.toLocaleUpperCase(lang),
+          last = tail?.toLocaleUpperCase(lang),
+          start = first ? wide(first) + px * 0.4 : 0
+        if (first) cap(first, Math.round(rtl ? right - wide(first) : left), y)
         const seg =
           typeof Intl.Segmenter === 'function'
             ? [...new Intl.Segmenter(lang, { granularity: 'word' }).segment(words)].map((s) => s.segment)
@@ -278,6 +282,10 @@ export class Deck {
           g.strokeText(r.trim(), x, y + px * 0.92)
           g.fillStyle = dim ? 'rgba(255,255,255,0.78)' : '#fff'
           g.fillText(r.trim(), x, y + px * 0.92)
+          if (last && i === rows.length - 1) {
+            const on = g.measureText(r.trim()).width + px * 0.4
+            cap(last, Math.round(rtl ? x - on - wide(last) : x + on), y)
+          }
           y += px * 1.42
         }
       }

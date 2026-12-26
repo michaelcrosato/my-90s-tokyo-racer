@@ -38,7 +38,8 @@ export const SLOTS = {
   coupeFar: [43, COUPES + GHOSTS + 14],
 }
 // The table: eight numbers of four for each row. First the cars on the road and the friends, from 40 the headlights, from 44 all the other
-// lights that move, from 64 the cars at the parking area, from 92 the people there, from 108 the shadows under cars.
+// lights that move, from 64 the cars at the parking area, from 92 the people there, from 108 the shadows under cars, and in 120 the
+// driver's left hand, for the shadow it throws on the map.
 export const TABLE = 128,
   NOBODY = 63 // a row of the table far below the road
 const PAINT = [
@@ -76,6 +77,9 @@ export class Sim {
     this.day = 0 // how light it has got, from 0 to 1
     this.sweep = 0 // the needles go all the way up once when you turn the key
     this.gaze = null // something in the cabin to look at: { at, zoom, lean }
+    this.page = 0 // how much of the picture is paper: the camera lets in more light for it
+    this.torch = null // a small lamp held at it: { p, to, much }
+    this.bones = null // and the hand in front of it (arms.js)
     this.eyes = null // and something out there: { p, zoom, foc }
     this.auto = true
     this.idle = 99
@@ -1183,7 +1187,13 @@ export class Sim {
       // the hand that holds the camera gets nervous when you do
       temper = this.auto ? 0 : this.tape.temper,
       // (while the night goes by, the camera stands on the dashboard)
-      A = 0.9 * (this.calm ?? 1) * (1 - 0.94 * this.yard.quick) * (1 - 0.35 * away) * (temper > 0 ? 1 + 0.4 * temper : 1 + 0.25 * temper)
+      A =
+        0.9 *
+        (this.calm ?? 1) *
+        (1 - 0.94 * this.yard.quick) *
+        (1 - 0.55 * this.page) *
+        (1 - 0.35 * away) *
+        (temper > 0 ? 1 + 0.4 * temper : 1 + 0.25 * temper)
     // while the car stands there is no hurry
     o.easy = o.look === 'place' ? 1 : Math.max(0, (o.easy || 0) - dt * 0.6)
     const [pull, damp] = o.easy > 0 && !own ? [6.5, 5.1] : [26, 8.4]
@@ -1394,11 +1404,20 @@ export class Sim {
         16 * this.dome,
         cf.u.map((v) => -v),
         0.7,
-        [1, 0.74, 0.44],
+        [1, 0.74 + 0.07 * this.page, 0.44 + 0.13 * this.page], // (to a camera that looks at white paper the light soon seems white)
         0.004,
         cf.r.map((v) => v * 0.05),
         1,
       ])
+    const there = (q) => [0, 1, 2].map((k) => cf.p[k] + cf.r[k] * q[0] + cf.u[k] * q[1] - cf.f[k] * q[2])
+    if (this.torch && inside) {
+      const { p, to, much } = this.torch,
+        d = [0, 1, 2].map((k) => to[k] - p[k]),
+        l = Math.hypot(...d),
+        w = [0, 1, 2].map((k) => (cf.r[k] * d[0] + cf.u[k] * d[1] - cf.f[k] * d[2]) / l)
+      lights.push([there(p), much, w, 90, [1, 0.93, 0.8], 0.0004, cf.r.map((v) => v * 0.004), 1])
+    }
+    for (let i = 0; i < 4; i++) put(120, i, this.bones && inside ? [...there(this.bones[i]), this.bones[i][3]] : [0, 0, 0, 0])
     lights.push(...this.yard.lights((c) => this.frame(c, 0, 0)))
     lights.forEach((l, i) => {
       put(44 + i, 0, [...l[0], l[1]])

@@ -3,7 +3,7 @@ import { BOX } from './osd.js'
 
 // Whatever you have in your hands: a controller, a keyboard with a mouse, or a phone. They all do the same things, and the prompts
 // follow the one you used last. What they do depends on where you are: `drive`, `dash` (the garage, or the tape held), `watch` (the car
-// is on its way out by itself) and `paper` (the card of the tape, or the car's book).
+// is on its way out by itself) and `paper` (the card of the tape). The map and the book belong to the dashboard, open or not.
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
 // what is printed on the buttons
@@ -16,6 +16,7 @@ const PS = {
     look: 'R',
     less: 'L1',
     more: 'R1',
+    pick: 'L',
     down: 'L1',
     up: 'R1',
     auto: '▼',
@@ -38,6 +39,7 @@ const PS = {
     look: 'RS',
     less: 'LB',
     more: 'RB',
+    pick: 'LS',
     down: 'LB',
     up: 'RB',
     auto: '▼',
@@ -59,6 +61,8 @@ const PS = {
     brake: ['KeyS'],
     less: ['KeyQ'],
     more: ['KeyE'],
+    pick: '◀▲▼▶',
+    map: ['KeyN'],
     down: ['KeyQ'],
     up: ['KeyE'],
     auto: ['KeyG'],
@@ -228,11 +232,16 @@ export class Hands {
       (e) => {
         if (this.stir()) return
         if (on.mode() === 'dash') {
-          const { thing } = this.under(e)
-          if (thing) on.dash.focus(thing, false)
+          const { thing } = this.under(e),
+            read = on.dash.sheet === 'book'
+          if (thing && !on.dash.sheet) on.dash.focus(thing, false)
           this.roll = (this.roll || 0) + e.deltaY
           if (Math.abs(this.roll) < 30) return
-          on.dash.turn(this.roll > 0 ? -1 : 1)
+          if (!read) on.dash.turn(this.roll > 0 ? -1 : 1)
+          else if (performance.now() - (this.leafed || 0) > 450) {
+            on.dash.page(this.roll > 0 ? 1 : -1) // one at a time, however long the wheel runs on
+            this.leafed = performance.now()
+          }
           this.roll = 0
         } else on.zoom(Math.exp(-Math.sign(e.deltaY) * 0.12))
       },
@@ -258,6 +267,7 @@ export class Hands {
       Digit3: () => dash.camera('none'),
       KeyV: () => dash.press('view'),
       KeyB: () => dash.press('book'),
+      KeyN: () => dash.press('map'),
       KeyX: () => dash.press('wipe'),
     }
     if (mode === 'watch') {
@@ -280,7 +290,7 @@ export class Hands {
       else if (code === 'Enter' || code === 'Space') dash.press()
       else if (code === 'KeyE' || code === 'Equal' || code === 'NumpadAdd') dash.turn(1)
       else if (code === 'KeyQ' || code === 'Minus' || code === 'NumpadSubtract') dash.turn(-1)
-      else if (code === 'Escape' || code === 'KeyP') night.state === 'held' ? night.hold(false) : dash.focus('key')
+      else if (code === 'Escape' || code === 'KeyP') dash.back()
       else any[code]?.()
       return
     }
@@ -318,10 +328,8 @@ export class Hands {
     }
     const p = { id: e.pointerId, finger, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), far: 0, mode }
     if (mode === 'dash') {
-      const { thing, low } = this.under(e)
-      p.thing = thing
-      p.low = low
-      if (thing) on.dash.focus(thing, false)
+      Object.assign(p, this.under(e))
+      if (p.thing) on.dash.focus(p.thing, false)
     }
     // the left side of the screen drives, and the right side looks around: a thumb for each. The mouse only looks.
     const box = this.stage.getBoundingClientRect(),
@@ -372,10 +380,16 @@ export class Hands {
     if (p.job === 'drive') this.lifted = performance.now()
     if (p.job === 'look') this.head = [0, 0]
     const tap = !lost && p.far < 12 && performance.now() - p.t < 450
+    // a page is turned by the side one takes it on
+    if (!lost && p.mode === 'dash' && on.dash.sheet === 'book' && Math.abs(p.x - p.x0) > 48 && p.mode === on.mode())
+      return on.dash.turn(p.x < p.x0 ? 1 : -1)
     if (!tap || p.mode !== on.mode()) return
     if (p.mode === 'watch') return on.skip()
     if (p.mode === 'dash') {
-      if (p.thing) {
+      if (on.dash.sheet) {
+        if (p.thing) on.dash.press(p.thing)
+        else if (p.beside) on.dash.back()
+      } else if (p.thing) {
         on.dash.press(p.thing)
         if (p.finger && p.thing !== 'key') on.dash.look = 'desk'
       } else on.dash.look = p.low && p.finger ? 'desk' : 'wide'
@@ -384,7 +398,7 @@ export class Hands {
     if (p.mode === 'drive') {
       // the things in the car can be touched while you drive; and a tap on the dashboard holds the tape
       const { thing, low } = this.under(e)
-      if (thing && thing !== 'key' && thing !== 'book') {
+      if (thing && !/key|book|map/.test(thing)) {
         on.dash.at = thing
         on.dash.press(thing)
       } else if (low) on.night.hold(true)
@@ -465,7 +479,7 @@ export class Hands {
           this.wait = now + (this.wait ? 190 : 380)
         }
         if (hit[0]) on.dash.press()
-        if (hit[1]) on.night.state === 'held' ? on.night.hold(false) : on.dash.focus('key')
+        if (hit[1]) on.dash.back()
         if (hit[4]) on.dash.turn(-1)
         if (hit[5]) on.dash.turn(1)
       }

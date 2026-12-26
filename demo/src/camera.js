@@ -546,7 +546,7 @@ export class Recorder {
     for (let i = 4; i >= 0; i--) this.run(this.qUp[i], this.up[i])
     const e = 1 - this.ei
     // when it gets light, the picture may get lighter as well
-    u.meter.value.set(S.meter[0] * (1 + 4 * S.day), S.meter[1], S.meter[2], this.fresh ? 1 : 0)
+    u.meter.value.set(S.meter[0] * (1 + 4 * S.day) * (1 + 2.6 * S.page), S.meter[1], S.meter[2], this.fresh ? 1 : 0)
     u.lim.value.set(1 / 900, S.maxGain)
     this.fresh = false
     this.run(this.qMeter[e], this.expA[e])

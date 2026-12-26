@@ -75,7 +75,8 @@ export const nameOf = (code) => {
 
 // what a {key:...} in a line turns into: the button on whatever is in your hands. input.js knows.
 let label = (action) => action
-export const labels = (f) => (label = f)
+export const labels = (f) => (label = f),
+  button = (action) => label(action) // the same, for a line that has no words of its own
 
 // A line in the player's language, with its blanks filled. If a translation is missing or broken, the English line shows.
 export function t(id, values = {}) {

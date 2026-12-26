@@ -28,12 +28,24 @@ There is no menu, by the owner's wish: what you see is what you get. `night.js` 
 - **The garage** (`garage.js`) is a road of its own, 140 m long and far from the city, so the car, the camera and the lamps work there as everywhere. One tube is dying: the shader flickers the tube and `flicker` in `main.js` the light it gives, by the same dice.
 - **Winding on** is the simulation, up to 14 steps to a field, with the shutter open all the while. The smear is real motion blur.
 - **`THINGS`** in `panel.js` lists everything one can touch: where it is, how it is looked at, where the hand takes it. The way from one to the next is worked out from the places. A new switch needs an entry there, its symbol, and a line in `dash.js`.
-- **The hand** (`arms.js`) is made once, in two poses, and every corner of it knows both. The arm is worked out from shoulder and hand every time something moves. It comes from below, because from above it hid what it pointed at.
+- **The hand** (`arms.js`) is made once, in three poses, and every corner of it knows all of them: holding the wheel, taking something, pointing at something. The arm is worked out from shoulder and hand every time something moves. It comes from below, because from above it hid what it pointed at.
 - **All print on the panel** is one sheet, lit from behind; every thing on it has its own light. The sheet is drawn again only when something on it changes.
 - While the tape is held, the world stands still, only the camera moves (`Sim.still`), and there is nothing to hear but the radio and what your hand does. In a session it can't be held, so the car drives itself instead.
-- **The book has a map** (`chart.js`), drawn from the roads as they are. Its signs wind the tape on to a place on each of them (`travel` in `app.js`).
+- **Everything says which button does it,** in the words of the deck (`words` in `dash.js`): L1 and R1 stand on either side of what a dial is set to, ✕ before what one presses. There used to be arrows round the value, and they meant left and right, which take the hand away from it.
 - What does nothing stays dark (`dead` in `dash.js`). On 52in1 that is two things: the page stands in a frame there, whose hub picks the language and has a full screen of its own.
 - Where a system asks for less movement, there is a cut instead of the winding on, and the camera shakes less until somebody turns that dial.
+
+### The map and the booklet
+
+They used to be a web page over the picture. The owner found it out of place, and could not see how to choose a place on it with a controller: it opened with "Close" selected, only left and right on the cross went from sign to sign, and nothing said so. Now both are papers in the car (`papers.js`), and what they show is printed on them when they are opened (`chart.js`, `manual.js`).
+
+- **They are held up in front of the camera,** where the light of the roof lamp falls on them. The sheet lies parallel to the picture, and its size, the lens and how far the camera looks past it are worked out from the shape of the window (`gaze`): in a wide one it is on one side and the words of the deck on the other, in a narrow one the words are above it. An upright window gets a print of its own, with larger signs. In Arabic all of it is the other way round.
+- **On the map the finger is the pointer.** Stick, cross, keys and the mouse move it from sign to sign; `places` and `move` find the way as they do on the dashboard, and `tools/controls.mjs` checks that every place can be reached from every other. A small lamp is held at the sign it is on. With the roof lamp at full power that lamp didn't show, so the roof lamp goes down to less than half.
+- **The hand throws its shadow on the paper.** There are no shadows anywhere else. Here there is one hand and one sheet, so the shader can ask for every dot of the paper whether finger, hand or arm (`bones` in `arms.js`) are between it and the lamp. Without it the hand floated.
+- **The print is one canvas** of 1536 dots a side, for whichever of the two is open, and both covers. It is drawn when somebody takes one, which takes 15 to 50 ms, and the night stands still at that moment anyway. On the road nothing of it costs anything.
+- **The map is drawn from the roads as they are,** with streets, railways and names round them that only exist on it. The red pencil goes round what was driven tonight (`tape.roads`).
+- Choosing a place taps on it, and winds the tape on (`travel` in `app.js`). From the garage it goes by way of the key and the shutter.
+- **While the book is open the camcorder's date is off,** because it stood on the last two rows.
 
 ## Words
 
@@ -117,7 +129,7 @@ You get there by driving for two hours, or by standing at the parking area, or i
 
 ## When nobody is there
 
-`attract.js`: sixteen scenes, in the way my-game-matrix asks for it (`attr-10s-v3`). In the garage, ten seconds without a touch start it. Every scene sets the night, the dice, the cars and the dashboard itself, so it is the same one every time, whatever others there are, and is **one take**: the tool that films it for trailers can't use a cut. In between, the tape is wound on.
+`attract.js`: seventeen scenes, in the way my-game-matrix asks for it (`attr-10s-v3`). In the garage, ten seconds without a touch start it. Every scene sets the night, the dice, the cars and the dashboard itself, so it is the same one every time, whatever others there are, and is **one take**: the tool that films it for trailers can't use a cut. In between, the tape is wound on.
 
 - Your own tape, weather and dashboard are put away while it plays (`kept`), and `stop` puts them back. `Hands.stir` is the first to hear of every touch, and the touch that ends it does nothing else.
 - **The slide** was practised by the computer, on an empty road that is nothing but a curve and a wet surface, where 10,000 tries take half a minute. With the car as it drives now every one of the runs found a way to hold it for four seconds, at 17 to 29 degrees; with the one before it took 5,000 tries in the real night to find a single one.
@@ -204,6 +216,7 @@ You get there by driving for two hours, or by standing at the parking area, or i
 - Two cars slid sideways at a standstill, because a lane change was a matter of time and not of metres. Nothing goes sideways now without rolling (`slide` and `pilot` in `sim.js`).
 - The sheet of signs grew when the parking area came, and one place in the shader still had numbers for the old size: the 60 painted on the road was a piece of a number plate for a day, and nobody saw it. What needs a picture from the sheet asks `uvOf` where it is.
 - The last two metres of a ring stood still, and then everything jumped ahead by as much, on the loop as well, once a lap. The test of a scene on the circuit noticed (`tools/attract.mjs` looks for cuts).
+- The lens of the camcorder shows the middle of the picture a fifth larger than its edge. What is to fill the picture has to be measured with `ray` in `camera.js`, which knows that, and not with `view`: the map ran out of the picture on two sides.
 - What draws (`parking.js`, `circuit.js`, `folk.js`) and what decides (`lot.js`, `laps.js`, `ways.js`) are kept apart, because the tests load the simulation without fonts or pictures.
 
 ## Testing without a graphics card
@@ -212,7 +225,7 @@ You get there by driving for two hours, or by standing at the parking area, or i
 - **About five times faster:** Dawn, Chrome's WebGPU engine, running in Node on Mesa's software driver, with no browser (`tools/stage.mjs`, `tools/film.mjs`). A field with 8 exposures took about 2 seconds instead of 9 on two CPU cores. It's also a second driver, so it catches shaders that only work by luck on the first.
 - `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram. `film.mjs` writes down what happened next to its film, and with that `hear.mjs` records the sound to go with it.
 - `tools/car.mjs` walks round one car.
-- `npm run check` opens the built page, draws with each camera, over the back seat, in the rain, in the garage, at the parking area, in the pits, in the morning and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the page in three test languages.
+- `npm run check` opens the built page, draws with each camera, over the back seat, in the rain, in the garage, with the road map open, at the parking area, in the pits, in the morning and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the words in three test languages. It does that in four parts side by side, in a browser each, which took it from two and a half minutes to one.
 - `npm test` needs no picture: the words (`tools/words.mjs`), the road test of `tools/handling.mjs`, the weather, the wipers and the same again on a wet road (`tools/rain.mjs`), the short jobs (`tools/rounds.mjs`), a visit to the parking area (`tools/parking.mjs`), how to get out of there (`tools/turns.mjs`), an hour at the circuit (`tools/laps.mjs`), the scenes that play by themselves (`tools/attract.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
 
 `npm run bench` times one picture at eleven places and what the driving costs, on whatever machine it is started on. In this container the driving takes 0.2 to 0.4 ms a picture, a hundredth or two of the time there is.

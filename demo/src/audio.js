@@ -649,6 +649,21 @@ export class Sound {
     e.gain.linearRampToValueAtTime(0, t + len + 0.05)
   }
   // the tape goes in or comes out
+  // Paper: a lot of small cracks, closest together where it moves most. long: for how many seconds
+  rustle(long, loud, n) {
+    for (let i = 0; i < n; i++) {
+      const t = (i + Math.random()) / n
+      this.hit({
+        at: long * t,
+        hz: 1700 + 5200 * Math.random() ** 1.4,
+        type: 'bandpass',
+        q: 0.8 + Math.random(),
+        vol: loud * (0.06 + 0.2 * Math.random() ** 2) * (0.35 + Math.sin(Math.PI * Math.min(1, t * 1.25))),
+        len: 0.012 + 0.05 * Math.random() ** 2,
+        rise: 0.002,
+      })
+    }
+  }
   clunk(k = 1) {
     for (const [at, hz, vol] of [
       [0, 900, 0.5],
@@ -761,7 +776,21 @@ export class Sound {
         this.hit({ at: 0.03, hz: 900, type: 'bandpass', q: 1.2, vol: 0.3, len: 0.03 })
       } else if (e === 'notch') this.hit({ hz: 2700, type: 'bandpass', q: 1.6, vol: 0.36, len: 0.02 })
       else if (e === 'tick') this.hit({ hz: 3600, type: 'bandpass', q: 2, vol: 0.13, len: 0.014 })
-      else if (e === 'wind' || e === 'play' || e === 'held') this.clunk(e === 'held' ? 0.6 : 0.9)
+      else if (e === 'unfold') {
+        this.rustle(0.66, 1, 26)
+        this.hit({ at: 0.36, hz: 210, vol: 0.34, len: 0.13, rise: 0.02 }) // the lower half swings down
+      } else if (e === 'fold') {
+        this.rustle(0.38, 0.8, 15)
+        this.hit({ at: 0.36, hz: 330, vol: 0.32, len: 0.07 })
+      } else if (e === 'page') {
+        this.hit({ hz: 1900, to: 4600, type: 'bandpass', q: 0.7, vol: 0.17, len: 0.3, rise: 0.12 })
+        this.rustle(0.34, 0.5, 6)
+        this.hit({ at: 0.36, hz: 260, vol: 0.2, len: 0.08 })
+      } else if (e === 'slide') this.hit({ hz: 4300, type: 'bandpass', q: 0.7, vol: 0.04, len: 0.13, rise: 0.035 })
+      else if (e === 'tap') {
+        this.hit({ hz: 480, type: 'bandpass', q: 1, vol: 0.55, len: 0.035 })
+        this.hit({ hz: 3300, type: 'bandpass', vol: 0.12, len: 0.02 })
+      } else if (e === 'wind' || e === 'play' || e === 'held') this.clunk(e === 'held' ? 0.6 : 0.9)
       else if (e === 'off') {
         // the last two turns of an engine
         this.hit({ hz: 150, vol: 0.9, len: 0.1 })

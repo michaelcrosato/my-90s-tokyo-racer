@@ -19,6 +19,7 @@ import {
 import { ROWS, GHOSTS } from './sim.js'
 import { PANE, BLADES } from './weather.js'
 import { FOLK_ROW } from './ways.js'
+import { LIGHTS } from './panel.js'
 import { uvOf } from './atlas.js'
 
 // ---------------------------------------------------------------- light, in real units
@@ -290,6 +291,21 @@ const CABIN = /* wgsl */ `
 // loc is where on the car it is: x to the right, y up, z towards the back. shapes.js names these materials.
 const SHINY = /* wgsl */ `
     case 59: { cabin = true; alb = tint; rough = 0.35; coat = 0.045; blur = 0.006; break; }`
+// The map and the book. tint.x: how finely it is printed, in dots for a millimetre. Its back is only paper.
+const PAPER = /* wgsl */ `
+    case 57: { cabin = true; let t = textureSampleLevel(panelT, panelS, uv, clamp(log2(max(dist * road.w * tint.x * 1000.0, 1.0)), 0.0, 5.0)).rgb; let n1 = textureSampleLevel(noi, noiS, loc.xy * 7.0 + loc.z * 3.0, 0.0); let n2 = textureSampleLevel(noi, noiS, loc.xy * 31.0, 0.0);
+      alb = select(t, vec3f(0.60, 0.57, 0.50), inward) * (0.63 + 0.05 * n1.y + 0.04 * n2.x); N = normalize(N + (n1.xyz - 0.5) * 0.05); rough = 0.62; f0 = 0.02; emi = t * dat.z * ext.y; break; }`
+// A finger, a hand or an arm between a lamp and the paper: how much of the lamp gets past it, from P to L. A and B are its ends, w how thick it is there.
+const HAND = wgsl(/* wgsl */ `
+fn past_it(P: vec3f, L: vec3f, A: vec4f, B: vec4f) -> f32 {
+  let u = L - P; let v = B.xyz - A.xyz; let w = P - A.xyz; let a = dot(u, u); let b = dot(u, v); let c = max(dot(v, v), 0.000001); let d = dot(u, w); let e = dot(v, w);
+  let s0 = clamp((b * e - c * d) / max(a * c - b * b, 0.000001), 0.0, 1.0); let t = clamp((b * s0 + e) / c, 0.0, 1.0); let s = clamp((b * t - d) / a, 0.0, 1.0);
+  let r = mix(A.w, B.w, t); let soft = 0.0025 + 0.16 * s * sqrt(a) * step(0.0, s); return mix(1.0, smoothstep(r - soft, r + soft, length(w + u * s - v * t)), smoothstep(0.0, 0.012, s * sqrt(a) + 0.004));
+}
+fn handed(P: vec3f, L: vec3f, dynT: texture_2d<f32>) -> f32 {
+  let a = textureLoad(dynT, vec2i(0, 120), 0); if (a.w <= 0.0) { return 1.0; } let b = textureLoad(dynT, vec2i(1, 120), 0); let c = textureLoad(dynT, vec2i(2, 120), 0); let d = textureLoad(dynT, vec2i(3, 120), 0);
+  return min(min(past_it(P, L, a, b), past_it(P, L, vec4f(b.xyz, 0.040), c)), past_it(P, L, c, d));
+}`)
 const CARS = /* wgsl */ `
     case 30: { // paint: a broad sheen from the metal in it, lacquer that shows every lamp, and low down a film of dirt off the road
       if (inward) { alb = vec3f(0.010); rough = 0.9; seat = true; break; }
@@ -338,7 +354,7 @@ const FOLK = /* wgsl */ `
     case 46: { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); if (t.r < 0.3) { discard; return vec4f(0.0); } alb = t.rgb * tint; rough = 0.8; ret = 0.004; break; }
     case 49: { // something in their hands that glows; and an umbrella of clear plastic, which some of the exposures see through
       if (dat.z < 0.0) { let edge = 1.0 - abs(dot(N, V)); if (pick < 0.80 - 0.45 * edge * edge) { discard; return vec4f(0.0); } alb = tint * 0.5; rough = 0.2; f0 = 0.05; } else { emi = tint * dat.z; alb = vec3f(0.05); } break; }`
-const surfaceFn = (cases) =>
+const surfaceFn = (cases, shade = '', more = []) =>
   wgslFn(
     /* wgsl */ `
 fn surface(P: vec3f, Nin: vec3f, uv: vec2f, dat: vec4f, tint: vec3f, loc: vec3f, ext: vec4f, cam: vec3f,
@@ -396,7 +412,7 @@ ${cases}
     for (var k = 0; k < i32(cnt.y); k++) {
       let A = textureLoad(dynT, vec2i(0, 44 + k), 0); let F = textureLoad(dynT, vec2i(1, 44 + k), 0); let C = textureLoad(dynT, vec2i(2, 44 + k), 0); let X = textureLoad(dynT, vec2i(3, 44 + k), 0); if (cabin != (X.w > 0.5)) { continue; } var past = 1.0; if (X.w < -0.5) { if (m == 2 || (m == 0 && dat.z < 0.5)) { continue; } if (m >= 30) { past = smoothstep(0.7, 1.0, loc.y); } }
       let L0 = A.xyz - P; let hh = max(dot(X.xyz, X.xyz), 0.0001); let td = clamp(-dot(L0, X.xyz) / hh, -1.0, 1.0); let Ld = L0 + X.xyz * td; let d2 = dot(Ld, Ld) + C.w; let ld = Ld * inverseSqrt(d2);
-      let E = past * A.w * pow(max(dot(-ld, F.xyz), 0.0), F.w) / d2; let dR = dot(R, X.xyz); let ts = clamp((dot(R, L0) * dR - dot(L0, X.xyz)) / max(hh - dR * dR, 0.0001), -1.0, 1.0); let Ls = L0 + X.xyz * ts; let ls = normalize(Ls); let Es = past * A.w * pow(max(dot(-ls, F.xyz), 0.0), F.w) / (dot(Ls, Ls) + C.w);
+      ${shade} let E = past * A.w * pow(max(dot(-ld, F.xyz), 0.0), F.w) / d2; let dR = dot(R, X.xyz); let ts = clamp((dot(R, L0) * dR - dot(L0, X.xyz)) / max(hh - dR * dR, 0.0001), -1.0, 1.0); let Ls = L0 + X.xyz * ts; let ls = normalize(Ls); let Es = past * A.w * pow(max(dot(-ls, F.xyz), 0.0), F.w) / (dot(Ls, Ls) + C.w);
       var shown = ggx(N, V, ls, max(a, 0.03), f0) * Es * spec;
       if (shine > 0.0) { shown = 0.0; for (var q = -1; q < 2; q += 2) { let L1 = L0 + X.xyz * 0.72 * f32(q); let l1 = normalize(L1); shown += 0.5 * mix(ggx(N, V, l1, max(a, 0.03), f0), ggx(N, V, l1, 0.13, f0), 0.55) * past * A.w * pow(max(dot(-l1, F.xyz), 0.0), F.w) / (dot(L1, L1) + C.w); } } // a wet road shows both lamps of a pair, sharply in the water and in a long streak on the stones that stick out of it
       c += C.rgb * (alb * E * max(dot(N, ld), 0.0) / PI + vec3f(shown));
@@ -417,7 +433,7 @@ ${cases}
   if (!cabin) { let haze = mix(select(vec3f(0.085, 0.070, 0.062), vec3f(0.017, 0.015, 0.014), land) * (1.0 + 0.9 * wx.z) + dawn(vec3f(-V.x, 0.05, -V.z), day) * select(0.8, 0.45, land), vec3f(0.35, 0.34, 0.30), tun); c = mix(haze, c, exp(-dist * mix(select(0.0011, 0.00032, land) + 0.0021 * wx.z + select(0.0004, 0.0002, land) * day, 0.0026, tun))); }
   c = max(c, vec3f(0.0)); return vec4f(c * min(1.0, 40000.0 / max(max(c.r, max(c.g, c.b)), 1.0)), select(select(1.0 + shine, 0.0, cabin), 3.0 + mark, mark > 0.5));      // the picture is kept in half floats, which end at 65,504
 }`,
-    [lib],
+    [lib, ...more],
   )
 
 // ---------------------------------------------------------------- placing cars and the cabin at the moment of each exposure
@@ -475,7 +491,7 @@ fn wipe(p: vec3f, which: f32, up: f32, n: f32) -> vec3f {
 }`)
 
 export const MAXN = 16
-export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseTex, panelTex }) {
+export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseTex, panelTex, paperTex }) {
   const u = {
     time: uniform(0),
     cnt: uniform(new THREE.Vector4(0, 0, 0, nLamps)),
@@ -486,7 +502,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
     wx: uniform(new THREE.Vector4()), // the weather: how wet the road is, how much of that is standing water, how hard it rains, and the time of the rain
     day: uniform(0), // how light it has got
     wipe: uniformArray(new Array(MAXN).fill(0), 'float'), // how far up the wipers are, at the moment of each exposure
-    glow: uniformArray(new Array(16).fill(0), 'float'), // the lights behind the dashboard's panel, one for each thing on it
+    glow: uniformArray(new Array(LIGHTS).fill(0), 'float'), // the lights behind the dashboard's panel, one for each thing on it
     camS: uniform(0),
     camTun: uniform(0),
     road: uniform(new THREE.Vector4(0, 0, 0, 0.002)), // the middle of the road beside the camera, and how much one pixel sees at a metre
@@ -507,6 +523,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
     atlas: texture(atlasTex),
     noi: texture(noiseTex),
     panel: texture(panelTex),
+    paper: texture(paperTex),
   }
   const kinds = {
     world: surfaceFn(WORLD),
@@ -514,6 +531,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
     cars: surfaceFn(CARS),
     folk: surfaceFn(FOLK),
     cabin: surfaceFn(CABIN + SHINY + CARS),
+    paper: surfaceFn(PAPER, 'past *= handed(P, A.xyz, dynT);', [HAND]),
   }
   const surf = (kind, o) =>
     kinds[kind]({
@@ -533,8 +551,8 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
       noi: T.noi,
       noiS: sampler(T.noi),
       // the dashboard's sheet: for the cabin, and for the clock in the big wheel
-      panelT: kind === 'cabin' || kind === 'world' ? T.panel : T.atlas,
-      panelS: sampler(kind === 'cabin' || kind === 'world' ? T.panel : T.atlas),
+      panelT: kind === 'paper' ? T.paper : kind === 'cabin' || kind === 'world' ? T.panel : T.atlas,
+      panelS: sampler(kind === 'paper' ? T.paper : kind === 'cabin' || kind === 'world' ? T.panel : T.atlas),
       time: u.time,
       cnt: u.cnt,
       cr: u.cr,
@@ -639,21 +657,26 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
       bake: varying(attribute('zone', 'float')),
     })
   }
-  // the cabin of the car the camera rides in
-  const cabin = base()
+  // the cabin of the car the camera rides in, and the papers in it
   const M = u.carM.element(cameraIndex),
-    cp = mulFn({ M, p: vec4(aP, 1) })
-  cabin.positionNode = cp
-  cabin.fragmentNode = surf('cabin', {
-    P: varying(cp),
-    N: varying(mulFn({ M, p: vec4(aN, 0) })),
-    uv: varying(aUv),
-    dat: varying(vec4(aDat.x, u.camS, aDat.z, aDat.w)),
-    tint: varying(aCol),
-    loc: varying(aP),
-    ext: vec4(u.camTun, varying(u.glow.element(aDat.w.clamp(0, 15).toInt())), 0, 1),
-    bake: varying(attribute('zone', 'float')),
-  })
+    cp = mulFn({ M, p: vec4(aP, 1) }),
+    ours = (kind) => {
+      const m = base()
+      m.positionNode = cp
+      m.fragmentNode = surf(kind, {
+        P: varying(cp),
+        N: varying(mulFn({ M, p: vec4(aN, 0) })),
+        uv: varying(aUv),
+        dat: varying(vec4(aDat.x, u.camS, aDat.z, aDat.w)),
+        tint: varying(aCol),
+        loc: varying(aP),
+        ext: vec4(u.camTun, varying(u.glow.element(aDat.w.clamp(0, LIGHTS - 1).toInt())), 0, 1),
+        bake: varying(attribute('zone', 'float')),
+      })
+      return m
+    },
+    cabin = ours('cabin'),
+    paper = ours('paper')
   // and the wipers, which go to and fro on the outside of its windscreen
   const wipers = base()
   const wp = mulFn({ M, p: vec4(wipeFn({ p: aP, which: aDat.y, up: u.wipe.element(cameraIndex), n: float(0) }), 1) })
@@ -668,7 +691,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
     ext: vec4(u.camTun, 0, 0, 1),
     bake: float(1),
   })
-  return { u, T, world, sky, cars, folk, cabin, wipers }
+  return { u, T, world, sky, cars, folk, cabin, paper, wipers }
 }
 
 export function noiseTexture(size = 256) {

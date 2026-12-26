@@ -1,10 +1,15 @@
 import { THINGS, NAMES } from './panel.js'
-import { t, lang, dir, languages, free, speak, nameOf } from './lang.js'
+import { t, lang, dir, languages, free, speak, nameOf, button } from './lang.js'
 import { SKIES, SPEEDS } from './weather.js'
+import { SIGNS } from './tape.js'
+import { blocky } from './osd.js'
 
 // The dashboard is the menu. What the lamp points at is what your hand is on, and it does what it says: a dial turns, a switch
 // rocks, the key drives off. It can be reached with a stick, with keys, with a mouse or with a finger, in the garage and whenever
 // the tape is held. What is chosen here is kept for the next night.
+//
+// The map and the book are things like the others, but once taken they are held open (papers.js), and until they are put back your
+// hand is on them: on the map the finger goes from place to place, and in the book the pages turn.
 const KEPT = 'night-tape.set',
   START = {
     cam: 'tape',
@@ -26,13 +31,16 @@ const KEPT = 'night-tape.set',
 const PLACE = Object.fromEntries(
   NAMES.map((n) => {
     const q = THINGS[n]
-    return [n, n === 'key' ? [0.19, 0.075] : n === 'gears' ? [0, 0.35] : n === 'book' ? [-0.26, 0.09] : [q.u, q.v]]
+    return [n, { key: [0.19, 0.075], gears: [0, 0.35], book: [-0.3, 0.09], map: [-0.18, 0.09] }[n] || [q.u, q.v]]
   }),
 )
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
+  // where the hand goes while somebody reads, or it would hide half of it
+  LAP = { at: [0.2, 0.5, -0.04], from: [0.1, 0.1, 0.2], twist: 0, near: 0, point: 0 }
 
 export class Dash {
-  // hooks: what somebody else has to do, or knows: { eject, book, full, start, words, shiver, isFull, noFull, shared, hands, button, inside }
+  // hooks: what somebody else has to do, or knows: { eject, full, start, words, shiver, travel, manual, isFull, noFull, shared, hands,
+  // button, inside }
   constructor(D, hooks) {
     this.D = D
     this.hooks = hooks
@@ -48,6 +56,10 @@ export class Dash {
     }
     this.at = 'key'
     this.look = 'wide' // wide: over the dashboard into the night; desk: all of the panel; near: one thing on it
+    this.sheet = null // map or book: what is held open
+    this.place = null // where on the map the finger is
+    this.leaf = 0 // which page of the book is open
+    D.papers.still = this.still
 
     this.apply()
   }
@@ -56,6 +68,7 @@ export class Dash {
     this.at = 'key'
     this.moved = false
     this.look = 'wide'
+    this.stow(false)
     this.D.rec.still = this.D.night.state === 'held' && !this.D.night.live ? 1 : 0
     // a car that has been parked begins with the gearbox it is set to
     if (this.D.night.state === 'garage') this.D.sim.drive.auto = this.set.gears === 'auto'
@@ -69,6 +82,7 @@ export class Dash {
   }
   pause() {
     const { night } = this.D
+    if (this.stow()) return // first whatever one has in one's hands
     if (night.state === 'garage') this.hooks.start()
     else night.hold()
   }
@@ -160,6 +174,12 @@ export class Dash {
 
   // ---------------------------------------------------------------- the hand on it
   focus(name, near = true) {
+    if (this.sheet) {
+      if (this.sheet !== 'map' || this.going || name === this.place || !this.places[name]) return
+      this.place = name
+      this.D.sim.events.push('slide')
+      return
+    }
     if (!THINGS[name] || this.dead(name)) return
     if (this.at !== name) this.D.sim.events.push('tick')
     this.at = name
@@ -172,16 +192,19 @@ export class Dash {
   dead(name) {
     if (name === 'lang') return !free
     if (name === 'full') return !!this.hooks.noFull?.()
-    return name === 'sky' && !!this.hooks.shared?.()
+    return (name === 'sky' || name === 'map') && !!this.hooks.shared?.() // a night with others goes where it goes
   }
   // to whatever lies next in that direction
   move(x, y) {
-    const [u, v] = PLACE[this.at]
+    if (this.sheet === 'book') return void (x && this.turn(x))
+    const all = this.sheet ? this.places : Object.fromEntries(NAMES.filter((n) => !this.dead(n)).map((n) => [n, PLACE[n]])),
+      now = this.sheet ? this.place : this.at,
+      [u, v] = all[now] || PLACE[now]
     let best = null
-    for (const n of NAMES) {
-      if (n === this.at || this.dead(n)) continue
-      const du = PLACE[n][0] - u,
-        dv = PLACE[n][1] - v,
+    for (const n in all) {
+      if (n === now) continue
+      const du = all[n][0] - u,
+        dv = all[n][1] - v,
         along = du * x + dv * y,
         across = Math.abs(du * y) + Math.abs(dv * x)
       if (along < 0.012 || across > along * 2.4) continue
@@ -190,8 +213,113 @@ export class Dash {
     }
     if (best) this.focus(best.n)
   }
+
+  // ---------------------------------------------------------------- the papers
+  // where the signs on the open map are, in metres, seen from above like the things on the dashboard
+  get places() {
+    const { spots, form } = this.D.papers
+    return Object.fromEntries(spots.map((s) => [s.name, [s.u * form.size[0], s.v * form.size[1]]]))
+  }
+  take(what) {
+    const { night, sim, papers } = this.D,
+      drove = night.state === 'drive'
+    if (this.dead(what)) return
+    if (drove) night.hold(true)
+    if (!this.open) return
+    this.at = what
+    this.moved = true
+    this.look = 'near'
+    this.sheet = what
+    this.drove = drove
+    this.leaf = 0
+    this.read()
+    // the finger begins where you are
+    this.place = sim.net.road(this.here).name
+    if (!papers.spots.some((s) => s.name === this.place)) this.place = papers.spots[0]?.name
+    papers.show()
+    sim.events.push('unfold')
+  }
+  // Puts it back where it was. Says whether there was anything to put back.
+  stow(on = this.drove) {
+    if (!this.sheet) return false
+    this.sheet = null
+    this.going = 0
+    this.D.papers.hide()
+    this.D.sim.events.push('fold')
+    this.drove = false
+    if (on) this.D.night.hold(false)
+    return true
+  }
+  // whatever is open is gone: there is another scene on the tape
+  clear() {
+    this.stow(false)
+    this.D.papers.drop()
+  }
+  // the finger taps on the place it is at
+  tap() {
+    this.busy = 0.3
+    this.D.sim.events.push('tap')
+  }
+  // the same button takes it and puts it back
+  swap(what) {
+    if (this.sheet === what) return this.stow()
+    const drove = this.drove
+    this.stow(false)
+    this.take(what)
+    this.drove ||= drove
+  }
+  // somebody has taken up something else to play with, and the book is about what they have in their hands
+  changed() {
+    this.apply()
+    if (this.sheet === 'book') this.read()
+  }
+  // away from whatever it is: out of the map, out of the book, back on to the road
+  back() {
+    if (this.stow()) return
+    if (this.D.night.state === 'held') this.D.night.hold(false)
+    else this.focus('key')
+  }
+  // how much of the picture's width there is for words: beside an open paper not all of it
+  get free() {
+    return this.sheet ? this.D.papers.seen.free : 1
+  }
+  get here() {
+    const { night, sim } = this.D
+    return night.state === 'garage' ? night.from.S : sim.me.s
+  }
+  // has it printed, the way the window and whoever reads it need it
+  read() {
+    const { papers, rec, sim } = this.D,
+      tall = rec.aspect < 1
+    papers.side = dir === 'rtl' ? -1 : 1
+    if (this.sheet === 'map')
+      papers.print('map', tall, rec, { here: this.here, name: (n) => t('road.' + n), signs: SIGNS, been: [...new Set(sim.tape.roads)] })
+    else {
+      const sheets = (this.sheets = this.hooks.manual(tall))
+      this.pages = Math.ceil(sheets.length / (tall ? 1 : 2))
+      this.leaf = clamp(this.leaf, 0, this.pages - 1)
+      papers.print('book', tall, rec, { sheets, at: this.leaf, lang, dir })
+    }
+  }
+  // on to the next page, or back to the one before, whichever way one reads
+  page(by) {
+    this.turn(dir === 'rtl' ? -by : by)
+  }
   // One notch on, or back. Pressed instead of turned, a dial begins again after its last mark.
   turn(by, round = false, name = this.at) {
+    if (this.sheet === 'map') {
+      const all = this.D.papers.spots.map((s) => s.name)
+      return this.focus(all[(all.indexOf(this.place) + by + all.length) % all.length])
+    }
+    if (this.sheet) {
+      // a page on, or back. The first and the last one have nothing on their other side.
+      const to = this.leaf + (dir === 'rtl' ? -by : by)
+      if (to < 0 || to >= this.pages) return
+      this.leaf = to
+      this.D.papers.turn(by)
+      this.D.sim.events.push('page')
+      return this.read()
+    }
     const s = this.set,
       step = (v, n) => (round ? (v + by + n) % n : clamp(v + by, 0, n - 1)),
       say = (e) => this.D.sim.events.push(e)
@@ -213,9 +341,21 @@ export class Dash {
     this.apply()
     this.keep()
   }
-  press(name = this.at) {
+  press(name) {
     const s = this.set,
       { night, sim } = this.D
+    if (this.sheet === 'map' && (!name || this.places[name])) {
+      // the finger taps on it, and that is where the tape is wound on to
+      if (this.going) return
+      if (name) this.focus(name)
+      this.going = this.still || this.hooks.hands() === 'touch' ? 0.02 : 0.24
+      return this.tap()
+    }
+    if (this.sheet === 'book' && (!name || name === 'less' || name === 'more')) {
+      if (name) return this.turn(name === 'more' ? 1 : -1)
+      return this.leaf + 1 < this.pages ? this.page(1) : this.stow()
+    }
+    name ||= this.at
     if (this.dead(name)) return
     this.busy = 0.22
     if (name === 'key') return night.state === 'garage' ? this.hooks.start() : night.hold(false)
@@ -236,7 +376,7 @@ export class Dash {
       this.D.panel.press('eject')
       this.D.panel.put('eject', [0, 0, 0])
       return this.hooks.eject()
-    } else if (name === 'book') return this.hooks.book()
+    } else if (name === 'book' || name === 'map') return this.swap(name)
     sim.events.push('click')
     this.apply(name)
     this.keep()
@@ -255,6 +395,19 @@ export class Dash {
       sy = Math.sin(-o.ay),
       d = [b[0] * cy + b[2] * sy, b[1], -b[0] * sy + b[2] * cy],
       l = Math.hypot(...d)
+    if (this.sheet) {
+      // a sign on the map, or the half of the book with that page: and is it on the paper at all?
+      const q = this.D.papers.meets([o.x, o.y, o.z], d),
+        beside = !q || Math.abs(q[0] - 0.5) > 0.54 || Math.abs(q[1] - 0.5) > 0.54,
+        [w, h] = this.D.papers.form.size
+      let hit = null
+      if (!beside)
+        for (const s of this.D.papers.spots) {
+          const miss = Math.hypot(Math.max(0, Math.abs(q[0] - s.u) - s.w / 2) * w, Math.max(0, Math.abs(q[1] - s.v) - s.h / 2) * h)
+          if (miss < 0.022 && (!hit || miss < hit.miss)) hit = { n: s.name, miss }
+        }
+      return { thing: hit?.n ?? null, low: true, beside }
+    }
     let best = null
     for (const n of NAMES) {
       const q = THINGS[n],
@@ -278,8 +431,44 @@ export class Dash {
     // Your hand. It stays on the wheel until there is something to do with it.
     this.busy = Math.max(0, (this.busy || 0) - dt)
     const out = this.moved && on && !this.paper,
-      key = night.state === 'start' && night.t < 1.75
-    if (out || key) {
+      key = night.state === 'start' && night.t < 1.75,
+      { papers, rec } = this.D
+    // a paper is only open while somebody may use the dashboard, and it is printed again if the window has another shape
+    if (this.sheet && !on) this.stow(false)
+    if (this.going && (this.going -= dt) <= 0) {
+      this.going = 0
+      if (this.sheet === 'map') this.hooks.travel(this.place)
+    }
+    if (this.sheet && papers.tall !== rec.aspect < 1) this.read()
+    sim.page += ((this.sheet ? 1 : 0) - sim.page) * Math.min(1, dt * 6)
+    const to = this.sheet === 'map' && papers.spots.find((s) => s.name === this.place)
+    if (to) {
+      const F = papers.frame,
+        right = clamp((to.u - 0.66) / 0.18, 0, 1), // at the right edge it comes from below, or nobody would see it
+        tip = papers.spot(to.u + to.w * (0.26 - 0.4 * right), to.v + to.h * 0.52, 0.007),
+        mid = papers.spot(to.u, to.v),
+        k = Math.min(1, dt * 9)
+      this.lit = this.lit ? this.lit.map((v, i) => v + (mid[i] - v) * k) : mid
+      // a small lamp on it, held by whoever holds the camera, and no steadier
+      const w = sim.hand,
+        sway = [Math.sin(w * 1.9) + 0.6 * Math.sin(w * 4.7), Math.sin(w * 1.3 + 2) + 0.6 * Math.sin(w * 5.3), 0]
+      const p = [-0.2, 1.12, 0.06],
+        far = Math.hypot(...p.map((v, i) => v - this.lit[i]))
+      sim.torch = { p, to: this.lit.map((v, i) => v + 0.0035 * sway[i]), much: 132 * far * far * papers.p ** 3 }
+      // the finger comes from below and from the driver's side, so that it hides as little as possible. Whoever has a finger of their
+      // own on the screen doesn't need it.
+      sim.reach =
+        papers.p > 0.35 && this.hooks.hands() !== 'touch'
+          ? {
+              at: tip,
+              from: [0, 1, 2].map((i) => F.x[i] * (0.55 - 0.42 * right) - F.y[i] * (0.72 + 0.14 * right) + F.z[i] * 0.44),
+              twist: 0,
+              near: this.busy ? 1 : 0.5,
+              point: 1,
+            }
+          : LAP
+    } else if (this.sheet) sim.reach = LAP
+    else if (out || key) {
       const n = key ? 'key' : this.at,
         q = THINGS[n]
       sim.reach = {
@@ -291,19 +480,34 @@ export class Dash {
             ? this.angle(n) * 0.0065
             : 0,
         near: key || this.busy ? 1 : 0,
+        point: 0,
       }
     } else sim.reach = null
+    if (!to) {
+      sim.torch = null
+      this.lit = null
+    }
     // the lights: everything a little, and what your hand is on a lot. While you drive they are only there.
     const base = night.state === 'garage' ? 6 : on ? 5 : 1.4 * Math.max(0.25, sim.lit),
       beat = 1 + 0.12 * Math.sin(sim.hand * 4)
     W.fill(base)
-    if (on) W[NAMES.indexOf(this.at) + 1] = (this.at === 'key' || this.at === 'book' ? 10 : 48) * beat
+    if (on) W[NAMES.indexOf(this.at) + 1] = (this.at === 'key' ? 10 : 48) * beat
     for (const n of ['lang', 'full', 'sky']) if (this.dead(n)) W[NAMES.indexOf(n) + 1] = 0.5
-    W[NAMES.indexOf('book') + 1] = this.at === 'book' && on ? 9 : 0.4
+    // (the papers have no lamp behind them)
+    for (const n of ['book', 'map']) W[NAMES.indexOf(n) + 1] = this.at === n && on && !this.sheet ? 5 * beat : 0
     if (this.at !== 'key' || !on) W[NAMES.indexOf('key') + 1] = 2.5
     // the lamp in the roof goes out by itself, as they do
     sim.dome +=
-      ((night.state === 'garage' ? 1 : night.state === 'held' ? 0.45 : 0.7 * (sim.yard.lamp || 0)) - sim.dome) *
+      ((this.sheet
+        ? to && this.hooks.hands() !== 'touch'
+          ? 0.5
+          : 1.15
+        : night.state === 'garage'
+          ? 1
+          : night.state === 'held'
+            ? 0.45
+            : 0.7 * (sim.yard.lamp || 0)) -
+        sim.dome) *
       Math.min(1, dt * (on ? 5 : 1.6))
     // who films: while something on the dashboard matters it is always somebody inside, and in a job that is about looking
     const outside = (night.state === 'drive' || night.state === 'wind') && !this.paper && !this.hooks.inside?.(),
@@ -319,14 +523,17 @@ export class Dash {
       sim.gaze = { at: [0.02, 0.99, -0.7], zoom: 66, foc: 0.32 }
       return
     }
-    // leaning back far enough to have the night and the dashboard in one picture
-    const wide = { at: [0.075, 0.83, -0.55], zoom: 82, lean: [0, 0.03, 0.23] },
+    // Leaning back far enough to have the night and the dashboard in one picture. One that stands upright is narrow: there it has to
+    // be from the car's papers to the key, and less of the wheel.
+    const thin = clamp((1.05 - rec.aspect) / 0.5, 0, 1),
+      wide = { at: [0.075 - 0.13 * thin, 0.83 - 0.02 * thin, -0.55], zoom: 82 + 4 * thin, lean: [-0.05 * thin, 0.03, 0.23] },
       desk = { at: [0.045, 0.72, -0.37], zoom: 60, lean: [0.02, -0.06, 0.06] }
     if (!on) {
       if (sim.gaze && night.state !== 'start') sim.gaze = null
       // while the engine starts the camera still looks at the key, and then up
       if (night.state === 'start' && night.t > 1.2) sim.gaze = null
-    } else if (this.look === 'near') {
+    } else if (this.sheet) sim.gaze = papers.gaze(rec)
+    else if (this.look === 'near') {
       const q = THINGS[this.at]
       sim.gaze = {
         at: q.p.map((v, i) => v * 0.72 + desk.at[i] * 0.28),
@@ -337,13 +544,33 @@ export class Dash {
     if ((this.tick = (this.tick || 0) + 1) % 20 === 0) this.print()
   }
 
-  // what the deck writes about it: the name of the thing, and where it stands
+  // what is printed on the open pages, for whoever has a screen read to them
+  get printed() {
+    if (this.sheet !== 'book') return ''
+    const n = Math.ceil(this.sheets.length / this.pages)
+    return this.sheets
+      .slice(this.leaf * n, (this.leaf + 1) * n)
+      .flatMap((p) => [p.title + '.', ...(p.rows || []).map(([keys, does]) => `${keys.join(' ')}: ${does}.`), ...(p.notes || [])])
+      .join(' ')
+  }
+  // what the deck writes about it: the name of the thing, where it stands, and which button does it
   words() {
     const s = this.set,
       n = this.at,
       touch = this.hooks.hands() === 'touch',
       num = (v) => new Intl.NumberFormat(lang).format(v),
-      two = (v) => (dir === 'rtl' ? '▶ ' + v + ' ◀' : '◀ ' + v + ' ▶')
+      // (the left one stays on the left, whichever way one reads)
+      two = (v) => {
+        const [a, b] = touch ? ['◀', '▶'] : [button('less'), button('more')]
+        // (what the deck writes in its own letters goes from left to right everywhere)
+        return dir === 'rtl' && !blocky(v.toLocaleUpperCase(lang)) ? `${b} ${v} ${a}` : `${a} ${v} ${b}`
+      },
+      does = (line) => ({ text: touch ? line : button('ok') + ' ' + line })
+    if (this.sheet === 'map')
+      return touch
+        ? ['map.touch', 'map.touch.back'].map((id) => ({ text: t(id) }))
+        : [{ text: t('road.' + this.place) }, ...['map.go', 'map.pick', 'map.back'].map((id) => ({ text: t(id) }))]
+    if (this.sheet) return [{ text: two(`${num(this.leaf + 1)}/${num(this.pages)}`) }, { text: t(touch ? 'book.touch.back' : 'book.back') }]
     if (n === 'key')
       return [{ text: this.D.night.state === 'garage' ? t(touch ? 'key.start.touch' : 'key.start') : t(touch ? 'key.go.touch' : 'key.go') }]
     const value = {
@@ -360,6 +587,6 @@ export class Dash {
       sky: () => t('set.sky.' + s.sky),
       wipe: () => (s.wipe === 'off' ? t('set.off') : t('set.wipe.' + s.wipe)),
     }[n]
-    return value ? [{ text: t('set.' + n) }, { text: two(value()) }] : [{ text: t('set.' + n) }]
+    return value ? [{ text: t('set.' + n) }, { text: two(value()) }] : [does(t('set.' + n))]
   }
 }

@@ -26,8 +26,12 @@ export const CLOCK = uv((-0.033 + 0.125) * PX, (0.0145 + 0.012) * PX, 0.066 * PX
 // and the board beside the circuit, which has nothing to do with the dashboard: it only has to change now and then as well
 export const BOARD = uv(0, 1792, 1024, 214)
 const KEY = [0.182, 0.806, -0.41],
-  LEVER = [0, 0.55, -0.2],
-  BOOK = [-0.31, 0.825, -0.41]
+  LEVER = [0, 0.55, -0.2]
+// The car's papers (papers.js) stand beside each other: the middle of each, which way its cover looks, and its size when it is closed.
+export const TRAY = {
+  book: { p: [-0.312, 0.842, -0.419], n: [0, 0.503, 0.864], size: [0.124, 0.16, 0.012] },
+  map: { p: [-0.189, 0.849, -0.404], n: [0.09, 0.46, 0.883], size: [0.1, 0.195, 0.013] },
+}
 export const THINGS = {
   key: { p: KEY, r: 0.045, zoom: 44, lean: [0.03, -0.05, 0.02] },
   music: { u: -0.073, v: 0.082, r: 0.03, turn: 135, steps: 11 },
@@ -41,12 +45,14 @@ export const THINGS = {
   view: { u: 0.0285, v: 0.284, r: 0.026 },
   full: { u: 0.0855, v: 0.284, r: 0.026 },
   gears: { p: [0.004, 0.66, -0.21], r: 0.06, zoom: 46, lean: [0, 0.02, 0.09] },
-  book: { p: [BOOK[0], BOOK[1] + 0.02, BOOK[2]], r: 0.09, zoom: 40, lean: [-0.08, -0.02, 0.02] },
+  book: { p: TRAY.book.p, r: 0.085, zoom: 40, lean: [-0.08, -0.02, 0.02] },
   // high up, so the hand has to come from further below, or it would hide them
   sky: { u: -0.082, v: 0.031, r: 0.026, turn: 58, steps: 3, from: [0.1, -0.17, 0.1], lean: [-0.03, -0.02, 0.05] },
   wipe: { u: 0.082, v: 0.031, r: 0.026, turn: 62, steps: 4, from: [0.08, -0.17, 0.1], lean: [-0.03, -0.02, 0.05] },
+  map: { p: TRAY.map.p, r: 0.085, zoom: 44, lean: [-0.05, -0.02, 0.03] },
 }
-export const NAMES = Object.keys(THINGS)
+export const NAMES = Object.keys(THINGS),
+  LIGHTS = NAMES.length + 1 // one for each, and the first for everything else
 for (const t of Object.values(THINGS)) {
   // where finger and thumb take it
   t.hold = t.p ? null : at(t.u + 0.005, t.v + 0.007, t.turn === undefined ? 0.008 : 0.013)
@@ -58,8 +64,12 @@ THINGS.key.hold = [KEY[0], KEY[1], KEY[2] + 0.03]
 THINGS.gears.hold = [0.004, 0.712, -0.214]
 THINGS.gears.from = [0.1, 0.06, 0.13]
 THINGS.key.from = [0.1, -0.08, 0.16]
-THINGS.book.from = [0.17, -0.05, 0.13]
-THINGS.book.hold = [BOOK[0] + 0.06, BOOK[1] + 0.03, BOOK[2]]
+// one takes them by the edge
+for (const n of ['book', 'map']) {
+  const { p, size } = TRAY[n]
+  THINGS[n].from = [0.17, -0.07, 0.13]
+  THINGS[n].hold = [p[0] + size[0] / 2, p[1] - 0.02, p[2] + 0.016]
+}
 const light = (name) => NAMES.indexOf(name) + 1 // 0 is the light behind everything else
 
 // ---------------------------------------------------------------- what stays where it is
@@ -147,26 +157,8 @@ export function console_(g) {
     1,
     [0, 1, 0],
   )
-  // the book of the car, in its tray
-  const B = (x, y) => [BOOK[0] + x, BOOK[1] + y * 0.86, BOOK[2] - y * 0.5]
-  box(g, BOOK[0] - 0.1, BOOK[0] + 0.1, BOOK[1] - 0.075, BOOK[1] - 0.045, BOOK[2] - 0.02, BOOK[2] + 0.055, 54, trim)
-  g.quad(
-    B(-0.062, -0.06),
-    B(0.062, -0.06),
-    B(0.062, 0.1),
-    B(-0.062, 0.1),
-    uv(640, 1424, 256, 330),
-    [FACE, 0, 1, light('book')],
-    [1, 1, 1],
-    1,
-    [0, 0.5, 0.86],
-  )
-  loft(
-    g,
-    [range(1, (k) => B(-0.062 + 0.124 * k, 0.1)), range(1, (k) => B(-0.062 + 0.124 * k, 0.1).map((v, i) => v - [0, 0.006, 0.01][i]))],
-    54,
-    { col: [0.4, 0.39, 0.36] },
-  )
+  // the tray the papers stand in
+  box(g, -0.41, -0.131, 0.75, 0.78, -0.43, -0.355, 54, trim)
 }
 
 const CAN = [-0.255, 0.9265, -0.655]
@@ -548,8 +540,8 @@ export class Panel {
     this.parts = parts
     this.base = { p: this.geo.attributes.position.array.slice(), n: this.geo.attributes.normal.array.slice() }
     this.to = {} // where each part wants to be: a turn (axis times angle) and a push
-    this.lights = new Array(16).fill(0)
-    this.want = new Array(16).fill(0)
+    this.lights = new Array(LIGHTS).fill(0)
+    this.want = new Array(LIGHTS).fill(0)
     const c = document.createElement('canvas')
     ;[c.width, c.height] = SHEET
     this.back = document.createElement('canvas') // what never changes
@@ -666,21 +658,6 @@ export class Panel {
     // a white dot for the pointers
     g.fillStyle = '#fff'
     g.fillRect(8, 1712, 24, 24)
-    // the book of the car
-    g.save()
-    g.translate(640, 1424)
-    g.fillStyle = '#d9dcd2'
-    g.fillRect(0, 0, 256, 330)
-    g.fillStyle = '#1d3f77'
-    g.fillRect(0, 0, 256, 92)
-    g.fillStyle = '#f2f4ee'
-    g.font = `700 37px JPSigns, "Noto Sans CJK JP", ${SANS}`
-    g.fillText('取扱説明書', 128, 48)
-    g.fillStyle = '#1d3f77'
-    g.font = `700 150px ${SANS}`
-    g.fillText('?', 128, 212)
-    g.fillRect(24, 304, 208, 4)
-    g.restore()
   }
 
   // The parts that change: s says what. { clock, music, tuned, name, gears, button: { draw }, on: { help: true, … } }

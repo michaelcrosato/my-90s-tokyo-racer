@@ -7,6 +7,7 @@ import { coupe, sedan, truck } from './cars.js'
 import { cabin, steering, HUB, TILT, RIM } from './cabin.js'
 import { Arms } from './arms.js'
 import { Panel } from './panel.js'
+import { Papers } from './papers.js'
 import { Sim, SLOTS, NOBODY, TABLE } from './sim.js'
 import { person } from './folk.js'
 import { FOLK } from './ways.js'
@@ -31,6 +32,7 @@ export async function start(canvas, opt = {}) {
     dynTex = new THREE.DataTexture(dyn, 8, TABLE, THREE.RGBAFormat, THREE.FloatType)
   dynTex.needsUpdate = true
   const panel = new Panel(),
+    papers = new Papers(net),
     sh = makeShading({
       lampTex: world.lampTex,
       cellTex: world.cellTex,
@@ -39,6 +41,7 @@ export async function start(canvas, opt = {}) {
       atlasTex: atlas,
       noiseTex: noiseTexture(),
       panelTex: panel.sheet,
+      paperTex: papers.sheet,
     }),
     scene = new THREE.Scene(),
     add = (g, m, o = {}) => {
@@ -59,6 +62,8 @@ export async function start(canvas, opt = {}) {
   add(wheelGeo, sh.cabin, { frustumCulled: false })
   const arms = new Arms(HUB, TILT, RIM)
   add(arms.geo, sh.cabin, { frustumCulled: false })
+  const sheet = add(papers.geo, sh.paper, { frustumCulled: false }),
+    closed = Object.entries(papers.cover).map(([name, g]) => [name, add(g, sh.paper, { frustumCulled: false })])
   const turnWheel = (a) => {
     const ca = Math.cos(a),
       sa = Math.sin(a),
@@ -137,8 +142,11 @@ export async function start(canvas, opt = {}) {
       // a moment worth finding again: it flashes a few times, stays a second, and is gone
       const m = sim.tape.flash,
         on = m && (sim.t - m.from > 1.5 || (sim.t - m.from) % 0.5 < 0.32)
+      // (whoever films a page of the book has switched it off, or it would be in the way)
       rec.stamp(
-        ['AM ' + d.getHours() + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()), 'OCT.18.1993'],
+        papers.open && papers.kind === 'book'
+          ? []
+          : ['AM ' + d.getHours() + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()), 'OCT.18.1993'],
         on && !rec.bare ? 'INDEX ' + two(m.no) : '',
       )
     }
@@ -185,7 +193,13 @@ export async function start(canvas, opt = {}) {
       can.step(dt)
       panel.step(dt, sh.u.glow.array)
       turnWheel(-sim.steer * 0.62)
-      arms.step(dt, -sim.steer * 0.62, sim.reach?.at, sim.reach?.twist, sim.reach?.near, sim.reach?.from)
+      papers.step(dt)
+      // whatever somebody has taken isn't on the dashboard any more. (At the very start the sheet is drawn too small to be seen, so that
+      // the graphics card knows it before somebody takes one.)
+      sheet.visible = !papers.gone || learn > 0
+      for (const [name, m] of closed) m.visible = papers.gone || papers.kind !== name
+      arms.step(dt, -sim.steer * 0.62, sim.reach?.at, sim.reach?.twist, sim.reach?.near, sim.reach?.from, sim.reach?.point)
+      sim.bones = papers.gone ? null : arms.bones
       // the seats are behind you until you turn round far enough
       back.visible = Math.abs(sim.op.ay) + Math.atan(rec.view(sim.fov)[0]) > 1.2 || Math.abs(sim.op.ap) > 0.3
       for (const [mesh, slot] of close) mesh.visible = dyn[(slot * 8 + 7) * 4] !== NOBODY
@@ -200,7 +214,7 @@ export async function start(canvas, opt = {}) {
       rec.shoot(sim, dt, open)
     },
     show = () => rec.show(canvas.width, canvas.height)
-  const D = { renderer, scene, net, world, sim, rec, sh, panel, roll, rain }
+  const D = { renderer, scene, net, world, sim, rec, sh, panel, papers, roll, rain }
   D.night = new Night(D)
   return Object.assign(D, { advance, shoot, show, size, stamp, clock })
 }

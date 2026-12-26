@@ -10,15 +10,17 @@ On [52in1](https://52in1.com/#/g/night-tape), alone or with friends, or open `de
 
 ### The dashboard is the menu
 
-![The cockpit in the garage before the engine starts: the radio, the dials and the switches in the middle, the key with its tag, and a gloved hand on the dial for the weather](docs/dashboard.jpg)
+![The cockpit in the garage before the engine starts: the radio, the dials and the switches in the middle, on their left the car's manual and a road map, on their right the key with its tag, and a gloved hand on the dial for the weather](docs/dashboard.jpg)
 
 You begin in the garage with the engine off, and what you see is what there is to set: the radio, a dial for the camera (camcorder, 16 mm film, none), one for the sound, one for how much the camera shakes, switches for help with driving, vibration, filming from the car behind and the full screen, and the gear lever. The radio's right knob tunes in a language, and the two small dials beside the clock are the weather and the wipers. The driver's hand shows where you are. Turn the key, the shutter goes up, the tape is wound on, and you are on the road.
 
-Pause, and the tape is held: the same dashboard is there. The car's book, on the left, says what every button does.
+Pause, and the tape is held: the same dashboard is there. Everything on it says which button does it, on whatever you have in your hands. On the left stand the car's papers: a booklet with all the buttons in it, and a road map.
 
 | | Keys and mouse | Controller | Touch |
 |---|---|---|---|
 | On the dashboard | arrows, Enter, Q and E to turn; or the mouse and its wheel | cross or stick, ✕, L1 and R1 to turn | tap; drag a dial |
+| The road map: take it, choose a place, go there, fold it up | N, arrows, Enter, Esc; or the mouse | ✕ on it, cross or stick, ✕, ○ | tap it, tap a sign, tap beside it |
+| The booklet: take it, turn a page, put it back | B, Q and E, Esc; or the mouse | ✕ on it, L1 and R1, ○ | tap it, swipe, tap beside it |
 | Steer, gas, brake | WASD or the arrows; Space brakes too | left stick, R2, L2 | left thumb, on the left side: sideways, up, down |
 | Turn your head, as far round as the rear window | drag with the mouse | right stick | right thumb, on the right side |
 | A gear down, a gear up. From then on you do the shifting | Q, E | L1, R1 | the lever |
@@ -53,7 +55,11 @@ The dial on the left of the clock decides: dry, changing, or rain, at once and a
 
 Where a road splits, **the left lane is the one that leaves**. Signs tell you 800 and 400 metres before, and once more over the split itself.
 
-Or open the car's book: on its second page is a road map. Press one of the signs on it, and the tape is wound on until you are there.
+Or take the road map off the dashboard:
+
+![Four pictures: a gloved hand at the folded road map beside the car's manual; the map on its way open; the open map under a small lamp, with a finger at the parking area and red rings round the roads of tonight; and the manual, open at the page with the buttons](docs/road-map.jpg)
+
+It unfolds in front of you. The driver's finger and the light of a small lamp go from place to place, and the video deck writes where they are. Say yes, and the tape is wound on until you are there; from the garage that begins with the key and the shutter, as always. A red dot is where you are, and what you have driven tonight has a ring of red pencil round it.
 
 ### The parking area
 
@@ -69,7 +75,7 @@ Nobody on this tape has a face. The camera puts blocks over every head, as telev
 
 ![Four pictures from the circuit: the hairpin in the rain under a floodlight mast, the pits with somebody bent over a blue coupe, the finishing straight with the board that shows the lap times, and the long straight as it gets light, with a hill with two peaks beside it](docs/circuit.jpg)
 
-An hour north of the city, out in the fields, there is a circuit of two kilometres: two straights and a knot of bends between them. It is modelled on [Tsukuba](https://en.wikipedia.org/wiki/Tsukuba_Circuit), where the tuning shops around Tokyo took their cars, but its name, its bends and its advertisements are made up. Pick it on the map in the car's book. Tonight somebody has rented it until sunrise.
+An hour north of the city, out in the fields, there is a circuit of two kilometres: two straights and a knot of bends between them. It is modelled on [Tsukuba](https://en.wikipedia.org/wiki/Tsukuba_Circuit), where the tuning shops around Tokyo took their cars, but its name, its bends and its advertisements are made up. Pick it on the road map. Tonight somebody has rented it until sunrise.
 
 Lamps on masts light the bends, the long straight is dark, and in the end the sky gets light beside the hill. The other coupe has come along, and four others go round as well as they can, one of them a taxi with the night off. It is no race: a board over the finishing straight says how long your last lap took and which was your best, and that is all.
 
@@ -77,7 +83,7 @@ There the car doesn't follow the road by itself, not even with keys or a thumb. 
 
 ### When nobody is there
 
-After ten seconds in the garage without a hand on anything, the tape plays by itself: sixteen scenes, from neon in the rain to the bridge in the morning. Any key, button, finger or a push of the mouse ends it, and nothing of yours has changed.
+After ten seconds in the garage without a hand on anything, the tape plays by itself: seventeen scenes, from neon in the rain to the bridge in the morning. Any key, button, finger or a push of the mouse ends it, and nothing of yours has changed.
 
 Every scene is one take, so they can be filmed one at a time. In the page's console, `attract.clips` lists their names, and `await attract.play('coffee')` plays one from its start until it is over. `?noui` at the end of the address leaves out everything the video deck writes; the camcorder's date stays, because it is part of the recording.
 
@@ -124,11 +130,13 @@ Commit `night-tape.html` together with the source it was built from.
 ## Where it stands
 
 - **Speed:** on an RTX 3060 Ti it held 60 pictures a second with all 16 exposures in each, at 7 to 9 ms a picture (2026-12-24). That was with one road, the old cars and a picture of 4:3. Drawn in software, a picture of the same shape takes about as long as before the garage and the dashboard came; one that fills a 16:9 window has a third more dots, and takes a third longer. Rain adds 6 to 9% on tape.
-- **On a phone:** on a Samsung Galaxy S25 it runs smoothly from 52in1, in the rain and at the parking area as well, and the touch controls work (2026-12-24 and 25).
+- **On a phone:** on a Samsung Galaxy S25 it runs smoothly from 52in1, in the rain, at the parking area and on the circuit as well, and the touch controls work (2026-12-24 and 25).
 - **On computers:** the owner and a friend have played it on two different ones, and with a controller (told on 2026-12-25).
+- **How it drives:** like Grand Torque, says the owner, on the phone and on a computer (2026-12-25). That was the idea.
 - **The parking area** costs less than the long tunnel does, measured in software: 650 to 780 ms for a picture that takes 670 to 720 on the loop and 850 in the tunnel. Everywhere else a picture costs what it did, and is the same to the dot, but for a few dozen of them.
 - **The circuit** costs less than the city, except along the pits, which cost about as much as the loop: 290 to 440 ms in software for a picture of its bends and straights, 595 to 630 along the boxes, 650 on the loop and 870 in the long tunnel.
-- **Not tried yet:** the circuit on anything but software; the way the car has driven since 2026-12-25, with modelled drivers only; the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
+- **The road map and the booklet** cost the road nothing: on it not a dot has changed. While one is open the night stands still.
+- **Not tried yet:** the road map and the booklet on anything but software; the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
 - **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: full daylight, and shadows.
 
 ## Whose work is inside

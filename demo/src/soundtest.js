@@ -48,8 +48,19 @@ window.hear = async (secs, o = {}) => {
   let demo = null
   if (o.clip) {
     rec.use = (device) => (o.device = device)
-    D.dash = { set: { music: 0 }, focus: none, turn: none, press: none, wake: none, words: () => [] }
-    // the dashboard does what the scene wants of it
+    // the dashboard does what the scene wants of it, and sounds like it
+    const say = (e) => sim.events.push(e)
+    let open = false
+    D.dash = {
+      set: { music: 0 },
+      focus: () => say(open ? 'slide' : 'tick'),
+      turn: () => say('notch'),
+      press: (n) => ((open = n === 'map'), say(open ? 'unfold' : 'click')),
+      tap: () => say('tap'),
+      clear: () => (open = false),
+      wake: none,
+      words: () => [],
+    }
     D.dash.apply = function () {
       rec.use(this.set.cam || 'tape')
       if (this.set.sky) sim.weather.turn(this.set.sky)
@@ -86,7 +97,7 @@ window.hear = async (secs, o = {}) => {
       car: o.car ?? 1,
       music: Number(now(o.radio) || 0),
       // o.wind: how much the tape is wound on, by the time, for the cuts of a film
-      wind: Math.max(Number(now(o.wind) || 0), night?.state === 'wind' ? rec.search : sim.lot.quick * 0.8),
+      wind: Math.max(Number(now(o.wind) || 0), night?.state === 'wind' ? rec.search : sim.yard.quick * 0.8),
       held: night?.state === 'held',
     })
   }

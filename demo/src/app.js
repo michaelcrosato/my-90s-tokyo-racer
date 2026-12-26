@@ -8,7 +8,8 @@ import { words, place, way, verdict, SIGNS } from './tape.js'
 import { joining, Together, Alone } from './together.js'
 import { Attract, NAMES, WAIT } from './attract.js'
 import { MORNING } from './night.js'
-import { chart, PLACES } from './chart.js'
+import { PLACES } from './chart.js'
+import { contents } from './manual.js'
 
 const $ = (s) => document.querySelector(s),
   q = new URLSearchParams(location.hash.slice(1)),
@@ -28,7 +29,7 @@ let D,
   shown = 0,
   since = 0,
   info = false,
-  paper = null, // what is held in front of the camera: the card of the tape, or the car's book
+  paper = null, // what is held in front of the camera: the card of the tape
   gpu = 0,
   busy = false,
   late = 0,
@@ -211,6 +212,7 @@ const pick = (i) => {
 }
 function eject() {
   if (others) return // that tape belongs to everybody
+  dash.stow(false)
   const past = shelf(),
     mine = D.sim.tape.card()
   cards = [...past, mine].slice(-12)
@@ -244,7 +246,6 @@ function hold(what) {
   cards.drove = D.night.state === 'drive'
   D.night.hold(true)
   if (what === 'tape') D.sim.events.push('play')
-  if (what === 'book') manual()
   paper = what
   dash.paper = true
   hands.clear()
@@ -304,8 +305,9 @@ const back = () => {
   return { clock: Math.max(0, o.clock), ...(there ? { S: o.S } : {}) }
 }
 
-// ---------------------------------------------------------------- the car's book: where to go, and what does what
-// The tape is wound on, and you are somewhere else. It takes as much of the night as it would have.
+// ---------------------------------------------------------------- where to go
+// Somebody has tapped on a place on the map. The tape is wound on, and you are there; it takes as much of the night as it would have.
+// From the garage the way there is the usual one: the key, the shutter, and only then the rest of it.
 const travel = (name) => {
   const { net, night, sim } = D,
     garage = night.state === 'garage',
@@ -315,66 +317,20 @@ const travel = (name) => {
     // out to the circuit it is the better part of an hour, and back again; but not so late that the night is over by then
     far = (r === net.circuit) !== (net.road(garage ? night.from.S : sim.me.s) === net.circuit),
     clock = now + (far ? Math.max(240, Math.min(55 * 60, MORNING - 25 * 60 - now)) : garage ? 0 : 240)
-  hold(null)
-  if (night.state === 'held') night.hold(false)
+  dash.stow(false)
+  if (!garage) night.hold(false)
   night.from = { S, clock }
+  if (garage) return key()
   awake()
-  night.wind(garage ? 1.9 : undefined)
+  night.wind()
 }
-const map = () => {
-  const { net, sim, night } = D
-  $('#map').hidden = !!others
-  if (others) return
-  $('#chart').replaceChildren(
-    chart(net, night.state === 'garage' ? night.from.S : sim.me.s, (name) => {
-      const b = tag('button', undefined, 'sign' + ({ park: ' p', circuit: ' c' }[name] || ''))
-      b.append(tag('span', SIGNS[name]), tag('small', t('road.' + name)))
-      b.onclick = () => travel(name)
-      return b
-    }),
-  )
-}
-const manual = () => {
-  map()
-  const touch = hands.last === 'touch',
-    pad = hands.last === 'pad',
-    rows = touch
-      ? []
-      : [
-          ['steer', 'steer'],
-          ['gas', 'gas'],
-          ['brake', 'brake'],
-          ['look', pad ? 'look' : 'mouse'],
-          ['down up', 'gears'],
-          ['auto', 'auto'],
-          ['speed', 'speed'],
-          ['cam', 'cam'],
-          ['view', 'view'],
-          ['radio', 'radio'],
-          ['wipe', 'wipe'],
-          ['hold', 'hold'],
-          ['tape', 'tape'],
-          ...(pad
-            ? []
-            : [
-                ['zoom', 'zoom'],
-                ['full', 'full'],
-              ]),
-        ]
-  $('#rows').replaceChildren(
-    ...rows.map(([a, id]) => {
-      const li = tag('li'),
-        k = tag('span')
-      for (const x of a.split(' ')) for (const s of [].concat(hands.label(x).split(/ (?=\S(?: |$))/))) k.append(tag('kbd', s), ' ')
-      li.append(k, tag('span', t('book.' + id)))
-      return li
-    }),
-  )
-  $('#notes').replaceChildren(
-    ...[...(touch ? ['touch.steer', 'touch.look', 'touch.dash'] : []), 'self', 'fork', 'park', 'circuit', 'rain', 'index'].map((id) =>
-      tag('p', t('book.' + id)),
-    ),
-  )
+// somebody turns the key
+const key = () => {
+  // on a phone every bit of the screen counts
+  if (hands.last === 'touch' && window.top === window && !document.fullscreenElement)
+    document.documentElement.requestFullscreen?.().catch(() => {})
+  awake()
+  D.night.key()
 }
 // the button that does it stands on each button of the page, if there is one in your hands
 const keysOn = (where) => {
@@ -384,7 +340,6 @@ const keysOn = (where) => {
   }
 }
 const words_ = () => {
-  document.documentElement.dataset.joined = /^(zh|hi|bn|ar)/.test(lang) ? '1' : ''
   for (const e of document.querySelectorAll('.paper')) e.dir = dir
   fillPage()
   $('#card h1').dir = 'ltr'
@@ -392,17 +347,6 @@ const words_ = () => {
 // Keys and buttons while there is something to read. Says whether it was meant for the paper.
 const reading = (code) => {
   const on = document.activeElement
-  if (paper === 'book') {
-    const signs = [...document.querySelectorAll('#chart .sign')],
-      i = signs.indexOf(on)
-    if (/^Arrow(Left|Right)$/.test(code) && signs.length) {
-      signs[i < 0 ? 0 : (i + (code === 'ArrowRight' ? 1 : -1) + signs.length) % signs.length].focus()
-      return true
-    }
-    if (/^(Enter|Space)$/.test(code) && i >= 0) return (on.click(), true)
-    if (/^(Escape|Enter|Space|KeyB)$/.test(code)) return (hold(null), true)
-    return false
-  }
   if (code === 'Escape' || code === 'KeyT') return (hold(null), true)
   if (code === 'KeyN') return (renew(), true)
   if (code === 'ArrowLeft' || code === 'ArrowRight') return (pick(open + (code === 'ArrowRight' ? 1 : -1)), true)
@@ -430,6 +374,7 @@ const titles = () => {
   if (paper || bare) lines = []
   else if (demo?.on) lines = demo.lines(DEMO[hands.last])
   else if (others?.words) lines = others.words.map((text, i) => ({ text, size: i ? 1 : 1.15 }))
+  else if (dash.sheet) lines = dash.words()
   else if (others) lines = n.state === 'held' ? dash.words() : []
   else if (n.state === 'garage') lines = [...(n.t < 4 ? big(t('deck.play') + ' ▶') : []), ...dash.words()]
   else if (n.state === 'start') lines = n.t > 1.4 ? hints() : []
@@ -439,9 +384,13 @@ const titles = () => {
   else if (D.sim.yard.rest?.t > 2.4 && D.sim.yard.rest.t < 9 && !D.sim.yard.rest.start)
     lines = ['rest.go', 'rest.wind'].map((h) => ({ text: t('hint.' + (hands.last === 'touch' ? 'touch.' : '') + h) }))
   else if (n.t < 2.4) lines = big(t('deck.play') + ' ▶')
-  D.rec.say(lines, { lang, dir })
+  D.rec.say(lines, { lang, dir, free: dash.free })
   // and for those who listen to a screen
-  const text = demo?.on ? t(DEMO[hands.last]) : n.driving && !D.sim.yard.rest ? '' : plain(lines.map((l) => l.text).join(' '))
+  const text = demo?.on
+    ? t(DEMO[hands.last])
+    : n.driving && !D.sim.yard.rest
+      ? ''
+      : plain(lines.map((l) => l.text).join(' ')) + ' ' + (paper ? '' : dash.printed)
   if (text !== titles.was) $('#say').textContent = titles.was = text
 }
 
@@ -488,7 +437,15 @@ function picture(now, el) {
   if (acc > T) acc = 0
   late += ((steps > 1 ? 1 : 0) - late) * 0.04
   if (hands.touch.size) moved = performance.now() // a hand that rests on something is somebody as well
-  if (!demo.on && !others && !paper && D.night.state === 'garage' && D.night.t > WAIT && performance.now() - moved > WAIT * 1000)
+  if (
+    !demo.on &&
+    !others &&
+    !paper &&
+    !dash.sheet &&
+    D.night.state === 'garage' &&
+    D.night.t > WAIT &&
+    performance.now() - moved > WAIT * 1000
+  )
     demo.loop()
   titles()
   const t0 = performance.now()
@@ -564,16 +521,11 @@ function loop(now) {
     inside: () => !!(others?.job?.it.looks || others?.job?.it.hold),
     full,
     eject,
-    book: () => hold('book'),
+    travel,
+    manual: (tall) => contents(hands.last, (a) => hands.label(a), t, tall),
     words: words_,
     shiver: () => hands.rumble(0.7, 0.5, 160),
-    start: () => {
-      // on a phone every bit of the screen counts
-      if (hands.last === 'touch' && window.top === window && !document.fullscreenElement)
-        document.documentElement.requestFullscreen?.().catch(() => {})
-      awake()
-      D.night.key()
-    },
+    start: key,
   })
   // their system asks for less movement: a cut instead of a tape wound on
   D.night.cut = dash.still
@@ -583,9 +535,8 @@ function loop(now) {
     night: D.night,
     awake: (touched) => touched && voice(),
     changed: () => {
-      dash.apply()
+      dash.changed()
       if (paper) keysOn('#' + paper)
-      if (paper === 'book') manual()
     },
     tape: () => (paper ? hold(null) : mode() === 'watch' ? null : eject()),
     paper: reading,
@@ -627,7 +578,6 @@ function loop(now) {
   }
   $('#in').onclick = () => hold(null)
   $('#new').onclick = renew
-  $('#shut').onclick = () => hold(null)
   // paper can be swiped away
   for (const e of document.querySelectorAll('.paper')) {
     let from = null
