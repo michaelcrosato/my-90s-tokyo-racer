@@ -3,12 +3,15 @@ import { Geo } from './world.js'
 import { lerp, range, box } from './shapes.js'
 import { chart, worn } from './chart.js'
 import { pages } from './manual.js'
+import { card, sides, shell } from './card.js'
+import { Cassette } from './cassette.js'
 import { NAMES, TRAY } from './panel.js'
 
-// The two papers in the car: a road map, and the book that came with it. They stand side by side on the dashboard until somebody
-// takes one. The map unfolds, the book opens, and both are held up under the lamp in the roof, where the one with the camera can read
-// them too. What is printed on them is drawn when it is needed (chart.js, manual.js). The places on the map and the corners of the
-// pages can be touched: dash.js moves the driver's finger from one to the next.
+// The papers in the car: a road map, the book that came with it, and the card that belongs to the tape. The first two stand side by side
+// on the dashboard until somebody takes one. The map unfolds, the book opens, and both are held up under the lamp in the roof, where the
+// one with the camera can read them too. The card comes with the tape when that is taken out (cassette.js). What is printed on them is
+// drawn when it is needed (chart.js, manual.js, card.js). The places on the map and the corners of the pages can be touched: dash.js
+// moves the driver's finger from one to the next.
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   soft = (x) => {
     const t = clamp(x, 0, 1)
@@ -24,9 +27,10 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   }
 
 // One picture holds whatever is open, and the two covers. A map for an upright window is narrower and leaves the right edge free, one
-// for a wide window the lower edge, so the covers have the corner that neither of them needs.
+// for a wide window the lower edge, so the covers have the corner that neither of them needs. The cassette has some of what is left.
 const SHEET = [1536, 1536],
   COVER = { map: [1040, 1088, 224, 448], book: [1268, 1088, 266, 344] },
+  LABEL = { wide: [8, 1092, 672, 442], tall: [1040, 4, 492, 324] },
   BLANK = [1300, 1460, 60, 50],
   // How big each of them is when it lies open, in metres, how it is folded, and how large it is printed.
   FORM = {
@@ -37,6 +41,10 @@ const SHEET = [1536, 1536],
     book: {
       wide: { size: [0.3, 0.2125], folds: [2, 1], px: [1536, 1088] },
       tall: { size: [0.16, 0.226], folds: [1, 1], px: [860, 1214] },
+    },
+    card: {
+      wide: { size: [0.15, 0.10625], folds: [2, 1], px: [1536, 1088] },
+      tall: { size: [0.08, 0.113], folds: [1, 1], px: [860, 1214] },
     },
   },
   // Where it is held: its middle, and where the camera leans to read it.
@@ -49,13 +57,20 @@ const SHEET = [1536, 1536],
       wide: { at: [-0.09, 0.935, -0.17], eye: [-0.06, 1.15, 0.08] },
       tall: { at: [-0.11, 0.935, -0.17], eye: [-0.1, 1.15, 0.1] },
     },
+    // (it is a small thing, so it is held close to the lens)
+    card: {
+      wide: { at: [-0.066, 1.024, -0.143], eye: [-0.055, 1.125, 0.075] },
+      tall: { at: [-0.05, 1.065, -0.158], eye: [-0.05, 1.125, -0.02] },
+    },
   },
   BASE = [-0.03, 1.125, -0.06], // where the camera is when it doesn't lean (sim.js)
   CELLS = 5, // in how many strips each panel of the paper bends
   PANELS = 13, // as many as the map has, and a leaf that is being turned
   OPENS = 0.62, // how long that takes, in seconds, and folding it up again
   SHUTS = 0.36,
-  TURNS = 0.42
+  TURNS = 0.42,
+  FLIPS = 0.34, // turning a card over, or taking another one
+  LONG = 0.095 // the cassette
 
 export class Papers {
   constructor(net) {
@@ -67,6 +82,8 @@ export class Papers {
     this.side = 1 // on which side of a wide picture it is held: -1 for the left, where one reads from right to left
     this.spots = [] // what can be touched on it
     this.still = false // open at once, without unfolding
+    this.tape = new Cassette()
+    this.over = 0 // a card that is being turned over, or changed for another one: from 1 to 0, and half way there it is printed again
     const c = (this.canvas = document.createElement('canvas'))
     ;[c.width, c.height] = SHEET
     const g = c.getContext('2d')
@@ -124,10 +141,21 @@ export class Papers {
     if (what === 'map') {
       this.spots = chart(g, { net: this.net, tall, ...o })
       worn(g, ...px, ...folds)
-    } else this.spots = pages(g, px, { tall, ...o })
+    } else if (what === 'book') this.spots = pages(g, px, { tall, ...o })
+    else {
+      this.spots = card(g, px, o.words, { tall, ...o })
+      const [x, y, w, h] = tall ? LABEL.tall : LABEL.wide
+      shell(g, [x, y, w, h], { ...o.label, dir: o.dir })
+      this.tape.label([x / SHEET[0], y / SHEET[1], (x + w) / SHEET[0], (y + h) / SHEET[1]], w / LONG)
+    }
     g.restore()
     this.sheet.needsUpdate = true
     if (was !== [what, tall].join()) this.lay()
+  }
+
+  // how a card is laid out: which moments go on which of its sides. words: what is on it, or null for a blank one
+  plan(words, tall, o) {
+    return sides(this.canvas.getContext('2d'), FORM.card[tall ? 'tall' : 'wide'].px, words, { tall, ...o })
   }
 
   // ---------------------------------------------------------------- where it is
@@ -152,7 +180,7 @@ export class Papers {
         ),
       ),
       y0 = cross(z, x0),
-      a = this.kind === 'map' ? 0.02 : -0.026,
+      a = { map: 0.02, book: -0.026, card: -0.018 }[this.kind],
       x = add(
         x0.map((v) => v * Math.cos(a)),
         y0,
@@ -177,6 +205,14 @@ export class Papers {
       if (row === 0) return [x, -t, z + t * 0.05]
       const down = lerp(Math.PI * 0.97, 0.085, soft((p - 0.25) / 0.75))
       return [x, -t * Math.cos(down) - 0 * z, z * Math.cos(down * 0.5) + t * Math.sin(down) + 0.001]
+    }
+    if (this.kind === 'card') {
+      // stiff, with one fold in the middle that never quite lies flat again
+      if (n === 1) return [(a - 0.5) * w, (0.5 - b) * h, 0.0022 * Math.sin(a * Math.PI)]
+      const t = (a - 0.5) * w,
+        turn = t > 0 || col ? lerp(Math.PI * 0.99, 0.1, soft(p)) : 0.1,
+        l = Math.abs(t)
+      return [Math.sign(col - 0.5) * l * Math.cos(turn), (0.5 - b) * h, l * Math.sin(turn) + 0.0012 * Math.sin((l / w) * 2 * Math.PI)]
     }
     if (n === 1) return [(a - 0.5) * w, (0.5 - b) * h, 0.012 * Math.sin(a * Math.PI) * p - 0.01 * (1 - p)]
     // a book: the pages rise out of the middle and lie down towards their edges
@@ -218,7 +254,7 @@ export class Papers {
     const { at, eye } = this.held,
       [w, h] = this.form.size,
       wide = clamp((a - 1.4) / 0.25, 0, 1),
-      room = lerp(a < 1 ? 0.7 : 0.74, 0.95, wide), // how much of the height it may have
+      room = lerp(a < 1 ? 0.7 : this.kind === 'card' ? 0.69 : 0.74, 0.95, wide), // how much of the height it may have
       // what one sees through that lens in the middle of each edge
       sees = (fov) => [rec.ray(1, 0.5, fov)[0], rec.ray(0.5, 0, fov)[1]],
       q = sub(at, eye)
@@ -226,7 +262,9 @@ export class Papers {
       r,
       f,
       fov,
-      free
+      free,
+      held,
+      brow // where the upper edge of the paper is in the picture
     for (let i = 0; i < 6; i++) {
       f = unit(sub(to, eye))
       r = unit(cross(f, [0, 1, 0]))
@@ -239,18 +277,31 @@ export class Papers {
       for (let k = 0; k < 18; k++) {
         fov = (lo + hi) / 2
         const [x, y] = sees(fov)
-        if (Math.max(hw / (x * lerp(0.975, 0.7, wide)), hh / (y * room)) > 1) lo = fov
+        if (Math.max(hw / (x * lerp(0.975, this.kind === 'card' ? 0.61 : 0.7, wide)), hh / (y * room)) > 1) lo = fov
         else hi = fov
       }
       // it lies off the middle of the picture, so the camera looks past it by as much
       const [x, y] = sees(hi),
-        dx = Math.min(0.3, Math.max(0, x * 0.985 - hw)) * wide * this.side,
+        dx = Math.min(0.3, Math.max(0, x * (this.kind === 'card' ? 0.955 : 0.985) - hw)) * wide * this.side,
         dy = Math.max(0, y * (a < 1 ? 0.62 : 0.965) - hh) * (1 - wide)
       to = add(add(at, r, -dx * deep), u, dy * deep)
       free = lerp(1, (x + Math.abs(dx) - hw) / (2 * x), Math.min(1, wide * 2)) // how much of the width there is beside it
+      brow = 0.5 - (hh - dy) / (2 * y)
+    }
+    if (this.kind === 'card') {
+      // the hand with the tape is below the words, or beside them if they stand above the card
+      const up = cross(r, f),
+        above = wide < 0.5,
+        share = above ? Math.min(0.3, (1.1 * brow) / a) : Math.min(0.215, free * 0.68),
+        u = above ? 0.5 + 0.335 * this.side : this.side > 0 ? free * 0.5 : 1 - free * 0.5,
+        [x, y] = rec.ray(u, above ? Math.max(0.1, brow * 0.56) : 0.665, fov),
+        deep = clamp(LONG / (share * 2 * sees(fov)[0]), 0.26, 0.56)
+      free = above ? 0.69 : free - 0.012 // (it sways a little)
+      held = { c: add(add(add(eye, f, deep), r, x * deep), up, y * deep), eye, u: up }
     }
     this.lies = null
-    this.seen = { key, free, at: to, zoom: fov, lean: sub(eye, BASE), foc: dot(q, f) - 0.004, r, f }
+    // (whoever films holds the card as well, so the two of them hardly sway against each other)
+    this.seen = { key, free, at: to, zoom: fov, lean: sub(eye, BASE), foc: dot(q, f) - 0.004, r, f, held, sway: held ? 0.22 : 1 }
     if (this.p > 0) this.lay() // the window has another shape now
     return this.seen
   }
@@ -258,9 +309,19 @@ export class Papers {
   // ---------------------------------------------------------------- taking it, and putting it back
   show() {
     this.open = true
+    if (this.kind === 'card') this.tape.take()
   }
   hide() {
     this.open = false
+    this.tape.back()
+  }
+  // A card is turned over (with another: changed for the one of another tape). print: draws what comes then, once the old one is out of
+  // sight. Whoever is quicker than that sees only the last one of them.
+  flip(by, print, another = false) {
+    if (this.still || this.p < 0.5) return print()
+    this.over = this.over > 0.5 ? this.over : 1 - this.over
+    Object.assign(this, { way: by, next: print, another })
+    if (another) this.tape.change()
   }
   // turns a page: by is 1 for the next one, -1 for the one before
   turn(by) {
@@ -273,19 +334,29 @@ export class Papers {
   }
   drop() {
     this.open = false
-    this.p = 0
+    this.p = this.over = 0
+    this.tape.drop()
   }
+  // says what one hears of the tape
   step(dt) {
-    if (!this.kind) return
-    const was = [this.p, this.leaf].join()
+    if (!this.kind) return null
+    const was = [this.p, this.leaf, this.over].join()
     this.p = clamp(this.p + (this.open ? dt / OPENS : -dt / SHUTS), 0, 1)
     this.leaf = Math.max(0, this.leaf - dt / TURNS)
+    this.over = Math.max(0, this.over - dt / FLIPS)
     if (this.still) {
       // (whoever has asked for less movement)
       this.p = this.open ? 1 : 0
-      this.leaf = 0
+      this.leaf = this.over = 0
     }
-    if (was !== [this.p, this.leaf].join()) this.lay()
+    if (this.next && this.over <= 0.5) {
+      const print = this.next
+      this.next = null
+      if (this.open && this.kind === 'card') print()
+    }
+    if (was !== [this.p, this.leaf, this.over].join()) this.lay()
+    this.tape.still = this.still
+    return this.tape.step(dt, this.kind === 'card' && this.seen?.held)
   }
   // puts every corner of the sheet where it is now
   lay() {
@@ -303,18 +374,32 @@ export class Papers {
       F = this.frame,
       T = TRAY[this.kind],
       mix = (a, b) => unit(a.map((v, i) => lerp(v, b[i], e))),
-      z = mix(T.n, F.z),
-      x = unit(
+      z0 = mix(T.n, F.z),
+      x0 = unit(
         sub(
           mix([1, 0, 0], F.x),
-          z.map((v) => v * dot(z, mix([1, 0, 0], F.x))),
+          z0.map((v) => v * dot(z0, mix([1, 0, 0], F.x))),
         ),
       ),
-      y = cross(z, x),
+      y = cross(z0, x0),
+      // Turned over it goes round once, but with a new print from the moment one sees only its edge. Another one comes from below, where
+      // the first one has gone.
+      q = 1 - this.over,
+      a = this.over && !this.another ? Math.PI * (q < 0.5 ? soft(q * 2) / 2 : soft(q * 2 - 1) / 2 - 0.5) * -this.way : 0,
+      x = add(
+        x0.map((v) => v * Math.cos(a)),
+        z0,
+        Math.sin(a),
+      ),
+      z = cross(x, y),
       c = add(
-        T.p.map((v, i) => lerp(v, F.c[i], e)),
-        [0, 0.35, 1],
-        0.05 * Math.sin(Math.PI * e),
+        add(
+          T.p.map((v, i) => lerp(v, F.c[i], e)),
+          [0, 0.35, 1],
+          0.05 * Math.sin(Math.PI * e),
+        ),
+        y,
+        this.over && this.another ? -1.25 * size[1] * soft(1 - Math.abs(q - 0.5) * 2) : 0,
       ),
       out = (q) => add(add(add(c, x, q[0]), y, q[1]), z, q[2]),
       E = 0.004,

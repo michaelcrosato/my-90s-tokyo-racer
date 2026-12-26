@@ -26,7 +26,8 @@ Pause, and the tape is held: the same dashboard is there. Everything on it says 
 | A gear down, a gear up. From then on you do the shifting | Q, E | L1, R1 | the lever |
 | Let the gearbox do it again | G | cross down | the lever |
 | Pause, with the dashboard | Esc or P | Options | tap the dashboard |
-| Take the tape out, and put it back | T | Create | ⏏ on the radio |
+| The tape: take it out, turn its card over or go to another tape, put it back in | T, Q and E, Enter; or the mouse | Create, L1 and R1, ✕ | tap ⏏ on the radio, swipe the card, tap the tape |
+| A new tape, and another night | N, while the tape is out | △, while the tape is out | the tape after tonight's |
 | Radio | R | cross up | the radio |
 | Wipers: off, by themselves, slow, fast | X | press the right stick | the dial on the right of the clock |
 | Camcorder, 16 mm film, no camera | 1, 2, 3 | □ goes round | the left dial |
@@ -83,13 +84,19 @@ There the car doesn't follow the road by itself, not even with keys or a thumb. 
 
 ### When nobody is there
 
-After ten seconds in the garage without a hand on anything, the tape plays by itself: seventeen scenes, from neon in the rain to the bridge in the morning. Any key, button, finger or a push of the mouse ends it, and nothing of yours has changed.
+After ten seconds in the garage without a hand on anything, the tape plays by itself: eighteen scenes, from neon in the rain to the bridge in the morning, and at the end the tape comes out. Any key, button, finger or a push of the mouse ends it, and nothing of yours has changed.
 
 Every scene is one take, so they can be filmed one at a time. In the page's console, `attract.clips` lists their names, and `await attract.play('coffee')` plays one from its start until it is over. `?noui` at the end of the address leaves out everything the video deck writes; the camcorder's date stays, because it is part of the recording.
 
 ### What the tape is for
 
-Nobody keeps a score while you drive. When something is worth finding again, quiet or loud, the camcorder flashes an index mark and moves on. Take the tape out and it is all on the card in the box, in a line each and in your language: room you made for a taxi, a tunnel on one breath, a slide you caught, a wall you didn't, a coffee through the window, a lap that was quicker than the last, wipers nobody had told that the rain was over. Doing something new counts for more than doing it again, and both ways of driving make a good tape. The road notices as well: people thank you or use their horn, and the other coupe that is out tonight settles down next to you, or decides it has seen enough.
+Nobody keeps a score while you drive. When something is worth finding again, quiet or loud, the camcorder flashes an index mark and moves on. What it was about is only read once the tape is out:
+
+![Four pictures: the driver's gloved hand holds out a cassette, tape no. 3, and next to it is its card, with the roads of the night as stickers, a ring of coffee and the first moments, written by hand; the other side of that card; tape no. 2, an earlier night; and a new tape with an empty card](docs/tape.jpg)
+
+The driver takes it out of its slot and holds it up, and beside it is the card that belongs to it, written by hand by whoever films. On its front are the roads of the night, how far it was, how quiet and how loud, counted in fives the way they do it in Japan, and one last word. Then come the moments, in a line each and in your language: room you made for a taxi, a tunnel on one breath, a slide you caught, a wall you didn't, a coffee through the window, a lap that was quicker than the last, wipers nobody had told that the rain was over. If the coffee went over that night, one can see it.
+
+There is one way through all of them: before tonight's tape lie the earlier ones, and after it a new one. Put that in, and tonight's goes on the shelf and another night begins. Doing something new counts for more than doing it again, and both ways of driving make a good tape. The road notices as well: people thank you or use their horn, and the other coupe that is out tonight settles down next to you, or decides it has seen enough.
 
 ### With others
 
@@ -135,8 +142,8 @@ Commit `night-tape.html` together with the source it was built from.
 - **How it drives:** like Grand Torque, says the owner, on the phone and on a computer (2026-12-25). That was the idea.
 - **The parking area** costs less than the long tunnel does, measured in software: 650 to 780 ms for a picture that takes 670 to 720 on the loop and 850 in the tunnel. Everywhere else a picture costs what it did, and is the same to the dot, but for a few dozen of them.
 - **The circuit** costs less than the city, except along the pits, which cost about as much as the loop: 290 to 440 ms in software for a picture of its bends and straights, 595 to 630 along the boxes, 650 on the loop and 870 in the long tunnel.
-- **The road map and the booklet** cost the road nothing: on it not a dot has changed. While one is open the night stands still.
-- **Not tried yet:** the road map and the booklet on anything but software; the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
+- **The road map, the booklet and the card of the tape** cost the road nothing: on it not a dot has changed. While one is open the night stands still.
+- **Not tried yet:** the road map, the booklet and the tape in the driver's hand on anything but software; the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
 - **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: full daylight, and shadows.
 
 ## Whose work is inside

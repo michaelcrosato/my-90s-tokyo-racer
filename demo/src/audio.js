@@ -664,6 +664,28 @@ export class Sound {
       })
     }
   }
+  // the little motor that carries a tape in and out: how high it hums, from and to
+  carry(at, from, to, len, vol) {
+    const { c: C, g, f } = this,
+      t = C.currentTime + at,
+      e = g(0, this.bus)
+    for (const [k, type, much] of [
+      [1, 'sawtooth', 1],
+      [6.02, 'square', 0.16], // its gears
+    ]) {
+      const o = C.createOscillator()
+      o.type = type
+      o.frequency.setValueAtTime(from * k, t)
+      o.frequency.linearRampToValueAtTime(to * k, t + len)
+      o.connect(g(much, f('lowpass', 1500, 0.9, e)))
+      o.start(t)
+      o.stop(t + len + 0.06)
+    }
+    e.gain.setValueAtTime(0, t)
+    e.gain.linearRampToValueAtTime(vol, t + 0.03)
+    e.gain.setValueAtTime(vol, t + len - 0.03)
+    e.gain.linearRampToValueAtTime(0, t + len + 0.03)
+  }
   clunk(k = 1) {
     for (const [at, hz, vol] of [
       [0, 900, 0.5],
@@ -790,6 +812,26 @@ export class Sound {
       else if (e === 'tap') {
         this.hit({ hz: 480, type: 'bandpass', q: 1, vol: 0.55, len: 0.035 })
         this.hit({ hz: 3300, type: 'bandpass', vol: 0.12, len: 0.02 })
+      } else if (e === 'eject') {
+        // the lock lets go, the tape comes out, and stops with a click
+        this.hit({ hz: 520, type: 'bandpass', q: 1.2, vol: 0.62, len: 0.06 })
+        this.hit({ at: 0.035, hz: 2300, type: 'bandpass', q: 1.6, vol: 0.2, len: 0.03 })
+        this.carry(0.05, 150, 205, 0.24, 0.05)
+        this.hit({ at: 0.31, hz: 1250, type: 'bandpass', q: 1.8, vol: 0.34, len: 0.04 })
+        this.hit({ at: 0.4, hz: 3300, type: 'bandpass', q: 1.2, vol: 0.1, len: 0.03 }) // a hand on plastic
+      } else if (e === 'insert') {
+        this.hit({ hz: 2100, to: 1300, type: 'bandpass', q: 0.9, vol: 0.2, len: 0.13, rise: 0.05 })
+        this.carry(0.1, 215, 140, 0.2, 0.05)
+        this.hit({ at: 0.3, hz: 240, vol: 0.62, len: 0.08 })
+        this.hit({ at: 0.31, hz: 950, type: 'bandpass', q: 1.3, vol: 0.44, len: 0.06 })
+        this.hit({ at: 0.45, hz: 1700, type: 'bandpass', q: 1.6, vol: 0.15, len: 0.03 })
+      } else if (e === 'swap') {
+        // one is put down, another one taken: two cases knock against each other
+        this.rustle(0.14, 0.4, 3)
+        this.hit({ at: 0.13, hz: 1500, type: 'bandpass', q: 2.2, vol: 0.55, len: 0.035 })
+        this.hit({ at: 0.17, hz: 2700, type: 'bandpass', q: 2.4, vol: 0.34, len: 0.025 })
+        this.hit({ at: 0.24, hz: 1900, type: 'bandpass', q: 2.2, vol: 0.28, len: 0.03 })
+        this.rustle(0.3, 0.35, 5)
       } else if (e === 'wind' || e === 'play' || e === 'held') this.clunk(e === 'held' ? 0.6 : 0.9)
       else if (e === 'off') {
         // the last two turns of an engine

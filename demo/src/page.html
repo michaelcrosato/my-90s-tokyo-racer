@@ -19,46 +19,13 @@
   #msg { position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; gap: 10px; padding: 24px; background: #0b0b0b }
   #msg h1 { font-size: 26px; font-weight: 600; margin: 0; text-wrap: balance } #msg p { margin: 0; max-width: 46ch; color: #cfcbc1 }
   #load { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; color: #cfcbc1; pointer-events: none }
-  button { font: inherit; color: inherit; background: rgba(12,12,12,.84); border: 1px solid rgba(233,230,223,.34); border-radius: 6px; padding: 9px 15px; min-height: 44px; cursor: pointer }
-  button:hover { background: rgba(40,38,34,.92) } button:focus-visible { outline: 2px solid #ffb347; outline-offset: 2px }
-  kbd { display: inline-block; min-width: 1.75em; padding: 1px 6px; border: 1px solid currentColor; border-radius: 5px; font: 600 .82em/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif; text-align: center; opacity: .8 }
-  button kbd { margin-inline-start: 9px }
-  .paper { position: fixed; inset: 0; overflow: auto; display: grid; align-content: safe center; justify-items: center; gap: 16px; padding: calc(20px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); background: radial-gradient(80% 80% at 50% 45%, rgba(0,0,0,.12), rgba(0,0,0,.62)) }
-  .sheet { width: min(660px, 100%); background: #efe8d6; color: #20202a; border-radius: 3px; padding: 18px 24px 20px; box-shadow: 0 2px 0 #c9c0a8, 0 18px 50px rgba(0,0,0,.55) }
-  .sheet header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 9px; border-bottom: 3px solid #b3261e; font-size: 13px; color: #6a6353 }
-  .sheet h1 { margin: 0; font-size: 21px; letter-spacing: .1em; color: #20202a }
-  .pen { font-family: "Bradley Hand", "Segoe Print", "Noteworthy", "Chalkboard SE", "Comic Neue", "Comic Sans MS", cursive; color: #1f2f8a }
-  #way span { display: inline-block; white-space: nowrap; margin-inline-end: .45em } #way { margin: 12px 0 2px; font-size: 19px; font-family: JPSigns, "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif; color: #1f2f8a } #way small { font-size: 13px; color: #6a6353; margin-inline-start: 5px }
-  #far { margin: 0 0 8px; font-size: 14px; color: #6a6353 }
-  #list { list-style: none; margin: 0; padding: 0; font-size: 16px; line-height: 1.35 }
-  #list li { display: grid; grid-template-columns: 2.1em 3.4em 1fr; gap: 4px; padding: 5px 0; border-bottom: 1px solid #cfc6ae } #list b { font: 700 13px/1.6 "Courier New", monospace; color: #b3261e } #list time { font: 13px/1.6 "Courier New", monospace; color: #6a6353 }
-  #list small { display: inline-block; margin-inline-start: .6em; font: 12.5px/1.4 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #7d7562 }
-  #tally { display: flex; flex-wrap: wrap; gap: 6px 30px; margin: 13px 0 0; font-size: 14px; color: #6a6353 } #tally span { display: inline-flex; align-items: center; gap: 5px } #tally svg { width: 19px; height: 19px; stroke: #1f2f8a; stroke-width: 2; stroke-linecap: round; fill: none }
-  #word { margin: 12px 0 0; font-size: 19px }
-  .do { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center }
-  #shelf { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin: 0; padding: 0; max-width: 660px }
-  #shelf button { min-height: 32px; padding: 5px 11px 5px 9px; font-size: 13px; background: #14141a; border: 0; border-inline-start: 5px solid #b3261e; border-radius: 2px; color: #dcd6c6 } #shelf button[aria-pressed=true] { background: #efe8d6; color: #20202a }
   [hidden] { display: none !important }
-  @media (max-width: 480px) { .sheet { padding: 14px 15px 16px } #list { font-size: 15px } }
-  @media (max-height: 460px) { .paper { align-content: start } }
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="c"></canvas></div>
 <p id="load" data-line="load">Loading the tape…</p>
 <p id="info" hidden></p>
-<div id="tape" class="paper" role="dialog" aria-modal="true" aria-labelledby="no" hidden>
-  <section id="card" class="sheet">
-    <header><h1>NIGHT TAPE</h1><span id="no"></span></header>
-    <p id="way"></p>
-    <p id="far"></p>
-    <ol id="list" class="pen"></ol>
-    <p id="tally"></p>
-    <p id="word" class="pen"></p>
-  </section>
-  <div class="do"><button id="in" class="first" data-key="ok"><span data-line="card.in">Put it back in</span></button><button id="new" data-key="fresh"><span data-line="card.new">Start a new tape</span></button></div>
-  <ul id="shelf"></ul>
-</div>
 <div id="msg" hidden></div>
 <p id="say" aria-live="polite"></p>
 <i id="safe"></i>

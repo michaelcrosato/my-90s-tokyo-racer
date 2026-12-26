@@ -1,11 +1,11 @@
 // Tries every control in the built page, with a stand-in controller, real keys, a mouse and fingers: node tools/controls.mjs
 // Nothing is drawn for it, so it needs no graphics card. It also takes the tape out, and looks at the words in three test languages.
-// It has parts, and runs them at the same time, each in a browser of its own. The name of one runs only that: hands, places, papers or
-// words. SAY=1 tells every step as it goes.
+// It has parts, and runs them at the same time, each in a browser of its own. The name of one runs only that: hands, places, papers,
+// tapes or words. SAY=1 tells every step as it goes.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { open } from './browser.mjs'
-const PARTS = ['hands', 'places', 'papers', 'words'],
+const PARTS = ['hands', 'places', 'papers', 'tapes', 'words'],
   part = process.argv[2]
 if (!PARTS.includes(part)) {
   const all = await Promise.all(
@@ -111,7 +111,6 @@ const S = (f, a) => p.evaluate(f, a),
   at = () => S(() => D.dash.at),
   state = () => S(() => D.night.state),
   said = () => S(() => document.querySelector('#say').textContent),
-  hidden = (id) => S((id) => document.querySelector(id).hidden, id),
   has = (f) => S(f)
 
 // where a thing is in the picture, as a player would look for it
@@ -126,6 +125,15 @@ const spot = (n) =>
       }
     return null
   }, n)
+// the same, once the camera has got there: on a slow machine that takes a while
+const found = async (n) => {
+  for (let i = 0; i < 60; i++) {
+    const q = await spot(n)
+    if (q) return q
+    await wait(100)
+  }
+  return null
+}
 const taken = () => S(() => D.dash.sheet),
   leaf = () => S(() => D.dash.leaf)
 const cdp = await p.context().newCDPSession(p),
@@ -267,20 +275,7 @@ const parts = {
     await push(8, 0)
     await push(9, 0)
     await wait(100)
-    ok('Create and Options together belong to the hub', (await state()) === 'drive' && (await hidden('#tape')))
-    await S(() => {
-      D.sim.tape.mark('slide', 1, { n: 4 })
-      D.sim.tape.write(D.sim.tape.waiting)
-    })
-    await press(8, 150)
-    ok(
-      'Create: the tape comes out, with something on it',
-      !(await hidden('#tape')) &&
-        (await has(() => document.querySelectorAll('#list li').length > 0 && document.querySelector('#word').textContent.length > 5)),
-    )
-    ok('its buttons say which button', await has(() => document.querySelector('#in kbd').textContent === '✕'))
-    await press(0, 150)
-    ok('✕: back in, and on', (await state()) === 'drive' && (await hidden('#tape')))
+    ok('Create and Options together belong to the hub', (await state()) === 'drive' && (await taken()) === null)
     ok('nothing piles up while the browser keeps the sound off', await has(() => window.early === 0), await S(() => window.early))
     await S(() => (window.deaf = false))
     // ---- keys
@@ -386,10 +381,11 @@ const parts = {
     })
     await p.mouse.click(...(await spot('eject')))
     await wait(150)
-    ok('eject: the card', !(await hidden('#tape')))
-    await p.click('#new')
-    await wait(200)
-    ok('a new tape: the garage again', (await state()) === 'garage')
+    ok('eject: the card of the tape', (await taken()) === 'card')
+    await p.keyboard.press('n')
+    ok('a new tape: the garage again', (await until(() => D.night.state === 'garage')) && (await taken()) === null)
+    await until(() => !D.papers.tape.seen)
+    await wait(1400)
     await p.mouse.click(...(await spot('key')))
     await wait(100)
     ok('a click on the key: off it goes', (await state()) === 'start')
@@ -768,6 +764,245 @@ const parts = {
     ok('a tap beside it puts it back', (await taken()) === null)
     await p.setViewportSize({ width: 1200, height: 675 })
   },
+  async tapes() {
+    // ---- two tapes on the shelf, from before they were numbered, and a third one in the camera, with a lot on it
+    const old = (word, n) => ({
+        ...{ km: 12.4, minutes: 8, top: 120, quiet: 6, loud: 2, way: ['loop', 'bay'], word },
+        marks: Array.from({ length: n }, (_, i) => ({ no: i + 1, clock: 60 * i, t: 60 * i, id: 'tunnel.one', kind: 'tunnel', at: 'long' })),
+      }),
+      fresh = async (hash = '#n=2&road', shelf = [old('quiet', 3), old('wild', 2)]) => {
+        await load('', '#n=2')
+        await S((a) => {
+          localStorage.setItem('night-tape.shelf', JSON.stringify(a))
+          localStorage.removeItem('night-tape.tape')
+        }, shelf)
+        await load('', hash)
+        await S(() => {
+          const T = D.sim.tape,
+            ids = [
+              'pass.many',
+              'bend.one',
+              'bridge.one',
+              'beside.one',
+              'shift',
+              'coffee.one',
+              'patrol.one',
+              'convoy',
+              'red',
+              'rain.one',
+              'taxi',
+              'dawn',
+            ],
+            marks = ids.map((id, i) => ({
+              id,
+              kind: id.split('.')[0],
+              side: 'quiet',
+              at: 'park',
+              v: 1,
+              no: i + 1,
+              t: 60 * i,
+              clock: 60 * i,
+              n: 3,
+            }))
+          T.unpack({ ...T.pack(), t: 900, m: 21000, marks, sum: { quiet: 4, loud: 3, cost: 0, way: 1 }, roads: ['loop', 'bay', 'park'] })
+        })
+      },
+      reel = () => S(() => [D.dash.tapes[D.dash.reel]?.no, D.dash.leaf].join('/')),
+      out = () => until(() => D.dash.sheet === 'card' && D.papers.p === 1 && D.papers.tape.q === 1),
+      back = () => until(() => D.dash.sheet === null && !D.papers.tape.seen)
+    await fresh()
+    await wait(80)
+    await press(8)
+    ok('Create: the tape is held, and comes out', (await taken()) === 'card' && (await state()) === 'held')
+    ok('it is in the hand, and its card is open', await out())
+    ok('the deck says which button does what', /^L1 No\. 3 R1 ✕ Put it back △ Start a new tape/.test(await said()), await said())
+    ok(
+      'its card can be read to you',
+      /Inner Loop\. Bayshore\. Parking area\. 21 km .*01, 2:47, At the parking area, Passed 3 cars/.test(await said()),
+      await said(),
+    )
+    await wait(700)
+    const [x, y] = (await found('tape')) || []
+    ok('hand and tape are beside the card', x < 1200 * 0.32 && y > 675 * 0.4, x + ', ' + y)
+    await press(5)
+    ok(
+      'R1: the other side',
+      (await reel()) === '3/1' && /No\. 3 .*, It got light\./.test(await said()),
+      (await reel()) + ' ' + (await said()),
+    )
+    await press(5)
+    await wait(400)
+    ok(
+      'R1 again: a new one, with nothing on it',
+      (await reel()) === '4/0' && /^L1 No\. 4 R1 ✕ Start a new tape/.test(await said()),
+      await said(),
+    )
+    await press(5)
+    ok('there it ends', (await reel()) === '4/0')
+    await stick(-0.9, 0, 0, 0)
+    await wait(80)
+    await stick(0, 0, 0, 0)
+    ok('the stick goes back as well', (await reel()) === '3/0')
+    await press(4)
+    ok(
+      'L1: an earlier one',
+      (await reel()) === '2/0' && /✕ Back to No\.\s3.*Nobody else gets to see this one/.test(await said()),
+      await said(),
+    )
+    await press(12)
+    ok('cross up: and the one before', (await reel()) === '1/0')
+    await press(4)
+    ok('that was the first', (await reel()) === '1/0')
+    await wait(400)
+    await press(0)
+    ok("✕: back to tonight's", (await reel()) === '3/0' && (await taken()) === 'card')
+    await press(5)
+    await press(2)
+    ok(
+      '□ is another camera, and the card stays as it is',
+      (await has(() => D.dash.set.cam === 'film')) && (await reel()) === '3/1',
+      await reel(),
+    )
+    await press(2)
+    await press(2)
+    await wait(400)
+    await press(0)
+    ok('✕: back in it goes', (await taken()) === null && (await state()) === 'held')
+    ok('and when it is in, you drive on', (await until(() => D.night.state === 'drive', 3000)) && (await back()))
+    for (const [what, i] of [
+      ['○', 1],
+      ['Create', 8],
+      ['Options', 9],
+    ]) {
+      await press(8)
+      await out()
+      await press(i)
+      ok(`${what} does that as well`, (await taken()) === null && (await until(() => D.night.state === 'drive', 3000)) && (await back()))
+    }
+    await press(8)
+    await out()
+    await press(0)
+    await press(0)
+    ok('✕ twice, for whoever is in a hurry: on at once', (await state()) === 'drive' && (await taken()) === null)
+    await back()
+    await press(8)
+    await out()
+    await press(6)
+    ok(
+      'L2: the map instead, and the tape goes in',
+      (await taken()) === 'map' && (await until(() => !D.papers.tape.seen && D.papers.p === 1)),
+    )
+    await press(1)
+    ok('and on', (await state()) === 'drive')
+    // ---- a new one
+    await press(8)
+    await out()
+    await press(3)
+    ok('△: the new one, wherever one is', (await reel()) === '4/0' && (await state()) === 'held')
+    ok('it goes in, and there is the garage', (await until(() => D.night.state === 'garage')) && (await back()))
+    ok(
+      'the old one is on the shelf, with its number',
+      await has(() => {
+        const s = JSON.parse(localStorage.getItem('night-tape.shelf'))
+        return (
+          s.length === 3 &&
+          s[2].no === 3 &&
+          s[2].marks.length === 12 &&
+          !D.sim.tape.marks.length &&
+          !localStorage.getItem('night-tape.tape')
+        )
+      }),
+    )
+    await press(8)
+    ok('the next one is empty, and says so', (await out()) && /No\. 4 .*Nothing on it yet/.test(await said()), await said())
+    await press(0)
+    ok('✕ in the garage: back in, and still there', (await state()) === 'garage' && (await back()))
+    await p.setViewportSize({ width: 600, height: 900 })
+    await press(8)
+    ok('in an upright window it is printed for that', (await out()) && (await has(() => D.papers.tall && D.dash.pages > 0)))
+    await p.setViewportSize({ width: 1200, height: 675 })
+    ok('and printed again if the window changes', await until(() => !D.papers.tall))
+    // ---- with keys and a mouse
+    await fresh()
+    await p.keyboard.press('t')
+    ok('T: the tape', (await out()) && /^Q No\. 3 E Enter Put it back N Start a new tape/.test(await said()), await said())
+    await p.keyboard.press('ArrowRight')
+    await wait(60)
+    ok('an arrow turns the card over', (await reel()) === '3/1')
+    await p.keyboard.press('Escape')
+    ok('Esc: back in, and on', (await until(() => D.night.state === 'drive')) && (await back()))
+    await p.keyboard.press('Escape')
+    await wait(1500)
+    await p.mouse.click(...(await found('eject')))
+    await out()
+    await wait(1200)
+    await p.mouse.click(...(await found('more')))
+    await wait(500)
+    ok('a click on its right half turns the card', (await reel()) === '3/1')
+    await p.mouse.wheel(0, -120)
+    await wait(500)
+    ok('and the wheel turns it back', (await reel()) === '3/0')
+    await p.mouse.move(...(await found('tape')))
+    await wait(60)
+    ok('over the tape the arrow is a hand', await has(() => document.querySelector('#stage').style.cursor === 'pointer'))
+    await p.mouse.click(...(await spot('tape')))
+    ok('a click on the tape: back in, and still held', (await back()) && (await state()) === 'held')
+    // ---- on a phone held upright
+    await p.setViewportSize({ width: 390, height: 844 })
+    await fresh('#n=2')
+    const tap = async (at) => {
+        if (!at) return
+        await touch('touchStart', at)
+        await wait(40)
+        await touch('touchEnd')
+        await wait(40)
+      },
+      swipe = async (from, to) => {
+        await touch('touchStart', [from, 560])
+        for (let i = 1; i < 5; i++) await touch('touchMove', [from + ((to - from) * i) / 4, 560])
+        await touch('touchEnd')
+        await wait(500)
+      }
+    await wait(400)
+    await tap(await found('eject'))
+    ok('a tap on the button: the tape', await out())
+    await found('tape')
+    await wait(1500)
+    ok('and what to do with a finger', /^◀ No\. 3 ▶ Tap the tape to put it back in/.test(await said()), await said())
+    const large = await S(() => {
+      const b = [1, 0, 1, 0]
+      for (let y = 0; y < 1; y += 0.01)
+        for (let x = 0; x < 1; x += 0.01)
+          if (D.dash.pick(D.rec.ray(x, y, D.sim.fov)).thing === 'tape')
+            Object.assign(b, [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)])
+      return [Math.round((b[1] - b[0]) * innerWidth), Math.round((b[3] - b[2]) * innerHeight)]
+    })
+    ok('the tape is large enough for one', large[0] > 90 && large[1] > 60, large.join(' x '))
+    await swipe(300, 120)
+    ok('a swipe turns the card', (await reel()) === '3/1')
+    await swipe(120, 300)
+    await swipe(120, 300)
+    ok(
+      'and another way leads to the tape before',
+      (await reel()) === '2/0' && /Tap the tape to go back to No\.\s3/.test(await said()),
+      await said(),
+    )
+    await tap(await spot('tape'))
+    await wait(500)
+    ok("a tap on it: tonight's again", (await reel()) === '3/0')
+    await tap([30, 800])
+    ok('a tap beside it all: back in', (await back()) && (await state()) === 'garage')
+    // ---- for people who have asked their system for less movement
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await fresh('#n=2')
+    await S(() => D.dash.press('eject'))
+    await wait(60)
+    ok('with less movement it is simply there', await has(() => D.papers.p === 1 && D.papers.tape.q === 1))
+    await S(() => D.dash.fresh())
+    ok('and a new one as well', await until(() => D.dash.sheet === null && D.papers.tape.q === 0 && !D.sim.tape.marks.length, 3000))
+    await p.emulateMedia({ reducedMotion: 'no-preference' })
+    await p.setViewportSize({ width: 1200, height: 675 })
+  },
   async words() {
     // ---- nobody there: the tape plays by itself, until somebody is
     await load()
@@ -797,7 +1032,7 @@ const parts = {
       await f()
       const over = await until(() => !D.demo.on, 4000)
       await wait(120)
-      ok(`${what} ends it, and nothing else`, on && over && (await state()) === 'garage' && (await hidden('#tape')), await state())
+      ok(`${what} ends it, and nothing else`, on && over && (await state()) === 'garage' && (await taken()) === null, await state())
       await stick(0, 0, 0, 0)
       await wait(60)
     }
@@ -828,11 +1063,7 @@ const parts = {
       await load('?lang=' + lang, '#n=2&road')
       const seen = await S(() => {
         const T = D.sim.tape,
-          texts = [],
-          all = (where) => {
-            for (const e of document.querySelectorAll(where))
-              if (e.textContent.trim()) texts.push([e.dir || e.closest('[dir]')?.dir, e.textContent.trim()])
-          }
+          texts = []
         for (const [k, o] of [
           ['pass', { n: 1, who: 'taxi' }],
           ['slide', { n: 4 }],
@@ -844,11 +1075,22 @@ const parts = {
           T.write(T.waiting)
         }
         dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyT' }))
-        all('#way small, #list li > span > small, #word, .do span')
-        texts.push(...[...document.querySelectorAll('#list li > span')].map((e) => [e.closest('[dir]').dir, e.firstChild.textContent]))
+        const c = D.dash.said,
+          way = D.papers.side < 0 ? 'rtl' : 'ltr' // on which side of the picture a paper is held
+        for (const s of [
+          c.no,
+          c.far,
+          c.word,
+          c.none,
+          ...c.roads.map((r) => r.own),
+          ...c.marks.flatMap((m) => [m.at, m.text]),
+          ...c.tally.map((q) => q[0]),
+        ])
+          if (s) texts.push([way, s])
+        // (without the buttons that stand before the words)
+        texts.push(...D.dash.words().map((l) => [way, l.text.replace(/\u0001[^\u0002]*\u0002/g, '').trim()]))
         dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }))
         D.dash.press('book')
-        const way = document.querySelector('#tape').dir
         for (const q of D.dash.sheets) texts.push(...[q.title, ...(q.rows || []).map((r) => r[1]), ...(q.notes || [])].map((s) => [way, s]))
         D.dash.press('map')
         texts.push(...D.dash.words().map((l) => [way, l.text]))

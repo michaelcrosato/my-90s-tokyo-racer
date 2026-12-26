@@ -1223,17 +1223,18 @@ export class Sim {
     o.ar = clamp(-k * 0.0035, -0.05, 0.05) + A * (0.012 * noise(t * 0.33, 11) + 0.004 * noise(t * 2.1, 12)) + S1 * 0.06 * noise(t * 11, 13)
     // leaning over to see something better
     o.lean = (o.lean || [0, 0, 0]).map((v, i) => ease(v, this.gaze?.lean?.[i] || 0, 4, dt))
+    const sway = (o.sway = ease(o.sway ?? 1, this.gaze?.sway ?? 1, 5, dt))
     o.x =
       o.lean[0] +
       base[0] +
       0.11 * Math.sin(o.turn) +
-      0.012 * noise(t * 0.7, 14) -
+      0.012 * sway * noise(t * 0.7, 14) -
       clamp(k * 0.0022, -0.03, 0.03) +
       S1 * 0.02 * noise(t * 12, 15)
-    o.y = o.lean[1] + base[1] + 0.008 * noise(t * 0.9, 16) - 0.006 * wob + S1 * 0.015 * noise(t * 16, 17)
-    o.z = o.lean[2] + base[2] + 0.11 * (1 - Math.cos(o.turn)) + 0.01 * noise(t * 0.6, 18) - clamp(this.acc * 0.0045, -0.045, 0.045)
+    o.y = o.lean[1] + base[1] + 0.008 * sway * noise(t * 0.9, 16) - 0.006 * wob + S1 * 0.015 * noise(t * 16, 17)
+    o.z = o.lean[2] + base[2] + 0.11 * (1 - Math.cos(o.turn)) + 0.01 * sway * noise(t * 0.6, 18) - clamp(this.acc * 0.0045, -0.045, 0.045)
     this.fov = o.zoom
-    this.focus = Math.max(0.25, o.foc)
+    this.focus = Math.max(0.12, o.foc)
     this.glass = [-o.yaw * 0.7, o.pitch * 0.9]
     this.screen = clamp(1.6 - Math.abs(o.yaw + o.turn) * 2.2, 0, 1) // how much of the picture is seen through the windscreen
   }

@@ -261,7 +261,13 @@ export class Night {
       S.auto = true
       S.idle = 99
       S.step(dt)
-    } else S.still(dt)
+    } else {
+      S.still(dt)
+      // whatever the last joint in the road has done to the car dies away, and whoever films no longer has to lean against the bend
+      S.bump *= Math.exp(-7 * dt)
+      S.pull *= Math.exp(-3 * dt)
+      S.acc *= Math.exp(-3 * dt)
+    }
     return [dt, 0]
   }
 }

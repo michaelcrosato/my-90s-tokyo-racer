@@ -3,8 +3,8 @@ import { Geo } from './world.js'
 import { range, loft, lerp } from './shapes.js'
 
 // The driver's arms. Both hands lie on the wheel and go round with it. When something on the dashboard is to be used, the left one
-// goes there: it is what shows you which dial you have, and it turns it. A hand is made once, in three poses, and each corner knows
-// all of them: holding a rim, taking something between finger and thumb, and pointing at a place on the map.
+// goes there: it is what shows you which dial you have, and it turns it. A hand is made once, in four poses, and each corner knows
+// all of them: holding a rim, taking something between finger and thumb, pointing at a place on the map, and holding a cassette out.
 //
 // A hand's own space: x across it, towards the thumb of a left hand; y from the wrist to the finger tips; z out of its back.
 const unit = (a) => {
@@ -80,6 +80,20 @@ const FINGERS = [
       thumb: [
         [0.62, 0.6, -0.5],
         [-0.42, 0.72, -0.55],
+      ],
+    },
+    // flat on its fingers, the thumb over its edge
+    hold: {
+      bend: [
+        [5, 8, 7],
+        [4, 8, 7],
+        [5, 9, 8],
+        [7, 12, 9],
+      ],
+      splay: [3, 1, -1, -4],
+      thumb: [
+        [0.3, 0.72, -0.63],
+        [-0.12, 0.98, -0.02],
       ],
     },
   }
@@ -164,6 +178,7 @@ const hand = (pose) => {
 const GRIP = hand(POSES.grip),
   PINCH = hand(POSES.pinch),
   POINT = hand(POSES.point),
+  HOLD = hand(POSES.hold),
   // between the tips of the thumb and the first finger
   BITE = PINCH.tips[0].map((v, i) => (v + PINCH.tips.thumb[i]) / 2)
 
@@ -172,7 +187,7 @@ const RINGS = 18,
 export class Arms {
   // hub, tilt: where the wheel is and how it leans; rim: its radius
   constructor(hub, tilt, rim) {
-    Object.assign(this, { hub, tilt, rim, k: 0, twist: 0, near: 0, finger: 0, bones: null })
+    Object.assign(this, { hub, tilt, rim, k: 0, twist: 0, near: 0, finger: 0, flat: 0, bones: null })
     const g = new Geo()
     this.from = []
     for (const s of [-1, 1]) {
@@ -240,9 +255,9 @@ export class Arms {
     return [o, x, y, z]
   }
   // goal: null, or where the left hand should be; twist: how far it has turned what it holds; near: 1 touching, 0 just above it;
-  // point: 1 if it only points there
-  step(dt, wheel, goal, twist = 0, near = 0, from = [0.13, -0.055, 0.16], point = 0) {
-    const go = goal ? 1 : 0
+  // point: 1 if it only points there; frame: instead of all that, exactly where its wrist is and which way it lies, with a cassette on it
+  step(dt, wheel, goal, twist = 0, near = 0, from = [0.13, -0.055, 0.16], point = 0, frame = null) {
+    const go = goal || frame ? 1 : 0
     this.way = (this.way || from).map((v, i) => v + (from[i] - v) * Math.min(1, dt * 9))
     this.k += (go - this.k) * Math.min(1, dt * 7)
     if (Math.abs(go - this.k) < 0.002) this.k = go
@@ -250,27 +265,50 @@ export class Arms {
     this.twist += (twist - this.twist) * Math.min(1, dt * 14)
     this.near += (near - this.near) * Math.min(1, dt * 12)
     if (goal) this.finger += (point - this.finger) * Math.min(1, dt * 11)
-    const key = [this.k, wheel, this.twist, this.near, this.finger, ...this.way, ...(this.at || [])].map((v) => v.toFixed(4)).join()
+    if (go) this.flat += ((frame ? 1 : 0) - this.flat) * Math.min(1, dt * 11)
+    // from something it holds to something it touches, or the other way, it takes a moment
+    if (go && !!frame !== !!this.held && this.k > 0.05) Object.assign(this, { was: this.last, late: 1 })
+    this.held = frame || (go ? null : this.held)
+    this.late = Math.max(0, (this.late || 0) - dt / 0.26)
+    const key = [
+      this.k,
+      wheel,
+      this.twist,
+      this.near,
+      this.finger,
+      this.flat,
+      this.late,
+      ...this.way,
+      ...(this.at || []),
+      ...(this.held?.flat() || []),
+    ]
+      .map((v) => v.toFixed(4))
+      .join()
     if (key === this.key) return
     this.key = key
     for (const [i, s] of [-1, 1].entries()) {
       let F = this.onRim(s, wheel),
         k = 0
-      if (i === 0 && this.k > 0 && this.at) {
+      if (i === 0 && this.k > 0 && (this.at || this.held)) {
         k = this.k * this.k * (3 - 2 * this.k)
-        const T = this.atThing(this.at, this.twist, 0.012 * (1 - this.near)),
-          turn = ([, x, y, z], q) => q.setFromRotationMatrix(this.m.makeBasis(...[x, y, z].map((v) => new THREE.Vector3(...v)))),
-          [a, b, c] = this.q
-        turn(F, a)
-        turn(T, b)
-        c.slerpQuaternions(a, b, k)
-        const e = this.m.makeRotationFromQuaternion(c).elements,
-          lift = Math.sin(Math.PI * k) * 0.05
-        F = [F[0].map((v, m) => lerp(v, T[0][m], k) + [0, 0.35, 1][m] * lift), [e[0], e[1], e[2]], [e[4], e[5], e[6]], [e[8], e[9], e[10]]]
+        let T = this.held || this.atThing(this.at, this.twist, 0.012 * (1 - this.near))
+        if (this.late && this.was) T = this.between(T, this.was, this.late * this.late * (3 - 2 * this.late), 0)
+        this.last = T
+        F = this.between(F, T, k, Math.sin(Math.PI * k) * 0.05)
       }
       this.put(i, s, F, k)
     }
     this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = true
+  }
+  // from one place of a hand to another, k of the way
+  between(A, B, k, lift) {
+    const turn = ([, x, y, z], q) => q.setFromRotationMatrix(this.m.makeBasis(...[x, y, z].map((v) => new THREE.Vector3(...v)))),
+      [a, b, c] = this.q
+    turn(A, a)
+    turn(B, b)
+    c.slerpQuaternions(a, b, k)
+    const e = this.m.makeRotationFromQuaternion(c).elements
+    return [A[0].map((v, m) => lerp(v, B[0][m], k) + [0, 0.35, 1][m] * lift), [e[0], e[1], e[2]], [e[4], e[5], e[6]], [e[8], e[9], e[10]]]
   }
   put(i, s, [o, x, y, z], k) {
     const P = this.geo.attributes.position.array,
@@ -278,8 +316,14 @@ export class Arms {
       A = GRIP.g,
       B = PINCH.g,
       C = POINT.g,
+      H = HOLD.g,
       f = this.finger,
-      to2 = (q, v) => B[q][v] + (C[q][v] - B[q][v]) * f, // what it is on its way to
+      l = this.flat,
+      // what it is on its way to
+      to2 = (q, v) => {
+        const a = B[q][v] + (C[q][v] - B[q][v]) * f
+        return a + (H[q][v] - a) * l
+      },
       m = -s // the right hand is the left one in a mirror
     let w = this.from[i] * 3
     for (let v = 0; v < this.n * 3; v += 3, w += 3) {
@@ -330,7 +374,7 @@ export class Arms {
     if (i === 0) {
       const at = (q) => [0, 1, 2].map((c) => o[c] + x[c] * q[0] + y[c] * q[1] + z[c] * q[2])
       this.bones =
-        k > 0.4
+        k > 0.4 && l < 0.5
           ? [
               [...at(POINT.tips[0]), 0.0075],
               [...at([0.026, 0.082, 0]), 0.0115],

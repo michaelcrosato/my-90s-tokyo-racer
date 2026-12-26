@@ -545,8 +545,10 @@ export class Recorder {
     for (let i = 0; i < 6; i++) this.run(this.qDown[i], this.dn[i])
     for (let i = 4; i >= 0; i--) this.run(this.qUp[i], this.up[i])
     const e = 1 - this.ei
-    // when it gets light, the picture may get lighter as well
-    u.meter.value.set(S.meter[0] * (1 + 4 * S.day) * (1 + 2.6 * S.page), S.meter[1], S.meter[2], this.fresh ? 1 : 0)
+    // when it gets light, the picture may get lighter as well; and a sheet of paper is white. (Film has little contrast up there, so on film
+    // it is kept a little darker, or thin writing gets lost.)
+    const paper = this.device === 'film' ? 1.1 : 2.6
+    u.meter.value.set(S.meter[0] * (1 + 4 * S.day) * (1 + paper * S.page), S.meter[1], S.meter[2], this.fresh ? 1 : 0)
     u.lim.value.set(1 / 900, S.maxGain)
     this.fresh = false
     this.run(this.qMeter[e], this.expA[e])

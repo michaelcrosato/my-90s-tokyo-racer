@@ -26,6 +26,42 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
 export const WAIT = 10 // seconds with nobody there
 const APART = 0.45 // how long it is wound on between two scenes, on either side of the cut
 
+// The night on the card of the last scene, as a tape keeps it (see pack in tape.js): when, what, and where.
+const NIGHT = (() => {
+  const marks = [
+    [150, 'quiet', 'pass', 'pass.one', 'town', { who: 'taxi' }],
+    [390, 'quiet', 'tunnel', 'tunnel.one', 'long'],
+    [640, 'quiet', 'sight', 'sight.tower', 'tower'],
+    [1500, 'quiet', 'bridge', 'bridge.one', 'bridge'],
+    [2320, 'loud', 'slide', 'slide.one', 'quays'],
+    [2790, 'quiet', 'coffee', 'coffee.one', 'park'],
+    [4550, 'way', 'patrol', 'patrol.one', 'park'],
+    [6100, 'loud', 'close', 'close.paper', 'towers', { who: 'truck' }],
+    [8200, 'way', 'taxi', 'taxi', 'backs'],
+    [9500, 'way', 'dawn', 'dawn', 'bridge'],
+  ]
+  return {
+    t: 5180,
+    m: 118400,
+    top: 47,
+    marks: marks.map(([clock, side, kind, id, at, o], i) => ({
+      no: i + 1,
+      clock,
+      t: clock,
+      side,
+      kind,
+      id,
+      at,
+      v: 1,
+      q: 0.8,
+      nth: 0,
+      ...o,
+    })),
+    sum: { quiet: 5.6, loud: 4.2, cost: 0.4, way: 3 },
+    roads: ['loop', 'bay', 'park', 'towers', 'circuit'],
+  }
+})()
+
 // set: where it is and what is going on. step(dt, t): what happens in it. long: how many seconds.
 const SCENES = {
   // between the towers in the rain, with all their signs on the road
@@ -215,14 +251,31 @@ const SCENES = {
       Q.D.sim.lot.can = 1
     },
   },
+  // home again. The tape comes out, and on its card one reads what kind of a night it was
+  card: {
+    long: 11.4,
+    dice: 17,
+    set: (Q) => {
+      Q.home({ cam: 'tape' })
+      Q.D.sim.tape.unpack(structuredClone(NIGHT))
+    },
+    step: (Q, dt, x) => {
+      const { dash } = Q.D
+      Q.at(x, dt, [
+        [0.4, () => dash.focus('eject')],
+        [1.5, () => dash.press('eject')],
+        [6.2, () => dash.turn(1)],
+        [9.9, () => dash.press()],
+      ])
+    },
+  },
 }
 export const NAMES = Object.keys(SCENES)
 // What everybody else on the road does is up to dice, and every scene has its own, so that another one in between changes none of them.
 const DICE = NAMES.filter((n) => !SCENES[n].dice)
 
 export class Attract {
-  // told: { others(), paper(), close(), changed() }: is this a night with others, is there something to read, put it away, and it has begun
-  // or ended
+  // told: { others(), changed() }: is this a night with others, and it has begun or ended
   constructor(D, told) {
     Object.assign(this, { D, told, on: false, name: null, x: 0, looping: false, done: null, idle: 0, kept: null })
   }
@@ -275,7 +328,7 @@ export class Attract {
   // ---------------------------------------------------------------- from one scene to the next
   begin(name) {
     const { sim: S, night, dash } = this.D
-    this.told.close()
+
     if (!this.on) {
       // what belongs to whoever sits here is put away, and there is another tape in the camera
       const { mode, seed, late } = S.weather
@@ -334,8 +387,8 @@ export class Attract {
   // what the video deck writes on it
   lines(any) {
     const { dash } = this.D,
-      // on the map only where the finger is: there is nobody to press anything
-      own = this.name === 'dashboard' ? dash.words() : this.name === 'map' ? dash.words().slice(0, 1) : null
+      // on the map only where the finger is, and on the card nothing: there is nobody to press anything
+      own = { dashboard: () => dash.words(), map: () => dash.words().slice(0, 1), card: () => [] }[this.name]?.()
     if (!this.looping) return own || []
     if (this.x > SCENES[this.name].long - APART) return [{ text: '▶▶', size: 1.15 }]
     if (own) return own

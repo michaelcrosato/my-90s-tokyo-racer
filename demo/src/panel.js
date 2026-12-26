@@ -31,7 +31,12 @@ const KEY = [0.182, 0.806, -0.41],
 export const TRAY = {
   book: { p: [-0.312, 0.842, -0.419], n: [0, 0.503, 0.864], size: [0.124, 0.16, 0.012] },
   map: { p: [-0.189, 0.849, -0.404], n: [0.09, 0.46, 0.883], size: [0.1, 0.195, 0.013] },
+  // (the card of the tape comes out of the slot with it, folded, lying on it)
+  card: { p: at(0.03, 0.13, -0.03), n: D.map((v) => -v), size: [0.075, 0.053, 0.001] },
 }
+// The slot the tape is in: a place on the line it comes out along, and which way its long side, the upper edge of its label and the
+// label look while it is in there.
+export const SLOT = { at: (w) => at(-0.008, 0.142, w), x: [1, 0, 0], y: N.map((v) => -v), z: D.map((v) => -v) }
 export const THINGS = {
   key: { p: KEY, r: 0.045, zoom: 44, lean: [0.03, -0.05, 0.02] },
   music: { u: -0.073, v: 0.082, r: 0.03, turn: 135, steps: 11 },

@@ -2,8 +2,8 @@ import { t, labels } from './lang.js'
 import { BOX } from './osd.js'
 
 // Whatever you have in your hands: a controller, a keyboard with a mouse, or a phone. They all do the same things, and the prompts
-// follow the one you used last. What they do depends on where you are: `drive`, `dash` (the garage, or the tape held), `watch` (the car
-// is on its way out by itself) and `paper` (the card of the tape). The map and the book belong to the dashboard, open or not.
+// follow the one you used last. What they do depends on where you are: `drive`, `dash` (the garage, or the tape held) and `watch` (the car
+// is on its way out by itself). The map, the book and the tape belong to the dashboard, whether one has them in one's hands or not.
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
 // what is printed on the buttons
@@ -81,7 +81,7 @@ const PS = {
   }
 
 export class Hands {
-  // on: what the app does with it: { mode, dash, night, sim, tape, paper, skip, full, info, mute, awake, zoom }
+  // on: what the app does with it: { mode, dash, night, sim, tape, skip, full, info, mute, awake, zoom }
   constructor(D, stage, on) {
     Object.assign(this, { D, stage, on })
     this.last = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys'
@@ -202,10 +202,6 @@ export class Hands {
       const mode = on.mode(),
         drive = /^(Arrow|Space$|Enter$|Key[WASDQE]$)/.test(e.code)
       if (this.stir(mode)) return drive && e.preventDefault()
-      if (mode === 'paper') {
-        if (on.paper(e.code)) e.preventDefault()
-        return
-      }
       if (drive) e.preventDefault()
       this.use('keys')
       on.awake(true)
@@ -235,7 +231,7 @@ export class Hands {
         if (this.stir()) return
         if (on.mode() === 'dash') {
           const { thing } = this.under(e),
-            read = on.dash.sheet === 'book'
+            read = /book|card/.test(on.dash.sheet)
           if (thing && !on.dash.sheet) on.dash.focus(thing, false)
           this.roll = (this.roll || 0) + e.deltaY
           if (Math.abs(this.roll) < 30) return
@@ -269,7 +265,7 @@ export class Hands {
       Digit3: () => dash.camera('none'),
       KeyV: () => dash.press('view'),
       KeyB: () => dash.press('book'),
-      KeyN: () => dash.press('map'),
+      KeyN: () => (dash.sheet === 'card' ? dash.fresh() : dash.press('map')),
       KeyX: () => dash.press('wipe'),
     }
     if (mode === 'watch') {
@@ -383,7 +379,7 @@ export class Hands {
     if (p.job === 'look') this.head = [0, 0]
     const tap = !lost && p.far < 12 && performance.now() - p.t < 450
     // a page is turned by the side one takes it on
-    if (!lost && p.mode === 'dash' && on.dash.sheet === 'book' && Math.abs(p.x - p.x0) > 48 && p.mode === on.mode())
+    if (!lost && p.mode === 'dash' && /book|card/.test(on.dash.sheet) && Math.abs(p.x - p.x0) > 48 && p.mode === on.mode())
       return on.dash.turn(p.x < p.x0 ? 1 : -1)
     if (!tap || p.mode !== on.mode()) return
     if (p.mode === 'watch') return on.skip()
@@ -446,7 +442,7 @@ export class Hands {
       // Options and Create when they come up again, and only if each went down by itself: both together belong to the page the game is in
       for (const [i, f] of [
         [8, () => on.tape()],
-        [9, () => (mode === 'paper' ? on.paper('Escape') : mode === 'watch' ? on.skip() : on.dash.pause())],
+        [9, () => (mode === 'watch' ? on.skip() : on.dash.pause())],
       ]) {
         const id = 'solo' + i,
           down = (p.buttons[i]?.value || 0) > 0
@@ -454,22 +450,13 @@ export class Hands {
         else if (this[id + 'on'] && this[id]) f()
         this[id + 'on'] = down
       }
-      if (mode === 'paper') {
-        if (hit[0]) on.paper('Enter')
-        if (hit[1]) on.paper('Escape')
-        if (hit[3]) on.paper('KeyN')
-        if (hit[14] || hit[4]) on.paper('ArrowLeft')
-        if (hit[15] || hit[5]) on.paper('ArrowRight')
-        const y = (p.axes[1] || 0) + (p.axes[3] || 0)
-        if (Math.abs(y) > 0.3) on.scroll(y * 14)
-        continue
-      }
+
       if (mode === 'watch') {
         if (hit[0] || hit[1] || hit[2] || hit[3]) on.skip()
         continue
       }
       if (hit[2]) on.dash.press('cam')
-      if (hit[3]) on.dash.press('view')
+      if (hit[3]) on.dash.sheet === 'card' ? on.dash.fresh() : on.dash.press('view')
       if (mode === 'dash') {
         // cross, or a stick that is pushed: once, and then again and again if it is held
         const x = (v(15) ? 1 : 0) - (v(14) ? 1 : 0) || (Math.abs(p.axes[0]) > 0.55 ? Math.sign(p.axes[0]) : 0),

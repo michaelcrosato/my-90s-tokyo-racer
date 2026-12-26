@@ -114,7 +114,7 @@ const names = some.length ? some : lib.NAMES
     tell(!demo.on && night.state === 'garage', 'and when nobody calls another one, you are back in the garage')
     demo.loop()
     const seen = new Set()
-    for (let i = 0; i < 60 * 182; i++) {
+    for (let i = 0; i < 60 * 194; i++) {
       D.step()
       seen.add(demo.name)
     }

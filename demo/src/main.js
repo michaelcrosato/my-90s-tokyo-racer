@@ -63,6 +63,7 @@ export async function start(canvas, opt = {}) {
   const arms = new Arms(HUB, TILT, RIM)
   add(arms.geo, sh.cabin, { frustumCulled: false })
   const sheet = add(papers.geo, sh.paper, { frustumCulled: false }),
+    tape = [add(papers.tape.body, sh.cabin, { frustumCulled: false }), add(papers.tape.face, sh.paper, { frustumCulled: false })],
     closed = Object.entries(papers.cover).map(([name, g]) => [name, add(g, sh.paper, { frustumCulled: false })])
   const turnWheel = (a) => {
     const ca = Math.cos(a),
@@ -142,9 +143,9 @@ export async function start(canvas, opt = {}) {
       // a moment worth finding again: it flashes a few times, stays a second, and is gone
       const m = sim.tape.flash,
         on = m && (sim.t - m.from > 1.5 || (sim.t - m.from) % 0.5 < 0.32)
-      // (whoever films a page of the book has switched it off, or it would be in the way)
+      // (whoever films a page of the book, or a card, has switched it off, or it would be in the way)
       rec.stamp(
-        papers.open && papers.kind === 'book'
+        papers.open && papers.kind !== 'map'
           ? []
           : ['AM ' + d.getHours() + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()), 'OCT.18.1993'],
         on && !rec.bare ? 'INDEX ' + two(m.no) : '',
@@ -193,12 +194,16 @@ export async function start(canvas, opt = {}) {
       can.step(dt)
       panel.step(dt, sh.u.glow.array)
       turnWheel(-sim.steer * 0.62)
-      papers.step(dt)
+      const said = papers.step(dt)
+      if (said) sim.events.push(said)
       // whatever somebody has taken isn't on the dashboard any more. (At the very start the sheet is drawn too small to be seen, so that
       // the graphics card knows it before somebody takes one.)
       sheet.visible = !papers.gone || learn > 0
+      for (const m of tape) m.visible = papers.tape.seen
       for (const [name, m] of closed) m.visible = papers.gone || papers.kind !== name
-      arms.step(dt, -sim.steer * 0.62, sim.reach?.at, sim.reach?.twist, sim.reach?.near, sim.reach?.from, sim.reach?.point)
+      // the tape is in the driver's hand until it is in its slot again, whatever else goes on
+      const { at, twist, near, from, point } = sim.reach || {}
+      arms.step(dt, -sim.steer * 0.62, at, twist, near, from, point, papers.tape.seen ? papers.tape.hand : null)
       sim.bones = papers.gone ? null : arms.bones
       // the seats are behind you until you turn round far enough
       back.visible = Math.abs(sim.op.ay) + Math.atan(rec.view(sim.fov)[0]) > 1.2 || Math.abs(sim.op.ap) > 0.3

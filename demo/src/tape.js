@@ -1,5 +1,5 @@
 import { OPEN } from './roads.js'
-import { t as line } from './lang.js'
+import { t as line, lang } from './lang.js'
 import { clock } from './track.js'
 
 // What is worth remembering about a drive. There is no score to look at while you drive, and nothing to win: whoever holds the
@@ -141,6 +141,22 @@ export const place = (m) => (m.at ? line('place.' + m.at) : '')
 const OLD = Object.fromEntries(Object.entries(SIGNS).map(([k, v]) => [v, k]))
 export const way = (c) => c.way.map((r) => (Array.isArray(r) ? OLD[r[0]] : r)).filter((r) => SIGNS[r])
 export const verdict = (c) => (/^[a-z]+$/.test(c.word) ? line('word.' + c.word) : c.word)
+const hour = (sec) => {
+  const d = new Date(new Date(1993, 9, 18, 2, 47, 11).getTime() + sec * 1000)
+  return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0')
+}
+// Everything that stands on a card, in the language of whoever reads it (card.js writes it down). no: the number of the tape
+export const tell = (c, no) => ({
+  no: line('card.no', { no: String(no) }),
+  date: new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(new Date(1993, 9, 18)),
+  roads: way(c).map((r) => ({ name: r, jp: SIGNS[r], own: line('road.' + r) })),
+  far: line('card.km', { km: c.km }) + ' · ' + line('card.minutes', { count: Math.round(c.minutes) }),
+  marks: c.marks.map((m) => ({ no: String(m.no).padStart(2, '0'), time: hour(m.clock), at: place(m), text: words(m) })),
+  tally: ['quiet', 'loud'].filter((k) => c[k] > 0).map((k) => [line('card.' + k), c[k]]),
+  word: verdict(c),
+  none: way(c).length ? '' : line('card.empty'),
+  spilt: c.marks.some((m) => m.kind === 'spill'), // (it is the coffee one sees)
+})
 
 export class Tape {
   constructor(sim) {

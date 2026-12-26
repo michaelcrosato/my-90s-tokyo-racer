@@ -47,6 +47,53 @@ const SHORE = [
 ]
 const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
 
+// One sign, round its middle. name: of the road; jp and own: what is on it, in Japanese and in the language of whoever reads it;
+// T: how large; most: how wide its words may get. Says how wide and how high it is, and with dry it only says so.
+export function sign(g, cx, cy, { name, jp, own, T, most, dry }) {
+  const font = (s, f) => `700 ${s}px ${f}`,
+    long = (s, size, f) => {
+      g.font = font(size, f)
+      return g.measureText(s).width
+    },
+    a = T * Math.min(1, most / long(jp, T, JP)),
+    same = jp === own,
+    b = same ? 0 : T * 0.66 * Math.min(1, most / long(own, T * 0.66, SANS)),
+    w = Math.max(long(jp, a, JP), same ? 0 : long(own, b, SANS)) + T * 0.56,
+    h = a * 1.2 + (same ? 0 : b * 1.24) + T * 0.3
+  if (dry) return [w, h]
+  g.save()
+  g.translate(cx, cy)
+  g.fillStyle = 'rgba(60, 50, 40, .28)'
+  g.beginPath()
+  g.roundRect(-w / 2 + 4, -h / 2 + 6, w, h, 13)
+  g.fill()
+  g.fillStyle = '#fbfaf4'
+  g.beginPath()
+  g.roundRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 15)
+  g.fill()
+  g.fillStyle = BOARD[name] || '#0b6a4d'
+  g.beginPath()
+  g.roundRect(-w / 2, -h / 2, w, h, 12)
+  g.fill()
+  g.strokeStyle = '#fbfaf4'
+  g.lineWidth = 3
+  g.beginPath()
+  g.roundRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, 8)
+  g.stroke()
+  g.fillStyle = '#fff'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  const top = -h / 2 + T * 0.15
+  g.font = font(a, JP)
+  g.fillText(jp, 0, top + a * 0.62)
+  if (!same) {
+    g.font = font(b, SANS)
+    g.fillText(own, 0, top + a * 1.2 + b * 0.6)
+  }
+  g.restore()
+  return [w, h]
+}
+
 // g: a canvas; o: { net, tall, here: where you are, S, name: (road) => what it is called, signs, been: the roads of tonight, lang }
 // Says where the places are on the sheet, as shares of it: { name, u, v, w, h }.
 export function chart(g, o) {
@@ -460,52 +507,9 @@ export function chart(g, o) {
   const spots = []
   for (const { name } of [...roads, track]) {
     const [x, z] = P.at[name],
-      jp = o.signs[name],
-      own = o.name(name),
-      most = (name === 'circuit' ? bw - 90 : P.text * 6.4) * k // no wider than that
-    let a = P.text * k,
-      b = P.text * 0.66 * k
-    const font = (s, f) => `700 ${s}px ${f}`,
-      long = (s, size, f) => {
-        g.font = font(size, f)
-        return g.measureText(s).width
-      }
-    a *= Math.min(1, most / long(jp, a, JP))
-    const same = jp === own
-    if (!same) b *= Math.min(1, most / long(own, b, SANS))
-    const w = Math.max(long(jp, a, JP), same ? 0 : long(own, b, SANS)) + P.text * 0.56 * k,
-      h = a * 1.2 + (same ? 0 : b * 1.24) + P.text * 0.3 * k,
-      [cx, cy] = [X(x), Y(z)]
-    g.save()
-    g.translate(cx, cy)
-    g.fillStyle = 'rgba(60, 50, 40, .28)'
-    g.beginPath()
-    g.roundRect(-w / 2 + 4, -h / 2 + 6, w, h, 13)
-    g.fill()
-    g.fillStyle = '#fbfaf4'
-    g.beginPath()
-    g.roundRect(-w / 2 - 4, -h / 2 - 4, w + 8, h + 8, 15)
-    g.fill()
-    g.fillStyle = BOARD[name] || '#0b6a4d'
-    g.beginPath()
-    g.roundRect(-w / 2, -h / 2, w, h, 12)
-    g.fill()
-    g.strokeStyle = '#fbfaf4'
-    g.lineWidth = 3
-    g.beginPath()
-    g.roundRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, 8)
-    g.stroke()
-    g.fillStyle = '#fff'
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    const top = -h / 2 + P.text * 0.15 * k
-    g.font = font(a, JP)
-    g.fillText(jp, 0, top + a * 0.62)
-    if (!same) {
-      g.font = font(b, SANS)
-      g.fillText(own, 0, top + a * 1.2 + b * 0.6)
-    }
-    g.restore()
+      [cx, cy] = [X(x), Y(z)],
+      most = (name === 'circuit' ? bw - 90 : P.text * 6.4) * k, // no wider than that
+      [w, h] = sign(g, cx, cy, { name, jp: o.signs[name], own: o.name(name), T: P.text * k, most })
     spots.push({ name, u: cx / W, v: cy / H, w: w / W, h: h / H })
   }
 

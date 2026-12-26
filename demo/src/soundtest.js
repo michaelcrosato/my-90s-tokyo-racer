@@ -50,14 +50,19 @@ window.hear = async (secs, o = {}) => {
     rec.use = (device) => (o.device = device)
     // the dashboard does what the scene wants of it, and sounds like it
     const say = (e) => sim.events.push(e)
-    let open = false
+    let open = null
     D.dash = {
       set: { music: 0 },
       focus: () => say(open ? 'slide' : 'tick'),
-      turn: () => say('notch'),
-      press: (n) => ((open = n === 'map'), say(open ? 'unfold' : 'click')),
+      turn: () => say(open ? 'page' : 'notch'),
+      press: (n) => {
+        const was = open
+        open = /map|eject/.test(n) ? n : null
+        for (const e of n === 'map' ? ['unfold'] : n === 'eject' ? ['eject', 'page'] : was === 'eject' ? ['page', 'insert'] : ['click'])
+          say(e)
+      },
       tap: () => say('tap'),
-      clear: () => (open = false),
+      clear: () => (open = null),
       wake: none,
       words: () => [],
     }

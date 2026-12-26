@@ -4,7 +4,6 @@ import { Dash } from './dash.js'
 import { Hands } from './input.js'
 import { t, lang, dir, fillPage } from './lang.js'
 import { plain } from './osd.js'
-import { words, place, way, verdict, SIGNS } from './tape.js'
 import { joining, Together, Alone } from './together.js'
 import { Attract, NAMES, WAIT } from './attract.js'
 import { MORNING } from './night.js'
@@ -29,7 +28,6 @@ let D,
   shown = 0,
   since = 0,
   info = false,
-  paper = null, // what is held in front of the camera: the card of the tape
   gpu = 0,
   busy = false,
   late = 0,
@@ -47,17 +45,9 @@ const say = (h, p) => {
   $('#msg').hidden = false
   $('#load').hidden = true
 }
-const tag = (name, text, cls) => {
-  const e = document.createElement(name)
-  if (text !== undefined) e.textContent = text
-  if (cls) e.className = cls
-  return e
-}
-
 // ---------------------------------------------------------------- where you are
 const mode = () => {
   if (demo?.on) return 'demo'
-  if (paper) return 'paper'
   const s = D.night.state
   return others?.over ? 'watch' : s === 'drive' ? 'drive' : s === 'garage' || s === 'held' ? 'dash' : 'watch'
 }
@@ -147,117 +137,20 @@ const SHELF = 'night-tape.shelf',
     }
   },
   shelf = () => (Array.isArray(read(SHELF)) ? read(SHELF) : []).filter((c) => c && Array.isArray(c.marks) && Array.isArray(c.way))
-// fives, the way they are counted in Japan: one character of five strokes
-const tally = (n) => {
-  const strokes = ['M3 3H17', 'M10 3V17', 'M10 10H16', 'M5 9V17', 'M2 17H18'],
-    svg = []
-  for (let i = 0; i < Math.min(n, 40); i += 5) {
-    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-    s.setAttribute('viewBox', '0 0 20 20')
-    for (const d of strokes.slice(0, n - i)) {
-      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-      p.setAttribute('d', d)
-      s.append(p)
-    }
-    svg.push(s)
-  }
-  return svg
-}
-const time = (sec) => {
-  const d = new Date(new Date(1993, 9, 18, 2, 47, 11).getTime() + sec * 1000)
-  return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0')
-}
-const write = (c, no) => {
-  $('#no').textContent =
-    t('card.no', { no: String(no) }) + ' · ' + new Intl.DateTimeFormat(lang, { dateStyle: 'medium' }).format(new Date(1993, 9, 18))
-  const roads = way(c)
-  $('#way').replaceChildren(
-    ...(roads.length
-      ? roads.map((r, i) => {
-          const s = tag('span', (i ? (dir === 'rtl' ? '← ' : '→ ') : '') + SIGNS[r])
-          s.append(tag('small', t('road.' + r)))
-          return s
-        })
-      : [tag('span', t('card.empty'))]),
-  )
-  const minutes = Math.round(c.minutes)
-  $('#far').textContent = t('card.km', { km: c.km }) + ' · ' + t('card.minutes', { count: minutes })
-  $('#list').replaceChildren(
-    ...c.marks.map((m) => {
-      const li = tag('li'),
-        what = tag('span', words(m))
-      if (m.at) what.append(tag('small', place(m)))
-      li.append(tag('b', String(m.no).padStart(2, '0')), tag('time', time(m.clock)), what)
-      return li
-    }),
-  )
-  $('#tally').replaceChildren(
-    ...['quiet', 'loud']
-      .filter((k) => c[k] > 0)
-      .map((k) => {
-        const s = tag('span', t('card.' + k))
-        s.append(...tally(c[k]))
-        s.setAttribute('aria-label', `${t('card.' + k)}: ${c[k]}`)
-        return s
-      }),
-  )
-  $('#word').textContent = verdict(c)
-}
-let cards = [],
-  open = 0
-const pick = (i) => {
-  open = Math.min(cards.length - 1, Math.max(0, i))
-  document.querySelectorAll('#shelf button').forEach((b, k) => b.setAttribute('aria-pressed', k === open))
-  write(cards[open], cards.first + open)
-}
-function eject() {
-  if (others) return // that tape belongs to everybody
-  dash.stow(false)
-  const past = shelf(),
-    mine = D.sim.tape.card()
-  cards = [...past, mine].slice(-12)
-  cards.first = past.length + 2 - cards.length
-  $('#shelf').replaceChildren(
-    ...cards.map((c, i) => {
-      const li = tag('li'),
-        r = way(c).at(-1),
-        b = tag('button', `${cards.first + i}  ${r ? t('road.' + r) : t('card.blank')}`)
-      b.onclick = () => pick(i)
-      li.append(b)
-      return li
-    }),
-  )
-  $('#shelf').hidden = !past.length
-  pick(cards.length - 1)
-  hold('tape')
-}
-// something to read, held in front of the camera. The night waits behind it, out of focus.
-function hold(what) {
-  if (paper === what) return
-  if (!what) {
-    $('#' + paper).hidden = true
-    paper = null
-    dash.paper = false
-    hands.clear()
-    if (cards.drove) D.night.hold(false)
-    cards.drove = false
-    return
-  }
-  cards.drove = D.night.state === 'drive'
-  D.night.hold(true)
-  if (what === 'tape') D.sim.events.push('play')
-  paper = what
-  dash.paper = true
-  hands.clear()
-  keysOn('#' + what)
-  $('#' + what).hidden = false
-  $('#' + what).scrollTop = 0
-  $('#' + what + ' .first').focus({ preventScroll: true })
+// All the tapes there are, as the dashboard hands them out: the last ones from the shelf, tonight's, and a new one.
+const tapes = () => {
+  const past = shelf().map((c, i) => ({ no: c.no ?? i + 1, card: c })),
+    no = (past.at(-1)?.no ?? 0) + 1,
+    card = D.sim.tape.card(),
+    // (one with nothing on it isn't kept, and the next one gets its number)
+    list = [...past.slice(-11), { no, card }, { no: card.km > 1 ? no + 1 : no, card: null }]
+  return { list, now: list.length - 2 }
 }
 // This tape goes on the shelf. A new one is another night, with another weather.
 const shelve = () => {
   const { tape, weather, lot } = D.sim,
-    c = tape.card()
+    { list, now } = tapes(),
+    c = { ...list[now].card, no: list[now].no }
   if (c.km > 1) store(SHELF, [...shelf(), c].slice(-40))
   tape.fresh()
   store(LEFT, null)
@@ -266,8 +159,6 @@ const shelve = () => {
 }
 function renew() {
   shelve()
-  cards.drove = false
-  hold(null)
   D.night.park()
 }
 // The tape stays in the camera. Whoever comes back tomorrow finds it, and the road, where they left them.
@@ -332,32 +223,6 @@ const key = () => {
   awake()
   D.night.key()
 }
-// the button that does it stands on each button of the page, if there is one in your hands
-const keysOn = (where) => {
-  for (const b of document.querySelectorAll(where + ' [data-key]')) {
-    b.querySelector('kbd')?.remove()
-    if (hands.last !== 'touch') b.append(tag('kbd', hands.label(b.dataset.key)))
-  }
-}
-const words_ = () => {
-  for (const e of document.querySelectorAll('.paper')) e.dir = dir
-  fillPage()
-  $('#card h1').dir = 'ltr'
-}
-// Keys and buttons while there is something to read. Says whether it was meant for the paper.
-const reading = (code) => {
-  const on = document.activeElement
-  if (code === 'Escape' || code === 'KeyT') return (hold(null), true)
-  if (code === 'KeyN') return (renew(), true)
-  if (code === 'ArrowLeft' || code === 'ArrowRight') return (pick(open + (code === 'ArrowRight' ? 1 : -1)), true)
-  if (code === 'Enter') {
-    if (on?.tagName === 'BUTTON') on.click()
-    else hold(null)
-    return true
-  }
-  return false
-}
-
 // ---------------------------------------------------------------- what the video deck writes on the picture
 const DEMO = { pad: 'demo.pad', keys: 'demo.keys', touch: 'demo.touch' }
 const HINTS = {
@@ -371,10 +236,12 @@ const titles = () => {
     big = (text) => (tape ? [{ text, size: 1.15 }, { text: '' }] : []),
     hints = () => [...HINTS[hands.last], 'self'].map((h) => ({ text: t('hint.' + h) }))
   let lines = []
-  if (paper || bare) lines = []
+  if (bare) lines = []
   else if (demo?.on) lines = demo.lines(DEMO[hands.last])
   else if (others?.words) lines = others.words.map((text, i) => ({ text, size: i ? 1 : 1.15 }))
   else if (dash.sheet) lines = dash.words()
+  else if (dash.wait)
+    lines = [] // the tape is on its way in
   else if (others) lines = n.state === 'held' ? dash.words() : []
   else if (n.state === 'garage') lines = [...(n.t < 4 ? big(t('deck.play') + ' ▶') : []), ...dash.words()]
   else if (n.state === 'start') lines = n.t > 1.4 ? hints() : []
@@ -390,7 +257,7 @@ const titles = () => {
     ? t(DEMO[hands.last])
     : n.driving && !D.sim.yard.rest
       ? ''
-      : plain(lines.map((l) => l.text).join(' ')) + ' ' + (paper ? '' : dash.printed)
+      : plain(lines.map((l) => l.text).join(' ')) + ' ' + dash.printed
   if (text !== titles.was) $('#say').textContent = titles.was = text
 }
 
@@ -437,15 +304,7 @@ function picture(now, el) {
   if (acc > T) acc = 0
   late += ((steps > 1 ? 1 : 0) - late) * 0.04
   if (hands.touch.size) moved = performance.now() // a hand that rests on something is somebody as well
-  if (
-    !demo.on &&
-    !others &&
-    !paper &&
-    !dash.sheet &&
-    D.night.state === 'garage' &&
-    D.night.t > WAIT &&
-    performance.now() - moved > WAIT * 1000
-  )
+  if (!demo.on && !others && !dash.sheet && D.night.state === 'garage' && D.night.t > WAIT && performance.now() - moved > WAIT * 1000)
     demo.loop()
   titles()
   const t0 = performance.now()
@@ -485,7 +344,7 @@ function loop(now) {
 }
 
 ;(async () => {
-  words_()
+  fillPage()
   if (!navigator.gpu) return say(t('msg.webgpu'), t(window.isSecureContext ? 'msg.browser' : 'msg.secure'))
   try {
     D = window.D = await start($('#c'), {
@@ -520,10 +379,11 @@ function loop(now) {
     shared: () => !!others || !!joining || q.has('play'),
     inside: () => !!(others?.job?.it.looks || others?.job?.it.hold),
     full,
-    eject,
+    tapes,
+    renew,
     travel,
     manual: (tall) => contents(hands.last, (a) => hands.label(a), t, tall),
-    words: words_,
+    words: fillPage,
     shiver: () => hands.rumble(0.7, 0.5, 160),
     start: key,
   })
@@ -534,19 +394,14 @@ function loop(now) {
     dash,
     night: D.night,
     awake: (touched) => touched && voice(),
-    changed: () => {
-      dash.changed()
-      if (paper) keysOn('#' + paper)
-    },
-    tape: () => (paper ? hold(null) : mode() === 'watch' ? null : eject()),
-    paper: reading,
+    changed: () => dash.changed(),
+    tape: () => mode() !== 'watch' && dash.press('eject'),
     skip: () => D.night.skip(),
     job: () => others?.job?.it,
     stir: () => {
       moved = performance.now()
       demo?.stop()
     },
-    scroll: (y) => ($('#' + paper).scrollTop += y),
     zoom: (k) => (D.sim.tele = Math.min(4, Math.max(1, (D.sim.tele || 1) * k))),
     lamp,
     full,
@@ -560,7 +415,6 @@ function loop(now) {
   dash.apply()
   demo = D.demo = new Attract(D, {
     others: () => !!others,
-    close: () => paper && hold(null),
     changed: () => hands.clear(),
   })
   D.rec.bare = bare
@@ -575,24 +429,6 @@ function loop(now) {
       }
     }
     if (state === 'held' || state === 'garage') dash.wake()
-  }
-  $('#in').onclick = () => hold(null)
-  $('#new').onclick = renew
-  // paper can be swiped away
-  for (const e of document.querySelectorAll('.paper')) {
-    let from = null
-    e.addEventListener('pointerdown', (p) => {
-      hands.use(p.pointerType === 'mouse' ? 'keys' : 'touch')
-      from = p.pointerType === 'mouse' ? null : [p.clientX, p.clientY, e.scrollTop]
-    })
-    e.addEventListener('touchend', (p) => {
-      if (!from) return
-      const f = p.changedTouches[0],
-        dx = f.clientX - from[0],
-        dy = f.clientY - from[1]
-      if ((Math.abs(dx) > 90 && Math.abs(dx) > 2 * Math.abs(dy)) || (dy > 110 && from[2] <= 0 && dy > 2 * Math.abs(dx))) hold(null)
-      from = null
-    })
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

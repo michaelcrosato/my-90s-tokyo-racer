@@ -46,7 +46,20 @@ They used to be a web page over the picture. The owner found it out of place, an
 - **The map is drawn from the roads as they are,** with streets, railways and names round them that only exist on it. The red pencil goes round what was driven tonight (`tape.roads`).
 - Choosing a place taps on it, and winds the tape on (`travel` in `app.js`). From the garage it goes by way of the key and the shutter: the hand goes back to the key first (`off`), or the camera would look at the place where the map was while it turns.
 - **L2 takes the map at once,** and N does. From the key it is three pushes away otherwise. The deck says so while the tape is held, and in the garage as soon as it has stopped saying PLAY.
-- **While the book is open the camcorder's date is off,** because it stood on the last two rows.
+- **While the book is open the camcorder's date is off,** because it stood on the last two rows. So is the bar of a tape that is held still, which lay across the last one.
+
+### The tape and its card
+
+What the tape remembers was the last web page in the game: a card on black, with two buttons and a row of earlier ones below it. Now the tape is a thing. It slides out of the slot under the radio, the driver's left hand holds it out to whoever films (`cassette.js`), and next to it is its card (`card.js`), a third kind of paper in `papers.js`.
+
+- **One way through all of it:** the sides of a card, the earlier tapes before tonight's, and a new one after it. ✕ puts in whatever is in the hand, so a new night is a new tape and not a button. Back goes to the front of a card first, and then to the tape before, as on any player.
+- **The night goes on when the tape is in,** not when somebody presses the button (`shut` in `dash.js`): the hand pushes it into the slot, there is a clunk, and on that comes the cut, back to the road or to the garage of the next night. It is less than half a second, and whoever presses again gets it at once (`hurry`).
+- **The handwriting is ours** (`pen.js`). A page can only ask for a font that may or may not be there, and on a phone "cursive" is what one writes on wedding invitations. So every letter is a few strokes with points, a smooth line through them, and a hand that is never quite the same twice; but the same card looks the same every time. It writes Latin and Cyrillic, six of the ten languages. The others are set in the device's own font, in the same ink. Strokes have to be thick: through a camcorder, and more so on film, thin ones are gone.
+- **It has to fit in ten languages.** Twelve moments go on three panels, at the largest size at which they do (`sides`). An upright window gets one panel at a time.
+- **It is a small thing, and small things are held close.** The card is 15 cm wide and 24 cm from the lens, the cassette with its true 9.5 cm behind it. With the card as large as the map, the cassette looked like a toy. So close, a sway of one centimetre moves it by half a hand, so camera and card sway together (`sway`); and the lens closes, or the tape would be a blur.
+- **A pause used to freeze whatever shook the car at that moment.** Held just as the wheels went over a joint, the camera trembled for as long as the pause lasted, and in a bend whoever films kept leaning outwards. Nobody had noticed on the map; on the card every line was double. Both die away now (`night.js`).
+- **Two surfaces less than a millimetre apart flicker.** The car is somewhere in a world of kilometres, and a coordinate there is only good to a quarter of a millimetre. The label lay 0.2 mm above the plastic, and came and went. Now there is nothing under it.
+- On film the paper is exposed a little darker than on tape. Film has little contrast in what is bright, and the writing went under in it.
 
 ## Words
 
@@ -130,7 +143,7 @@ You get there by driving for two hours, or by standing at the parking area, or i
 
 ## When nobody is there
 
-`attract.js`: seventeen scenes, in the way my-game-matrix asks for it (`attr-10s-v3`). In the garage, ten seconds without a touch start it. Every scene sets the night, the dice, the cars and the dashboard itself, so it is the same one every time, whatever others there are, and is **one take**: the tool that films it for trailers can't use a cut. In between, the tape is wound on.
+`attract.js`: eighteen scenes, in the way my-game-matrix asks for it (`attr-10s-v3`). In the garage, ten seconds without a touch start it. Every scene sets the night, the dice, the cars and the dashboard itself, so it is the same one every time, whatever others there are, and is **one take**: the tool that films it for trailers can't use a cut. In between, the tape is wound on.
 
 - Your own tape, weather and dashboard are put away while it plays (`kept`), and `stop` puts them back. `Hands.stir` is the first to hear of every touch, and the touch that ends it does nothing else.
 - **The slide** was practised by the computer, on an empty road that is nothing but a curve and a wet surface, where 10,000 tries take half a minute. With the car as it drives now every one of the runs found a way to hold it for four seconds, at 17 to 29 degrees; with the one before it took 5,000 tries in the real night to find a single one.
@@ -140,7 +153,7 @@ You get there by driving for two hours, or by standing at the parking area, or i
 
 `tape.js` watches how you drive and marks what is worth remembering. There are almost fifty kinds of moment, quiet ones, loud ones and what they cost, each with what it is worth, how good this one was, and how soon it can come again. The tenth of a kind is worth a sixth of the first, so variety makes a good tape. Only the best thing within a second and a half gets a mark, and hardly more than three a minute flash.
 
-- Nothing of it is on the screen but `INDEX 07`, which camcorders really did. The rest is on the card.
+- Nothing of it is on the screen but `INDEX 07`, which camcorders really did. The rest is on the card (`tell` in `tape.js` says what stands there, *The tape and its card* above how).
 - `temper`, from -1 to 1, is how you have been driving lately. The other coupe, the hand that holds the camera and nothing else go by it. Keep it that quiet.
 - A mark keeps what happened, not a sentence: the sentence is made when somebody reads the card, in their language.
 - The tape stays in the camera when the page is closed (`pack`, `unpack`), and the next night begins where the last one stopped.
@@ -226,8 +239,8 @@ You get there by driving for two hours, or by standing at the parking area, or i
 - **About five times faster:** Dawn, Chrome's WebGPU engine, running in Node on Mesa's software driver, with no browser (`tools/stage.mjs`, `tools/film.mjs`). A field with 8 exposures took about 2 seconds instead of 9 on two CPU cores. It's also a second driver, so it catches shaders that only work by luck on the first.
 - `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram. `film.mjs` writes down what happened next to its film, and with that `hear.mjs` records the sound to go with it.
 - `tools/car.mjs` walks round one car.
-- `npm run check` opens the built page, draws with each camera, over the back seat, in the rain, in the garage, with the road map open, at the parking area, in the pits, in the morning and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the words in three test languages. It does that in four parts side by side, in a browser each, which took it from two and a half minutes to one.
-- `npm test` needs no picture: the words (`tools/words.mjs`), the road test of `tools/handling.mjs`, the weather, the wipers and the same again on a wet road (`tools/rain.mjs`), the short jobs (`tools/rounds.mjs`), a visit to the parking area (`tools/parking.mjs`), how to get out of there (`tools/turns.mjs`), an hour at the circuit (`tools/laps.mjs`), the scenes that play by themselves (`tools/attract.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
+- `npm run check` opens the built page, draws with each camera, over the back seat, in the rain, in the garage, with the road map open, with the tape taken out, at the parking area, in the pits, in the morning and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the words in three test languages. It does that in five parts side by side, in a browser each, which took it from two and a half minutes to one.
+- `npm test` needs no picture: the words (`tools/words.mjs`), the fullest card of a tape there can be, in ten languages (`tools/card.mjs`, which also draws one flat, to look at), the road test of `tools/handling.mjs`, the weather, the wipers and the same again on a wet road (`tools/rain.mjs`), the short jobs (`tools/rounds.mjs`), a visit to the parking area (`tools/parking.mjs`), how to get out of there (`tools/turns.mjs`), an hour at the circuit (`tools/laps.mjs`), the scenes that play by themselves (`tools/attract.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
 
 `npm run bench` times one picture at eleven places and what the driving costs, on whatever machine it is started on. In this container the driving takes 0.2 to 0.4 ms a picture, a hundredth or two of the time there is.
 
