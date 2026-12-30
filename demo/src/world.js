@@ -6,6 +6,7 @@ import { garage } from './garage.js'
 import { parking } from './parking.js'
 import { circuit } from './circuit.js'
 import { country } from './country.js'
+import { street } from './street.js'
 
 // A pile of quads with everything the light needs to know about them.
 export class Geo {
@@ -170,6 +171,16 @@ export function makeWorld(net) {
       return null
     }
 
+  // is that in the middle of a road that lies on the ground, or right beside it?
+  const beneath = (q, x, z) => {
+    for (let i = Math.max(0, Math.floor(q.ground[0] / DS)); i < Math.min(q.n, q.ground[1] / DS); i += 3)
+      if (
+        Math.abs(q.px[i] - x) < 24 &&
+        Math.hypot(q.px[i] - x + (q.pair ? 4.6 * q.tz[i] : 0), q.pz[i] - z - (q.pair ? 4.6 * q.tx[i] : 0)) < (q.pair ? 16 : 8)
+      )
+        return true
+    return false
+  }
   // ribbons that follow a road. Where their edges are may change along the way.
   const val = (v, s) => (typeof v === 'function' ? v(s) : v)
   const strip = (r, s0, s1, x0, y0, x1, y1, mat, o = {}) => {
@@ -428,7 +439,9 @@ export function makeWorld(net) {
       if (y < 3 || low(r, s) || net.throat(r, s) || wedge(r, s) || (r.bridge && s > r.bridge[0] && s < r.bridge[3])) continue
       const [x0, x1] = two(r, s) ? [-4.6 + inset(r, s), 13.8] : [-4.6 + inset(r, s), 4.6],
         m = (x0 + x1) / 2,
-        f = at(r, s)
+        f = at(r, s),
+        foot = [f.p[0] + f.r[0] * m, f.p[2] + f.r[2] * m]
+      if (net.roads.some((q) => q.ground && q !== r && beneath(q, ...foot))) continue
       box(r, s, x0, x1, -3.3, -1.7, 2.2, 2, { uv: [0, 0, 6, 1.6] })
       box(r, s, m - 1.5, m + 1.5, GROUND - f.p[1], -3.3, 2.4, 2, { uv: [0, 0, 3, 12] })
     }
@@ -495,7 +508,25 @@ export function makeWorld(net) {
   const home = garage({ net, geo, strip, box, board, lamp, pos, Geo, TUBE, SOD })
   parking({ net, geo, strip, box, board, lamp, pos, MERC, TUBE })
   const fields = circuit({ net, geo, Geo, strip, box, board, lamp, pos, MERC, SOD, TUBE }),
-    west = country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC, SOD, TUBE })
+    kit = { net, geo, Geo, dice, strip, box, board, lamp, pos, MERC, SOD, TUBE },
+    west = country(kit)
+  street(kit)
+  // what all of the city stands on
+  const bottom = []
+  for (let x = -1500; x < 2700; x += 300)
+    for (let z = -2760; z < 1800; z += 300) {
+      if (!DRY(x + 150, z + 150)) continue
+      const g = new Geo()
+      g.quad(
+        [x, GROUND - 0.06, z + 300],
+        [x + 300, GROUND - 0.06, z + 300],
+        [x + 300, GROUND - 0.06, z],
+        [x, GROUND - 0.06, z],
+        [0, 0, 1, 1],
+        [93, net.total - 100, 0, 0],
+      )
+      bottom.push(g)
+    }
   // Where two roads run side by side, each one is lit by the other's lamps as well. And a ring begins where it ends.
   for (const l of lamps.slice()) {
     const copy = (r, s) => lamps.push({ ...l, r, s, S: r.from + s })
@@ -891,7 +922,7 @@ export function makeWorld(net) {
   cellTex.needsUpdate = true
   const all = [...pieces.values()]
       .flat()
-      .concat(spots.meshes, fields, west.meshes)
+      .concat(spots.meshes, fields, west.meshes, bottom)
       .filter((g) => g.i.length),
     // what one sees from much further away than anything in town: the mountains
     hills = west.far.filter(([g]) => g.i.length)

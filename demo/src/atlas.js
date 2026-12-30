@@ -118,6 +118,22 @@ export const R = {
   hairL: [896, 2048, 128, 128],
   chevR: [1024, 2048, 96, 96],
   chevL: [1120, 2048, 96, 96],
+  // in town: the names of five places that do something for a car, and of what stands round the crossing
+  at_gas: [0, 2176, 512, 56],
+  at_tyres: [512, 2176, 512, 56],
+  at_tune: [1024, 2176, 512, 56],
+  at_body: [1536, 2176, 512, 56],
+  at_store: [0, 2232, 512, 56],
+  station: [512, 2232, 512, 133],
+  height2: [1024, 2232, 512, 74],
+  pole_gas: [0, 2368, 256, 256],
+  pole_tyres: [256, 2368, 256, 256],
+  pole_tune: [512, 2368, 256, 256],
+  pole_body: [768, 2368, 256, 256],
+  pole_store: [1024, 2368, 256, 256],
+  ten: [1280, 2368, 64, 256],
+  flag: [1344, 2368, 96, 256],
+  pump: [1440, 2368, 128, 128],
 }
 export const uvOf = (n, pad = 1.5) => {
   const [x, y, w, h] = R[n]
@@ -602,6 +618,129 @@ export async function makeAtlas() {
     g.fillRect(0, 0, w, h)
     txt('料 金 所', w / 2 - 84, h / 2 + 2, 40, '#f4f7f2')
     txt('TOLL GATE', w / 2 + 104, h / 2 + 2, 28, '#f4f7f2', E)
+  })
+  // ---------------------------------------------------------------- in town
+  const NAME = {
+    gas: ['黄金石油', 'OGON OIL', '#f08a10', '#fff', '#d8480c'],
+    tyres: ['足元タイヤ', 'ASHIMOTO', '#c3201a', '#fff', '#ffd23a'],
+    tune: ['深夜工房', 'MIDNIGHT WORKS', '#1b1746', '#f4f0ff', '#8a7bff'],
+    body: ['色彩ボディ', 'SHIKISAI BODY', '#0a5560', '#fff', '#5fe0d0'],
+    store: ['月マート', 'TSUKI MART  24H', '#0d3a86', '#fff', '#ffd84a'],
+  }
+  for (const [k, [jp, latin, ground, ink, more]] of Object.entries(NAME)) {
+    at('at_' + k, (w, h) => {
+      g.fillStyle = ground
+      g.fillRect(0, 0, w, h)
+      g.fillStyle = more
+      g.fillRect(0, h - 7, w, 7)
+      txt(jp, w * 0.29, h / 2 - 1, 42, ink)
+      txt(latin, w * 0.73, h / 2 - 1, 29, ink, E, 'center', 0.95)
+    })
+    at('pole_' + k, (w, h) => {
+      g.fillStyle = ground
+      g.fillRect(0, 0, w, h)
+      g.strokeStyle = more
+      g.lineWidth = 9
+      g.strokeRect(9, 9, w - 18, h - 18)
+      const n = [...jp].length
+      txt(jp, w / 2, 84, Math.min(66, 224 / n), ink)
+      txt(latin.split('  ')[0], w / 2, 140, Math.min(34, 340 / latin.split('  ')[0].length), more, E)
+      g.save()
+      g.translate(w / 2, 200)
+      g.strokeStyle = g.fillStyle = ink
+      g.lineWidth = 8
+      g.lineCap = g.lineJoin = 'round'
+      ;({
+        gas: () => {
+          g.beginPath()
+          g.moveTo(0, -30)
+          g.quadraticCurveTo(30, 6, 0, 28)
+          g.quadraticCurveTo(-30, 6, 0, -30)
+          g.fill()
+        },
+        tyres: () => {
+          for (const q of [28, 13]) {
+            g.beginPath()
+            g.arc(0, 0, q, 0, 7)
+            g.stroke()
+          }
+        },
+        tune: () => {
+          g.beginPath()
+          g.arc(0, 6, 30, Math.PI * 0.9, Math.PI * 2.1)
+          g.moveTo(0, 6)
+          g.lineTo(18, -14)
+          g.stroke()
+        },
+        body: () => {
+          g.fillRect(-26, -26, 38, 22)
+          g.beginPath()
+          g.moveTo(14, -15)
+          g.lineTo(28, -15)
+          g.lineTo(28, 4)
+          g.lineTo(-6, 4)
+          g.lineTo(-6, 28)
+          g.stroke()
+        },
+        store: () => {
+          g.beginPath()
+          g.arc(0, 0, 28, -1.05, 1.05, true)
+          g.quadraticCurveTo(-8, 0, 14, -24)
+          g.fill()
+        },
+      })[k]()
+      g.restore()
+    })
+  }
+  at('station', (w, h) => {
+    g.fillStyle = '#f4f6f2'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#0a7a3a'
+    g.fillRect(0, h - 24, w, 24)
+    txt('渋谷駅', w * 0.32, 52, 82, '#1a1c1e')
+    txt('Shibuya Station', w * 0.74, 56, 30, '#1a1c1e', E)
+  })
+  at('height2', (w, h) => {
+    g.fillStyle = '#e8b21c'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#14110a'
+    for (let x = -h; x < w; x += 44) {
+      g.beginPath()
+      g.moveTo(x, h)
+      g.lineTo(x + 18, h)
+      g.lineTo(x + 18 + 12, h - 14)
+      g.lineTo(x + 12, h - 14)
+      g.fill()
+    }
+    txt('高さ制限 5.5 m', w / 2, h / 2 - 6, 46, '#14110a')
+  })
+  at('ten', (w, h) => {
+    g.fillStyle = '#c21c2a'
+    g.fillRect(0, 0, w, h)
+    ;['十', '丸', '九'].forEach((s, i) => txt(s, w / 2, 48 + i * 78, 56, '#fff'))
+  })
+  at('flag', (w, h) => {
+    g.fillStyle = '#d8231a'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#ffd23a'
+    g.fillRect(0, 0, w, 30)
+    ;['無', '料', '点', '検'].forEach((s, i) => txt(s, w / 2, 62 + i * 52, 46, '#fff'))
+  })
+  at('pump', (w, h) => {
+    g.fillStyle = '#eef0ea'
+    g.fillRect(0, 0, w, h)
+    g.fillStyle = '#0c1410'
+    g.fillRect(10, 12, w - 20, 40)
+    txt('32.6', w / 2, 33, 34, '#ff7a2a', E)
+    for (const [i, [s, ink]] of [
+      ['レギュラー', '#c3201a'],
+      ['ハイオク', '#c89a10'],
+      ['軽油', '#1a7a3a'],
+    ].entries()) {
+      g.fillStyle = ink
+      g.fillRect(10, 60 + i * 21, w - 20, 18)
+      txt(s, w / 2, 70 + i * 21, 15, '#fff')
+    }
   })
   for (const [n, s] of [
     ['hairR', 1],

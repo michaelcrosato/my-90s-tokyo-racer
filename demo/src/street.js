@@ -98,7 +98,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
   // a piece of ground between two places, from s0 to s1 and d0 to d1
   const flat = (s0, s1, d0, d1, y, mat, o = {}) => {
     const g = o.g || geo(r, (s0 + s1) / 2)
-    g.quad(at(s0, d0, y), at(s0, d1, y), at(s1, d1, y), at(s1, d0, y), o.uv || [d0, s1, d1, s0], [mat, r.from + (s0 + s1) / 2, o.z || 0, o.w || 0], o.col || [0, 0, 0], 0, [0, 1, 0])
+    g.quad(
+      at(s0, d0, y),
+      at(s0, d1, y),
+      at(s1, d1, y),
+      at(s1, d0, y),
+      o.uv || [d0, s1, d1, s0],
+      [mat, r.from + (s0 + s1) / 2, o.z || 0, o.w || 0],
+      o.col || [0, 0, 0],
+      0,
+      [0, 1, 0],
+    )
   }
   for (const s of lights) {
     const w = s === cross ? WIDE : 4,
@@ -107,7 +117,8 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       [-far, LEFT],
       [RIGHT, far],
     ])
-      for (let d = d0; d < d1; d += 24) flat(s - w, s + w, d, Math.min(d1, d + 24), -0.012, ROAD, { z: 2, uv: [s - w, d, s + w, Math.min(d1, d + 24)] })
+      for (let d = d0; d < d1; d += 24)
+        flat(s - w, s + w, d, Math.min(d1, d + 24), -0.012, ROAD, { z: 2, uv: [s - w, d, s + w, Math.min(d1, d + 24)] })
     // its own pavements, up to where nobody looks any more
     for (const [d0, d1] of [
       [-far, WALK],
@@ -122,7 +133,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       l = Math.hypot(b[0] - a[0], b[2] - a[2]),
       t = [(b[0] - a[0]) / l, (b[2] - a[2]) / l],
       P = (u, v) => [a[0] + t[0] * u - t[1] * v, a[1] + ((b[1] - a[1]) * u) / l, a[2] + t[1] * u + t[0] * v]
-    geo(r, (s0 + s1) / 2).quad(P(0, -wide / 2), P(l, -wide / 2), P(l, wide / 2), P(0, wide / 2), [0, wide, l, 0], [PAINT, r.from + (s0 + s1) / 2, 1, 0], [1, 1, 1], 0, [0, 1, 0])
+    geo(r, (s0 + s1) / 2).quad(
+      P(0, -wide / 2),
+      P(l, -wide / 2),
+      P(l, wide / 2),
+      P(0, wide / 2),
+      [0, wide, l, 0],
+      [PAINT, r.from + (s0 + s1) / 2, 1, 0],
+      [1, 1, 1],
+      0,
+      [0, 1, 0],
+    )
   }
   const stop = (s, d0, d1) => flat(s - 0.22, s + 0.22, d0, d1, 0.014, PAINT, { col: [1, 1, 1] })
   {
@@ -147,7 +168,13 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         k = side < 0 ? LEFT : RIGHT,
         w = side < 0 ? WALK - 0.4 : FAR + 0.4,
         g = geo(r, S(3)),
-        P = [at(S(6.2), k, KERB), at(S(2.2), k + side * 1.2, KERB), at(S(0.4), k + side * 4.2, KERB), at(S(0.2), w, KERB), at(S(6.2), w, KERB)],
+        P = [
+          at(S(6.2), k, KERB),
+          at(S(2.2), k + side * 1.2, KERB),
+          at(S(0.4), k + side * 4.2, KERB),
+          at(S(0.2), w, KERB),
+          at(S(6.2), w, KERB),
+        ],
         U = [
           [k, S(6.2)],
           [k + side * 1.2, S(2.2)],
@@ -157,7 +184,15 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         ],
         id = P.map((p, i) => g.vert(p, [0, 1, 0], U[i], [PAVING, r.from + S(3), 0, 0], [1, 1, 1], 0))
       for (let i = 1; i < 4; i++) g.i.push(id[0], id[i], id[i + 1])
-      for (let i = 0; i < 3; i++) g.quad([P[i][0], P[i][1] - KERB, P[i][2]], [P[i + 1][0], P[i + 1][1] - KERB, P[i + 1][2]], P[i + 1], P[i], [0.4, 0, 0.55, 3], [STONE, r.from + S(3), 0, 0])
+      for (let i = 0; i < 3; i++)
+        g.quad(
+          [P[i][0], P[i][1] - KERB, P[i][2]],
+          [P[i + 1][0], P[i + 1][1] - KERB, P[i + 1][2]],
+          P[i + 1],
+          P[i],
+          [0.4, 0, 0.55, 3],
+          [STONE, r.from + S(3), 0, 0],
+        )
     }
   }
   for (const s of small) {
@@ -197,15 +232,46 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       f = net.place(r, (s0 + s1) / 2),
       N = f.r.map((v) => -v * side)
     // the front, above the shops, and the shops
-    g.quad(up(A[0], base + low), up(A[1], base + low), up(A[1], top), up(A[0], top), [0, top - base - low, len, 0], [WALL, S, seed, kind], col, 0, N)
-    if (!o.bare) g.quad(up(A[0], base), up(A[1], base), up(A[1], base + low), up(A[0], base + low), [0, low, len, 0], [SHOP, S, seed, o.sells ?? 0], col, 0, N)
+    g.quad(
+      up(A[0], base + low),
+      up(A[1], base + low),
+      up(A[1], top),
+      up(A[0], top),
+      [0, top - base - low, len, 0],
+      [WALL, S, seed, kind],
+      col,
+      0,
+      N,
+    )
+    if (!o.bare)
+      g.quad(
+        up(A[0], base),
+        up(A[1], base),
+        up(A[1], base + low),
+        up(A[0], base + low),
+        [0, low, len, 0],
+        [SHOP, S, seed, o.sells ?? 0],
+        col,
+        0,
+        N,
+      )
     // its sides and its back, for those who come round the corner
     for (const [p, q, nn] of [
       [A[0], B[0], f.t.map((v) => -v)],
       [B[1], A[1], f.t],
       [B[0], B[1], f.r.map((v) => v * side)],
     ])
-      g.quad(up(p, base - 1), up(q, base - 1), up(q, top), up(p, top), [0, top - base + 1, Math.hypot(p[0] - q[0], p[2] - q[2]), 0], [WALL, S, seed + 0.3, 2], col, 0, nn)
+      g.quad(
+        up(p, base - 1),
+        up(q, base - 1),
+        up(q, top),
+        up(p, top),
+        [0, top - base + 1, Math.hypot(p[0] - q[0], p[2] - q[2]), 0],
+        [WALL, S, seed + 0.3, 2],
+        col,
+        0,
+        nn,
+      )
     g.quad(up(A[0], top), up(A[1], top), up(B[1], top), up(B[0], top), [0, 0, 1, 1], [WALL, S, seed, 2], col, 0, [0, 1, 0])
     return { top, base, low, side, S, g, mid: (s0 + s1) / 2, len }
   }
@@ -224,7 +290,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       for (const e of [0, 0.3]) {
         const t = net.place(r, s).t,
           m = (v, y) => [v[0] + t[0] * e, y, v[2] + t[2] * e]
-        g.quad(m(e ? q : p, y), m(e ? p : q, y), m(e ? p : q, y + tall), m(e ? q : p, y + tall), uvOf(n), [LIT, S, rr(170, 420), 0], [1, 1, 1], 0, e ? t : t.map((v) => -v))
+        g.quad(
+          m(e ? q : p, y),
+          m(e ? p : q, y),
+          m(e ? p : q, y + tall),
+          m(e ? q : p, y + tall),
+          uvOf(n),
+          [LIT, S, rr(170, 420), 0],
+          [1, 1, 1],
+          0,
+          e ? t : t.map((v) => -v),
+        )
       }
     }
     if (rnd() < busy * 0.9) {
@@ -233,7 +309,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         a = at(mid - (w / 2) * side, d - side * 0.12),
         b = at(mid + (w / 2) * side, d - side * 0.12),
         y = base + low - 0.85
-      g.quad([b[0], y, b[2]], [a[0], y, a[2]], [a[0], y + w / 6, a[2]], [b[0], y + w / 6, b[2]], uvOf(n), [LIT, S, rr(140, 320), 0], [1, 1, 1], 0, net.place(r, mid).r.map((v) => -v * side))
+      g.quad(
+        [b[0], y, b[2]],
+        [a[0], y, a[2]],
+        [a[0], y + w / 6, a[2]],
+        [b[0], y + w / 6, b[2]],
+        uvOf(n),
+        [LIT, S, rr(140, 320), 0],
+        [1, 1, 1],
+        0,
+        net.place(r, mid).r.map((v) => -v * side),
+      )
     }
     if (rnd() < busy * 0.5 && top - base < 34) {
       // on the roof, looking down the street at whoever comes
@@ -243,7 +329,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         b = at(mid, d + side * (0.4 + w)),
         [p, q] = side < 0 ? [b, a] : [a, b],
         y = top + 0.9
-      g.quad([p[0], y, p[2]], [q[0], y, q[2]], [q[0], y + w / 2, q[2]], [p[0], y + w / 2, p[2]], uvOf(n), [LIT, S, n[0] === 'h' ? 95 : 300, 0], [1, 1, 1], 0, net.place(r, mid).t.map((v) => -v))
+      g.quad(
+        [p[0], y, p[2]],
+        [q[0], y, q[2]],
+        [q[0], y + w / 2, q[2]],
+        [p[0], y + w / 2, p[2]],
+        uvOf(n),
+        [LIT, S, n[0] === 'h' ? 95 : 300, 0],
+        [1, 1, 1],
+        0,
+        net.place(r, mid).t.map((v) => -v),
+      )
     }
   }
   const corner = (s) => Math.abs(s - cross) < 62
@@ -255,7 +351,10 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         e = s + w,
         q = side < 0 ? shop((s + e) / 2, w / 2 + 9) : null
       // round a corner, and past a forecourt
-      const block = [...lights.map((l) => [l - (l === cross ? WIDE + 3.4 : 7.4), l + (l === cross ? WIDE + 3.4 : 7.4)]), ...(q ? [[q.from - 9, q.to + 9]] : [])].find(([a, b]) => e > a && s < b)
+      const block = [
+        ...lights.map((l) => [l - (l === cross ? WIDE + 3.4 : 7.4), l + (l === cross ? WIDE + 3.4 : 7.4)]),
+        ...(q ? [[q.from - 9, q.to + 9]] : []),
+      ].find(([a, b]) => e > a && s < b)
       if (block) {
         if (block[0] - s > 6) {
           const h = house(s, block[0], d, rr(12, 17), Math.round(corner(s) ? rr(6, 9) : rr(3, 8)))
@@ -284,13 +383,33 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         const g = geo(r, (a + b) / 2),
           p = at(a, d),
           q = at(b, d)
-        g.quad([p[0], y0, p[2]], [q[0], y0, q[2]], [q[0], y1, q[2]], [p[0], y1, p[2]], [0, y1 - y0, Math.hypot(p[0] - q[0], p[2] - q[2]), 0], [WALL, r.from + a, z, 0], [0.55, 0.6, 0.66], 0, net.place(r, a).t.map((v) => -v))
+        g.quad(
+          [p[0], y0, p[2]],
+          [q[0], y0, q[2]],
+          [q[0], y1, q[2]],
+          [p[0], y1, p[2]],
+          [0, y1 - y0, Math.hypot(p[0] - q[0], p[2] - q[2]), 0],
+          [WALL, r.from + a, z, 0],
+          [0.55, 0.6, 0.66],
+          0,
+          net.place(r, a).t.map((v) => -v),
+        )
       },
       face = (s, d0, d1, y0, y1, mat, uv, z, w = 0) => {
         // a board that looks at the crossing, that is, at whoever comes
         const p = at(s, d0),
           q = at(s, d1)
-        geo(r, s).quad([p[0], y0, p[2]], [q[0], y0, q[2]], [q[0], y1, q[2]], [p[0], y1, p[2]], uv, [mat, r.from + s, z, w], [1, 1, 1], 0, net.place(r, s).t.map((v) => -v))
+        geo(r, s).quad(
+          [p[0], y0, p[2]],
+          [q[0], y0, q[2]],
+          [q[0], y1, q[2]],
+          [p[0], y1, p[2]],
+          uv,
+          [mat, r.from + s, z, w],
+          [1, 1, 1],
+          0,
+          net.place(r, s).t.map((v) => -v),
+        )
       }
     const h = house(s0, s0 + 26, WALK, 26, 8, { kind: 0, col: [0.8, 0.84, 0.9], low: 5 })
     glass(h, s0 - 0.02, s0 - 0.02, WALK, h.base + 5, h.top, 0.5)
@@ -329,7 +448,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       const [a, b] = [(i / N) * 6.2832, ((i + 1) / N) * 6.2832],
         [p, q] = [ring(a), ring(b)],
         m = (a + b) / 2
-      g.quad([p[0], c[1], p[1]], [q[0], c[1], q[1]], [q[0], c[1] + 36, q[1]], [p[0], c[1] + 36, p[1]], [i * 2.7, 36, (i + 1) * 2.7, 0], [PLAIN, r.from + s, 0.4, 3], [0.62, 0.63, 0.64], 0, [Math.cos(m), 0, Math.sin(m)])
+      g.quad(
+        [p[0], c[1], p[1]],
+        [q[0], c[1], q[1]],
+        [q[0], c[1] + 36, q[1]],
+        [p[0], c[1] + 36, p[1]],
+        [i * 2.7, 36, (i + 1) * 2.7, 0],
+        [PLAIN, r.from + s, 0.4, 3],
+        [0.62, 0.63, 0.64],
+        0,
+        [Math.cos(m), 0, Math.sin(m)],
+      )
     }
     for (const [n, a, y, tall] of [
       ['ten', 0.28, 20, 14],
@@ -338,7 +467,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       const t = Math.atan2(-net.place(r, s).t[2], -net.place(r, s).t[0]) + a,
         w = tall / 4 / R,
         [p, q] = [ring(t + w / 2, R + 0.12), ring(t - w / 2, R + 0.12)]
-      g.quad([p[0], c[1] + y, p[1]], [q[0], c[1] + y, q[1]], [q[0], c[1] + y + tall, q[1]], [p[0], c[1] + y + tall, p[1]], uvOf(n), [LIT, r.from + s, 420, 0], [1, 1, 1], 0, [Math.cos(t), 0, Math.sin(t)])
+      g.quad(
+        [p[0], c[1] + y, p[1]],
+        [q[0], c[1] + y, q[1]],
+        [q[0], c[1] + y + tall, q[1]],
+        [p[0], c[1] + y + tall, p[1]],
+        uvOf(n),
+        [LIT, r.from + s, 420, 0],
+        [1, 1, 1],
+        0,
+        [Math.cos(t), 0, Math.sin(t)],
+      )
     }
     // before it, on this side: the station, and in front of the station a dog who waits
     const S0 = cross - WIDE - 46
@@ -349,11 +488,22 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       const e = net.place(r, S0 + 30.2),
         p = at(S0 + 30.25, WALK - 8),
         q = at(S0 + 30.25, WALK - 18)
-      geo(r, S0).quad([p[0], st.base + 6, p[2]], [q[0], st.base + 6, q[2]], [q[0], st.base + 8.6, q[2]], [p[0], st.base + 8.6, p[2]], uvOf('station'), [LIT, r.from + S0, 220, 0], [1, 1, 1], 0, e.t)
+      geo(r, S0).quad(
+        [p[0], st.base + 6, p[2]],
+        [q[0], st.base + 6, q[2]],
+        [q[0], st.base + 8.6, q[2]],
+        [p[0], st.base + 8.6, p[2]],
+        uvOf('station'),
+        [LIT, r.from + S0, 220, 0],
+        [1, 1, 1],
+        0,
+        e.t,
+      )
     }
     const dog = [cross - WIDE - 7.6, -7.6],
       BRONZE = [0.055, 0.04, 0.022],
-      lump = (a, b, y0, y1, w, l) => box(r, dog[0] + a, dog[1] + b - w / 2, dog[1] + b + w / 2, y0 + KERB, y1 + KERB, l, PLAIN, { col: BRONZE, w: 3 })
+      lump = (a, b, y0, y1, w, l) =>
+        box(r, dog[0] + a, dog[1] + b - w / 2, dog[1] + b + w / 2, y0 + KERB, y1 + KERB, l, PLAIN, { col: BRONZE, w: 3 })
     box(r, dog[0], dog[1] - 0.55, dog[1] + 0.55, KERB, KERB + 1.15, 1.5, STONE, { uv: [0, 0, 1.2, 1.2] })
     lump(-0.18, 0, 1.15, 1.72, 0.34, 0.42)
     lump(0.08, 0, 1.15, 1.95, 0.3, 0.3)
@@ -384,7 +534,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
     for (const a of [t, t + Math.PI / 2]) {
       const c = (Math.cos(a) * wide) / 2,
         s = (Math.sin(a) * wide) / 2
-      g.quad([p[0] - c, p[1], p[2] - s], [p[0] + c, p[1], p[2] + s], [p[0] + c, p[1] + tall, p[2] + s], [p[0] - c, p[1] + tall, p[2] - s], [-1, 1, 1, 0], [TREE, S, seed, 0], col, 0, [-Math.sin(a), 0, Math.cos(a)])
+      g.quad(
+        [p[0] - c, p[1], p[2] - s],
+        [p[0] + c, p[1], p[2] + s],
+        [p[0] + c, p[1] + tall, p[2] + s],
+        [p[0] - c, p[1] + tall, p[2] - s],
+        [-1, 1, 1, 0],
+        [TREE, S, seed, 0],
+        col,
+        0,
+        [-Math.sin(a), 0, Math.cos(a)],
+      )
     }
   }
 
@@ -404,7 +564,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         const a = at(s + e + f, -130, 7.35),
           b = at(s + e + f, 150, 7.35),
           g = geo(r, s)
-        g.quad(a, b, [b[0], b[1] + 3.3, b[2]], [a[0], a[1] + 3.3, a[2]], [0, 3.3, 280, 0], [TRAIN, r.from + s, w, 0], [0.12, 0.36, 0.12], 0, net.place(r, s).t.map((v) => v * Math.sign(f)))
+        g.quad(
+          a,
+          b,
+          [b[0], b[1] + 3.3, b[2]],
+          [a[0], a[1] + 3.3, a[2]],
+          [0, 3.3, 280, 0],
+          [TRAIN, r.from + s, w, 0],
+          [0.12, 0.36, 0.12],
+          0,
+          net.place(r, s).t.map((v) => v * Math.sign(f)),
+        )
       }
   }
 
@@ -415,18 +585,58 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
     const Q = (u, v, out) => [p[0] + right[0] * u - t[0] * out, p[1] + v, p[2] + right[2] * u - t[2] * out],
       n = t.map((v) => -v)
     if (walk) {
-      g.quad(Q(-0.2, -0.42, 0), Q(0.2, -0.42, 0), Q(0.2, 0.42, 0), Q(-0.2, 0.42, 0), [0, 1, 1, 0], [PLAIN, S, 0.2, 3], [0.03, 0.03, 0.032], 0, n)
+      g.quad(
+        Q(-0.2, -0.42, 0),
+        Q(0.2, -0.42, 0),
+        Q(0.2, 0.42, 0),
+        Q(-0.2, 0.42, 0),
+        [0, 1, 1, 0],
+        [PLAIN, S, 0.2, 3],
+        [0.03, 0.03, 0.032],
+        0,
+        n,
+      )
       for (const [k, y] of [
         [4, 0.2],
         [3, -0.2],
       ])
-        g.quad(Q(-0.15, y - 0.16, 0.03), Q(0.15, y - 0.16, 0.03), Q(0.15, y + 0.16, 0.03), Q(-0.15, y + 0.16, 0.03), [-1, 1, 1, -1], [SIGNAL, S, i * 10 + k, who], [1, 1, 1], 0, n)
+        g.quad(
+          Q(-0.15, y - 0.16, 0.03),
+          Q(0.15, y - 0.16, 0.03),
+          Q(0.15, y + 0.16, 0.03),
+          Q(-0.15, y + 0.16, 0.03),
+          [-1, 1, 1, -1],
+          [SIGNAL, S, i * 10 + k, who],
+          [1, 1, 1],
+          0,
+          n,
+        )
       return
     }
-    g.quad(Q(-0.66, -0.23, 0), Q(0.66, -0.23, 0), Q(0.66, 0.23, 0), Q(-0.66, 0.23, 0), [0, 1, 1, 0], [PLAIN, S, 0.2, 3], [0.3, 0.31, 0.3], 0, n)
+    g.quad(
+      Q(-0.66, -0.23, 0),
+      Q(0.66, -0.23, 0),
+      Q(0.66, 0.23, 0),
+      Q(-0.66, 0.23, 0),
+      [0, 1, 1, 0],
+      [PLAIN, S, 0.2, 3],
+      [0.3, 0.31, 0.3],
+      0,
+      n,
+    )
     for (const k of [0, 1, 2]) {
       const u = (k - 1) * 0.4
-      g.quad(Q(u - 0.17, -0.17, 0.03), Q(u + 0.17, -0.17, 0.03), Q(u + 0.17, 0.17, 0.03), Q(u - 0.17, 0.17, 0.03), [-1, 1, 1, -1], [SIGNAL, S, i * 10 + k, who], [1, 1, 1], 0, n)
+      g.quad(
+        Q(u - 0.17, -0.17, 0.03),
+        Q(u + 0.17, -0.17, 0.03),
+        Q(u + 0.17, 0.17, 0.03),
+        Q(u - 0.17, 0.17, 0.03),
+        [-1, 1, 1, -1],
+        [SIGNAL, S, i * 10 + k, who],
+        [1, 1, 1],
+        0,
+        n,
+      )
     }
   }
   lights.forEach((s, i) => {
@@ -492,8 +702,10 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       const p = at(s, d, KERB)
       if (rnd() < 0.86) tree(geo(r, s), r.from + s, p, rr(6, 8.5), rr(4.4, 6.2))
       // white pipes along the kerb, so that nobody runs out between two cars
-      for (const y of [0.42, 0.78]) strip(r, s + 1.5, s + 11, d + 0.55 * e, KERB + y, d + 0.55 * e, KERB + y + 0.06, PLAIN, { col: [0.6, 0.6, 0.56], w: 3 })
-      for (const q of [1.5, 6.2, 11]) box(r, s + q, d + 0.55 * e - 0.03, d + 0.55 * e + 0.03, KERB, KERB + 0.86, 0.06, PLAIN, { col: [0.6, 0.6, 0.56], w: 3 })
+      for (const y of [0.42, 0.78])
+        strip(r, s + 1.5, s + 11, d + 0.55 * e, KERB + y, d + 0.55 * e, KERB + y + 0.06, PLAIN, { col: [0.6, 0.6, 0.56], w: 3 })
+      for (const q of [1.5, 6.2, 11])
+        box(r, s + q, d + 0.55 * e - 0.03, d + 0.55 * e + 0.03, KERB, KERB + 0.86, 0.06, PLAIN, { col: [0.6, 0.6, 0.56], w: 3 })
     }
 
   // ---------------------------------------------------------------- the five forecourts
@@ -520,25 +732,75 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       base = A[1],
       tall = name === 'store' ? 4.4 : 6.2,
       up = (p, y) => [p[0], y, p[2]]
-    g.quad(up(A, base), up(B, base), up(B, base + tall), up(A, base + tall), [0, tall, to - from + 6, 0], [SHOP, S, 0.2, { gas: 2, tyres: 3, tune: 3, body: 3, store: 4 }[name]], col, 0, f.r)
+    g.quad(
+      up(A, base),
+      up(B, base),
+      up(B, base + tall),
+      up(A, base + tall),
+      [0, tall, to - from + 6, 0],
+      [SHOP, S, 0.2, { gas: 2, tyres: 3, tune: 3, body: 3, store: 4 }[name]],
+      col,
+      0,
+      f.r,
+    )
     const C = at(from - 3, back - 14),
       D = at(to + 3, back - 14)
     for (const [p, w] of [
       [A, C],
       [B, D],
     ])
-      g.quad(up(p, base), up(w, base), up(w, base + tall + 0.9), up(p, base + tall + 0.9), [0, tall, 14, 0], [PLAIN, S, 0.4, 3], col, 0, p === A ? f.t.map((v) => -v) : f.t)
-    g.quad(up(A, base + tall + 0.9), up(B, base + tall + 0.9), up(D, base + tall + 0.9), up(C, base + tall + 0.9), [0, 0, 1, 1], [WALL, S, 0.5, 2], [0.7, 0.7, 0.7], 0, [0, 1, 0])
+      g.quad(
+        up(p, base),
+        up(w, base),
+        up(w, base + tall + 0.9),
+        up(p, base + tall + 0.9),
+        [0, tall, 14, 0],
+        [PLAIN, S, 0.4, 3],
+        col,
+        0,
+        p === A ? f.t.map((v) => -v) : f.t,
+      )
+    g.quad(
+      up(A, base + tall + 0.9),
+      up(B, base + tall + 0.9),
+      up(D, base + tall + 0.9),
+      up(C, base + tall + 0.9),
+      [0, 0, 1, 1],
+      [WALL, S, 0.5, 2],
+      [0.7, 0.7, 0.7],
+      0,
+      [0, 1, 0],
+    )
     // a band of colour over it all, with the name on it
     const e = 0.5,
       a2 = at(from - 3, back + e),
       b2 = at(to + 3, back + e)
-    g.quad(up(a2, base + tall - 0.35), up(b2, base + tall - 0.35), up(b2, base + tall + 1.25), up(a2, base + tall + 1.25), [0, 0, 1, 1], [GLOW, S, 46, 0], band, 0, f.r)
+    g.quad(
+      up(a2, base + tall - 0.35),
+      up(b2, base + tall - 0.35),
+      up(b2, base + tall + 1.25),
+      up(a2, base + tall + 1.25),
+      [0, 0, 1, 1],
+      [GLOW, S, 46, 0],
+      band,
+      0,
+      f.r,
+    )
     {
       const w = Math.min(15, to - from - 2),
         p = at(m - w / 2, back + e + 0.05),
         o = at(m + w / 2, back + e + 0.05)
-      g.quad(up(p, base + tall - 0.35), up(o, base + tall - 0.35), up(o, base + tall + 1.25), up(p, base + tall + 1.25), uvOf('at_' + name), [LIT, S, 210, 0], [1, 1, 1], 0, f.r)
+      g.quad(
+        up(p, base + tall - 0.35),
+        up(o, base + tall - 0.35),
+        up(o, base + tall + 1.25),
+        up(p, base + tall + 1.25),
+        uvOf('at_' + name),
+        [LIT, S, 210, 0],
+        [1, 1, 1],
+        0,
+        f.r,
+      )
     }
     // a pole by the road with the same name on it, seen from far off
     {
@@ -551,7 +813,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         [o, p, 1],
       ]) {
         const t = f.t.map((v) => v * 0.07 * k)
-        g.quad([x[0] + t[0], base + 6.6, x[2] + t[2]], [y[0] + t[0], base + 6.6, y[2] + t[2]], [y[0] + t[0], base + 8.9, y[2] + t[2]], [x[0] + t[0], base + 8.9, x[2] + t[2]], uvOf('pole_' + name), [LIT, S, 330, 0], [1, 1, 1], 0, f.t.map((v) => v * k))
+        g.quad(
+          [x[0] + t[0], base + 6.6, x[2] + t[2]],
+          [y[0] + t[0], base + 6.6, y[2] + t[2]],
+          [y[0] + t[0], base + 8.9, y[2] + t[2]],
+          [x[0] + t[0], base + 8.9, x[2] + t[2]],
+          uvOf('pole_' + name),
+          [LIT, S, 330, 0],
+          [1, 1, 1],
+          0,
+          f.t.map((v) => v * k),
+        )
       }
     }
     // light: tubes under a roof, or along the front
@@ -560,7 +832,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       box(r, m, -14.2, -5.4, 4.7, 5.35, to - from - 8, PLAIN, { col: [0.8, 0.8, 0.78], w: 3 })
       const x0 = at(from + 4, -5.35),
         x1 = at(to - 4, -5.35)
-      g.quad(up(x0, base + 4.68), up(x1, base + 4.68), up(x1, base + 5.37), up(x0, base + 5.37), [0, 0, 1, 1], [GLOW, S, 60, 0], band, 0, f.r)
+      g.quad(
+        up(x0, base + 4.68),
+        up(x1, base + 4.68),
+        up(x1, base + 5.37),
+        up(x0, base + 5.37),
+        [0, 0, 1, 1],
+        [GLOW, S, 60, 0],
+        band,
+        0,
+        f.r,
+      )
       for (const s of [from + 12, to - 12]) {
         box(r, s, -9.95, -9.7, 0, 4.7, 0.25, STEEL)
         for (const d of [-12.4, -7.2]) lamp(r, s, d, 4.6, 520, 1.1, true, TUBE, 6000)
@@ -575,7 +857,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         ]) {
           const p = at(s - 0.42 * k, d, 0),
             o = at(s + 0.42 * k, d, 0)
-          g.quad(up(p, base + 0.9), up(o, base + 0.9), up(o, base + 1.7), up(p, base + 1.7), uvOf('pump'), [LIT, S, 120, 0], [1, 1, 1], 0, f.r.map((v) => v * k))
+          g.quad(
+            up(p, base + 0.9),
+            up(o, base + 0.9),
+            up(o, base + 1.7),
+            up(p, base + 1.7),
+            uvOf('pump'),
+            [LIT, S, 120, 0],
+            [1, 1, 1],
+            0,
+            f.r.map((v) => v * k),
+          )
         }
       }
     } else {
@@ -588,14 +880,26 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
           strip(r, s, s + 0.62, back + 0.75, 1.05, back + 1.35, 1.05, 65, { step: 0.62, z: 1 })
         }
       if (name === 'tune' || name === 'body')
-        for (const s of [to - 1, to - 1.9]) box(r, s, back + 0.6, back + 1.25, 0, 0.95, 0.65, PLAIN, { col: name === 'tune' ? [0.05, 0.09, 0.22] : [0.32, 0.06, 0.03], w: 3 })
+        for (const s of [to - 1, to - 1.9])
+          box(r, s, back + 0.6, back + 1.25, 0, 0.95, 0.65, PLAIN, { col: name === 'tune' ? [0.05, 0.09, 0.22] : [0.32, 0.06, 0.03], w: 3 })
     }
     // two flags that say what one can have here today
     for (const s of [from - 6, to + 6]) {
       box(r, s, -5.32, -5.28, 0, 3.2, 0.04, STEEL)
       const p = at(s, -5.9),
         o = at(s, -5.3)
-      for (const k of [-1, 1]) g.quad(up(k < 0 ? p : o, base + 0.9), up(k < 0 ? o : p, base + 0.9), up(k < 0 ? o : p, base + 3.1), up(k < 0 ? p : o, base + 3.1), uvOf('flag'), [SIGN, S, 30, 0.3], [1, 1, 1], 0, f.t.map((v) => v * k))
+      for (const k of [-1, 1])
+        g.quad(
+          up(k < 0 ? p : o, base + 0.9),
+          up(k < 0 ? o : p, base + 0.9),
+          up(k < 0 ? o : p, base + 3.1),
+          up(k < 0 ? p : o, base + 3.1),
+          uvOf('flag'),
+          [SIGN, S, 30, 0.3],
+          [1, 1, 1],
+          0,
+          f.t.map((v) => v * k),
+        )
     }
   }
   return { meshes }

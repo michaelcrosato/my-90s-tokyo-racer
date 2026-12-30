@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { mod, LANE, OPEN, APART, BAY } from './roads.js'
-import { Drive, CAR } from './drive.js'
+import { Drive } from './drive.js'
 import { Tape } from './tape.js'
 import { Weather } from './weather.js'
 import { LOT_ROW } from './stop.js'
@@ -743,8 +743,8 @@ export class Sim {
   knock(x, y, a, b) {
     const D = this.drive,
       f = this.flow
-    this.flow = [f[0] + a / CAR.mass, f[1] + b / CAR.mass]
-    D.r += (x * b - y * a) / CAR.swing
+    this.flow = [f[0] + a / D.car.mass, f[1] + b / D.car.mass]
+    D.r += (x * b - y * a) / D.car.swing
   }
   walls(h) {
     const { net, me, drive: D } = this,
@@ -766,7 +766,7 @@ export class Sim {
         const va = this.flow[0] - D.r * Y
         me.s = net.go(me.s, -deep)
         if (va <= 0) continue
-        this.knock(X, Y, (-1.15 * va) / (1 / CAR.mass + (Y * Y) / CAR.swing), 0)
+        this.knock(X, Y, (-1.15 * va) / (1 / D.car.mass + (Y * Y) / D.car.swing), 0)
         this.bang(clamp(0.2 + va * 0.05, 0, 1.3), 'wall')
         this.scraped = Math.max(this.scraped || 0, va)
         continue
@@ -780,13 +780,13 @@ export class Sim {
         nose = Math.abs(over) > 0.45 // the end of a wall, met head on
       if (nose && va > 3) {
         const hard = clamp(Math.abs(over) / 0.9, 0.3, 1)
-        this.knock(X, Y, -CAR.mass * va * 0.55 * hard, -Math.sign(over) * CAR.mass * 1.4)
+        this.knock(X, Y, -D.car.mass * va * 0.55 * hard, -Math.sign(over) * D.car.mass * 1.4)
         this.bang(0.5 + va * 0.03 * hard, 'wall')
       }
       me.d -= clamp(over, -4 * h, 4 * h)
       if (vb * over <= 0) continue
-      const push = (-1.22 * vb) / (1 / CAR.mass + (X * X) / CAR.swing),
-        rub = clamp(-va * CAR.mass * 0.3, -Math.abs(push) * 0.32, Math.abs(push) * 0.32)
+      const push = (-1.22 * vb) / (1 / D.car.mass + (X * X) / D.car.swing),
+        rub = clamp(-va * D.car.mass * 0.3, -Math.abs(push) * 0.32, Math.abs(push) * 0.32)
       this.knock(X, Y, rub, push)
       if (Math.abs(vb) > 0.12) {
         this.bang(clamp(0.12 + Math.abs(vb) * 0.14, 0, 1.2), 'wall')
@@ -825,7 +825,7 @@ export class Sim {
         const to = Math.sign(ds) || 1
         me.s = net.go(me.s, -to * Math.min(ox, 5 * dt) * 0.7)
         if (rel[0] * to > 0) {
-          const j = (1.15 * rel[0]) / (1 / CAR.mass + 1 / m + (Y * Y) / CAR.swing)
+          const j = (1.15 * rel[0]) / (1 / D.car.mass + 1 / m + (Y * Y) / D.car.swing)
           this.knock(X, Y, -j, 0)
           c.v = Math.max(0, c.v + (way * j) / m)
           this.hit(c, Math.abs(rel[0]), ds > 0 === way > 0 ? 'rear' : 'front')
@@ -835,7 +835,7 @@ export class Sim {
         me.d -= to * Math.min(oy, 3 * dt) * 0.6
         c.d += to * Math.min(oy, 3 * dt) * 0.4
         if (rel[1] * to > 0) {
-          const j = (1.2 * rel[1]) / (1 / CAR.mass + 1 / m + (X * X) / CAR.swing),
+          const j = (1.2 * rel[1]) / (1 / D.car.mass + 1 / m + (X * X) / D.car.swing),
             rub = clamp(rel[0] * 200, -Math.abs(j) * 0.3, Math.abs(j) * 0.3)
           this.knock(X, Y, -rub, -j)
           c.vd += (j / m) * 0.8
@@ -903,7 +903,7 @@ export class Sim {
       [off, more] = this.bent(me, leave),
       ahead = net.at(net.go(me.s, v * 0.3, leave)).k - (off ? 2 * APART : 0),
       bend = ahead + ((q.d + off - me.d) * 1.7 + (q.v + more * v - me.vd) * 2.5) / (v * v),
-      L0 = CAR.nose + CAR.tail
+      L0 = D.car.nose + D.car.tail
     let to = Math.min(pace * care + 1.6 * noise(this.t * 0.05, 40), q.most ?? 99)
     if (q.lane < 0 && left < 240) to = Math.min(to, Math.sqrt(6 * Math.max(0, left - 16)))
     if (q.lane > 0 && alone < 240) to = Math.min(to, Math.sqrt(6 * Math.max(0, alone - 16)))
