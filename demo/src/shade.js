@@ -697,17 +697,17 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
         T: T.limb,
       }),
     lp = limb(0),
-    lc = mulFn({ M, p: vec4(lp, 1) })
+    lc = mulFn({ M, p: vec4(lp.xyz, 1) })
   limbs.positionNode = lc
   limbs.fragmentNode = surf('limbs', {
     P: varying(lc),
-    N: varying(mulFn({ M, p: vec4(limb(1), 0) })),
+    N: varying(mulFn({ M, p: vec4(limb(1).xyz, 0) })),
     uv: varying(aUv),
     dat: varying(vec4(aDat.x, u.camS, aDat.z, aDat.w)),
     tint: varying(aCol),
-    loc: varying(lp),
+    loc: varying(lp.xyz),
     ext: vec4(u.camTun, 0, 0, 1),
-    bake: varying(limb(2).x),
+    bake: varying(lp.w),
   })
   // and the wipers, which go to and fro on the outside of its windscreen
   const wipers = base()

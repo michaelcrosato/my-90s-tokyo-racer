@@ -498,7 +498,7 @@ function body() {
   )
     rows.push(KNIT + e)
   rows.push(FAR)
-  const ROUND = 56
+  const ROUND = 48
   for (const side of [0, 1])
     rows.forEach((q, i) => {
       for (let j = 0; j <= ROUND; j++) {

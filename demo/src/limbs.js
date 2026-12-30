@@ -100,30 +100,30 @@ fn sleeve(q: f32, v: f32, r: i32, T: texture_2d<f32>) -> vec4f {
   p.y -= 0.0060 * smoothstep(0.012, 0.06, e) * (1.0 - smoothstep(0.30, 0.42, s)) * (1.0 - 0.6 * exp(-sq2((s - FORE) / 0.05)));
   return vec4f(p, h);
 }`
+// One point of it. what: 0 for its place, and in w how much of the light around it gets there; 1 for the way it looks.
 export const LIMB = /* wgsl */ `
-fn limb(p0: vec3f, n0: vec3f, uv: vec2f, dat: vec4f, w: vec4f, b: vec4f, zone: f32, what: i32, T: texture_2d<f32>) -> vec3f {
-  let part = i32(dat.y + 0.5); let o = select(1.0, 0.0, what == 1); let W = row(T, 0, 4);
-  if (part == 6) { if (what == 2) { return vec3f(zone, 0.0, 0.0); } return select(p0, n0, what == 1); }     // the driver, who sits
+fn limb(p0: vec3f, n0: vec3f, uv: vec2f, dat: vec4f, w: vec4f, b: vec4f, zone: f32, what: i32, T: texture_2d<f32>) -> vec4f {
+  let part = i32(dat.y + 0.5); let o = select(1.0, 0.0, what == 1); let W = row(T, 0, 4); let own = select(p0, n0, what == 1); var ao = zone;
+  if (part == 6) { return vec4f(own, ao); }     // the driver, who sits
   if (part == 0 || part == 5) {
     // the wheel, and what stands still behind it
-    var p = select(p0, n0, what == 1); let c = select(cos(W.x), 1.0, part == 5); let s = select(sin(W.x), 0.0, part == 5); p = vec3f(p.x * c - p.y * s, p.x * s + p.y * c, p.z);
-    if (what == 2) {
-      // in the shade of the hands on it
-      var ao = zone; if (part == 0 && length(p.xy) > ${f(RIM - 0.03)}) { let at = atan2(p.y, p.x); for (var k = 0; k < 2; k++) { let H = row(T, 1 + k, 4); let d = abs(at - H.x - 6.2831853 * round((at - H.x) / 6.2831853)) * ${f(RIM)}; ao *= 1.0 - 0.72 * H.y * (1.0 - smoothstep(0.036, 0.066, d)); } }
-      return vec3f(ao, 0.0, 0.0);
-    }
-    return vec3f(p.x, p.y * ${f(Math.cos(TILT))} + p.z * ${f(Math.sin(TILT))}, p.z * ${f(Math.cos(TILT))} - p.y * ${f(Math.sin(TILT))}) + ${v3(HUB)} * o;
+    let c = select(cos(W.x), 1.0, part == 5); let s = select(sin(W.x), 0.0, part == 5); let p = vec3f(own.x * c - own.y * s, own.x * s + own.y * c, own.z);
+    // in the shade of the hands on it
+    if (what == 0 && part == 0 && length(p.xy) > ${f(RIM - 0.03)}) { let at = atan2(p.y, p.x); for (var k = 0; k < 2; k++) { let H = row(T, 1 + k, 4); let d = abs(at - H.x - 6.2831853 * round((at - H.x) / 6.2831853)) * ${f(RIM)}; ao *= 1.0 - 0.72 * H.y * (1.0 - smoothstep(0.036, 0.066, d)); } }
+    return vec4f(vec3f(p.x, p.y * ${f(Math.cos(TILT))} + p.z * ${f(Math.sin(TILT))}, p.z * ${f(Math.cos(TILT))} - p.y * ${f(Math.sin(TILT))}) + ${v3(HUB)} * o, ao);
   }
   let right = part == 2 || part == 4; let r = select(0, 2, right); var p = vec3f(0.0);
   if (part < 3) {
-    if (what == 2) { var shut = 0.0; let i = i32(dat.z + 0.5); if (i < 4) { let a = row(T, 4 + i, r); shut = a.x + a.y; } else { shut = row(T, 4, r).x + row(T, 4, r).y; } return vec3f(mix(zone, b.w, smoothstep(0.7, 1.9, shut)), shut, 0.0); }
-    p = hand(select(p0, n0, what == 1), dat, w, b, o, r, T);
+    let i = i32(dat.z + 0.5); let a = row(T, 4 + select(0, i, i < 4), r); ao = mix(zone, b.w, smoothstep(0.7, 1.9, a.x + a.y));
+    p = hand(own, dat, w, b, o, r, T);
   } else {
-    let q = sleeve(uv.x, uv.y, r, T); if (what == 2) { let e = uv.x - KNIT; return vec3f(zone * clamp(0.80 + q.w * 62.0, 0.30, 1.0) * mix(0.45, 1.0, smoothstep(0.0, 0.012, abs(e))) * (1.0 - 0.45 * smoothstep(FORE + 0.17, FORE + 0.27, uv.x)), q.w, 0.0); }
-    p = q.xyz; if (what == 1) { let d = 0.0016; let A = sleeve(uv.x + d, uv.y, r, T).xyz - q.xyz; let B = sleeve(uv.x, uv.y + 0.035, r, T).xyz - q.xyz; p = cross(B, A); p = p / max(length(p), 0.0000001); }
+    let q = sleeve(uv.x, uv.y, r, T); let e = uv.x - KNIT; p = q.xyz;
+    // deep in the folds, next to the cuff and where the jacket begins there is less light
+    ao *= clamp(0.80 + q.w * 62.0, 0.30, 1.0) * mix(0.45, 1.0, smoothstep(0.0, 0.012, abs(e))) * (1.0 - 0.45 * smoothstep(FORE + 0.17, FORE + 0.27, uv.x));
+    if (what == 1) { let A = sleeve(uv.x + 0.0016, uv.y, r, T).xyz - q.xyz; let B = sleeve(uv.x, uv.y + 0.035, r, T).xyz - q.xyz; p = cross(B, A); p = p / max(length(p), 0.0000001); }
   }
   if (right) { p.x = select(2.0 * MIDDLE - p.x, -p.x, what == 1); }
-  return p;
+  return vec4f(p, ao);
 }`
 
 // ---------------------------------------------------------------- what it is made of
