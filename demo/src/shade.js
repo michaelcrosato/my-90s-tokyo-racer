@@ -410,11 +410,20 @@ const WORLD = /* wgsl */ `
       let k = max(max(rim, spoke), car); if (r > 1.0 || pick > k) { discard; return vec4f(0.0); }
       let id = floor(a / 6.2831853 * 12.0 + 6.0); let ring = floor(r * 4.0); let h = fract((id + ring * 2.0 + step1) / 6.0); let c = 0.5 + 0.5 * cos(6.2831853 * (h + vec3f(0.0, 0.33, 0.67)));
       emi = mix(vec3f(0.85, 1.0, 0.95), c * vec3f(1.0, 0.75, 1.0) * 1.3, 0.8) * dat.z * select(1.0, 1.8, rim > spoke); alb = vec3f(0.02); break; }`
+// Stars: points on a sheet that lies over the sky, most of them hardly there and a few that one could steer by. They are as small as a dot of the
+// picture can be, whatever size that is.
+const STARS = wgsl(/* wgsl */ `
+fn stars(d: vec3f, px: f32) -> vec3f {
+  if (d.y < 0.02) { return vec3f(0.0); } let p = d.xz / (1.0 + d.y) * 52.0; let id = floor(p); let r = h21(id + 17.0); if (r < 0.42) { return vec3f(0.0); }
+  let o = vec2f(h21(id * 1.31 + 3.1), h21(id * 2.17 + 9.7)) * 0.7 + 0.15; let q = (fract(p) - o) / 52.0 * (1.0 + d.y); let e = max(px * 0.75, 0.0007); let big = pow(h21(id + 71.3), 9.0);
+  return mix(vec3f(0.80, 0.88, 1.0), vec3f(1.0, 0.86, 0.70), h21(id + 5.5)) * (0.10 + 3.4 * big) * exp(-dot(q, q) / (e * e)) * smoothstep(0.02, 0.30, d.y); }
+`)
 const SKY = /* wgsl */ `
         case 14: { let d = -V; let n1 = textureSampleLevel(noi, noiS, d.xz / max(d.y + 0.25, 0.1) * 0.12 + 0.2, 0.0); let g = exp(-max(d.y, 0.0) * 5.5); var c = mix(vec3f(0.010, 0.011, 0.016), vec3f(0.115, 0.088, 0.072), g) * (0.65 + 0.7 * n1.x); var first = vec3f(0.0);
       if (beam.w > 0.0) { first = skyAt(d, skyT, skyS, sun, grey) * (0.95 + 0.10 * n1.x); let to = dot(d, sun.xyz); if (beam.x > 1.0) { first += beam.rgb * (step(0.99998, to) * 9000.0 + 22.0 * exp((to - 1.0) * 5200.0)); }
         let q = clouds(d, noi, noiS, time, sun, beam.rgb, eup.rgb, eface.w); first = mix(first, q.rgb, q.w * (1.0 - grey.w)); first = mix(first, first * (0.78 + 0.44 * textureSampleLevel(noi, noiS, d.xz / (d.y + 0.12) * 0.09 + time * 0.0002, 0.0).x), grey.w); }
       c += first; c = mix(c, vec3f(0.0075, 0.0085, 0.0125) + vec3f(0.062, 0.045, 0.034) * exp(-max(d.y, 0.0) * 7.0) * pow(0.5 + 0.5 * d.x / max(length(d.xz), 0.001), 3.0) + first, wild);
+      let night = (1.0 - day) * (1.0 - grey.w) * (1.0 - 0.8 * clamp(eface.w, 0.0, 1.0)); if (night > 0.02) { c += stars(d, road.w) * night * max(wild, select(0.0, 1.0, land)); }
       if (land) { // an hour north of the city: its glow is only a rim in the south, and what one sees against the sky is a hill with two peaks, woods, and the lamps of a village
         let az = atan2(d.x, -d.z); let south = 0.5 + 0.5 * d.z / max(length(d.xz), 0.001); c = (vec3f(0.0075, 0.0085, 0.0125) + vec3f(0.050, 0.036, 0.026) * exp(-max(d.y, 0.0) * 9.0) * (0.25 + 1.5 * south * south * south)) * (0.65 + 0.7 * n1.x) + first;
         let q = az - 1.60; let slope = max(1.0 - abs(q + 0.004) / 0.30, 0.0); let peak = 0.058 * slope * slope * (1.35 - 0.35 * slope) + 0.0125 * exp(-sq((q + 0.027) / 0.017)) + 0.0150 * exp(-sq((q - 0.022) / 0.013)); let foot = 0.017 * exp(-sq((q + 0.42) / 0.22)) + 0.012 * exp(-sq((q - 0.55) / 0.3)); let n2 = textureSampleLevel(noi, noiS, vec2f(az * 0.9, 0.37), 0.0); let n3 = textureSampleLevel(noi, noiS, vec2f(az * 7.0, 0.61), 0.0);
@@ -513,7 +522,8 @@ const FOLK = /* wgsl */ `
     case 48: { alb = tint; rough = 0.8; ret = 0.0; mark = dat.w; break; }                 // a head: the camera puts blocks over it, large ones or small ones
     case 46: { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); if (t.r < 0.3) { discard; return vec4f(0.0); } alb = t.rgb * tint; rough = 0.8; ret = 0.004; break; }
     case 49: { // something in their hands that glows; and an umbrella of clear plastic, which some of the exposures see through
-      if (dat.z < 0.0) { let edge = 1.0 - abs(dot(N, V)); if (pick < 0.80 - 0.45 * edge * edge) { discard; return vec4f(0.0); } alb = tint * 0.5; rough = 0.2; f0 = 0.05; } else { emi = tint * dat.z; alb = vec3f(0.05); } break; }`
+      if (dat.z < -1.5) { alb = tint * (0.8 + 0.4 * abs(N.y)); rough = 0.35; f0 = 0.05; break; }
+      if (dat.z < 0.0) { let edge = 1.0 - abs(dot(N, V)); if (pick < 0.72 - 0.5 * edge * edge) { discard; return vec4f(0.0); } alb = tint * 0.7; rough = 0.2; f0 = 0.05; } else { emi = tint * dat.z; alb = vec3f(0.05); } break; }`
 const surfaceFn = (cases, shade = '', more = [], first = '') =>
   wgslFn(
     /* wgsl */ `
@@ -770,7 +780,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
   }
   const kinds = {
     world: surfaceFn(WORLD),
-    sky: surfaceFn(SKY),
+    sky: surfaceFn(SKY, '', [STARS]),
     cars: surfaceFn(CARS),
     folk: surfaceFn(FOLK),
     cabin: surfaceFn(CABIN + SHINY + CARS),
@@ -929,7 +939,14 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
       P: varying(p),
       N: varying(mobFn({ p0: aN, dat: aDat, row, n: float(1), mobT })),
       uv: varying(aUv),
-      dat: varying(vec4(aDat.x, get(2).w, is(5).select(float(-1), float(0)), get(1).w.div(16).floor())),
+      dat: varying(
+        vec4(
+          aDat.x,
+          get(2).w,
+          is(5).select(get(3).w.div(8).floor().greaterThan(2.5).select(float(-2), float(-1)), float(0)),
+          get(1).w.div(16).floor(),
+        ),
+      ),
       tint: varying(
         is(0).select(
           get(2).xyz,

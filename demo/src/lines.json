@@ -108,7 +108,7 @@
     "book.rain": "A wet road is slippery, so brake early. The dial to the left of the clock chooses the weather.",
     "book.clock": "Turn the clock, and it gets light or dark outside.",
     "book.quick": "The dial at the very bottom, next to the lighter, sets how quickly the car answers to the wheel.",
-    "book.country": "West of the loop a road leads out of town, over a pass and down to the sea. It has one lane for each way, so keep to the left.",
+    "book.country": "West of the loop a road leads out of town, over a pass and down to the sea. It has one lane for each way, so keep to the left. At the top and above the beach there is room to stop.",
     "book.town": "A street leads off the loop and through the middle of town. Stop at one of the five places on its left side, and somebody comes to your window with an order sheet.",
     "book.index": "When INDEX shows in the corner, the camcorder has marked a moment. Take the tape out to read about it.",
     "book.more": "Worth knowing",
@@ -322,6 +322,7 @@
     "mark.sight.flare": "The flame at the works. You could feel it through the glass. I swear.",
     "mark.sight.flare2": "The other flame. Somebody pays for that.",
     "mark.sight.dog": "The bronze dog in front of the station. Still waiting.",
+    "mark.sight.fuji": "There it was, the mountain. It looks exactly like the pictures.",
     "mark.clean": { "one": "{count} kilometre and not a scratch on the car.", "other": "{count} kilometres and not a scratch on the car." },
     "mark.rain.one": "It started to rain. We had only just washed the car.",
     "mark.rain.more": "Rain again. It washes the car better than we do.",
@@ -374,6 +375,8 @@
     "mark.work.tune": "Something under the bonnet is new. You can hear it thinking.",
     "mark.work.body": "I walked past our car twice.",
     "mark.work.store": "The shop that never closes. Neither do we.",
+    "mark.rest.pass": "Engine off, at the top. You could hear the car cool down.",
+    "mark.rest.sea": "Engine off, above the beach. The sea did all the talking.",
     "mark.close.one": "{who}, with a hand to spare.",
     "mark.close.more": "{who}. I pulled my elbow in.",
     "mark.close.paper": "{who}, with a sheet of paper to spare.",
@@ -549,7 +552,9 @@
     "mark.signal": "Drove through a red light.",
     "mark.work.tyres": "New tyres, wheels, springs or brakes.",
     "mark.work.body": "It has another colour, or another wing: they didn't recognise it.",
-    "mark.sight.dog": "Hachiko, the dog who went on waiting for his master at Shibuya station."
+    "mark.sight.dog": "Hachiko, the dog who went on waiting for his master at Shibuya station.",
+    "mark.sight.fuji": "Mount Fuji, which one only sees on a clear day.",
+    "mark.rest.pass": "At the top of a mountain pass. The engine ticks as it cools."
   },
   "max": {
     "deck.play": 10,

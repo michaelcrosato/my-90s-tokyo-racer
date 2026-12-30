@@ -163,6 +163,12 @@ export class City extends Stop {
     return net.road(me.s) === this.road && s > this.road.pair[0] && s < this.road.pair[1]
   }
 
+  // the bronze dog in front of the station, and from how far off one can make him out: x, z, metres
+  get dog() {
+    const p = (this.dogs ||= this.sim.net.pos(this.from + this.C.cross - this.C.wide - 7.6, -7.6, 1))
+    return [p[0], p[2], this.street ? 48 : 0]
+  }
+
   // ---------------------------------------------------------------- the lights
   // what one of them shows: which of the six parts of a round it is in, how much of that has gone by, and how many seconds of it are left
   phase(i, t = this.sim.t) {

@@ -534,11 +534,21 @@ function covers(g, net) {
     const k = 0.0505
     for (const edge of [true, false])
       for (const r of net.roads) {
-        if (r.quiet) continue
+        if (r.quiet || r.apart) continue
         g.beginPath()
         for (let i = 0; i < r.n; i += 20) g.lineTo(w / 2 + 8 + r.px[i] * k, 304 + r.pz[i] * k)
         if (r.ring) g.closePath()
-        g.strokeStyle = edge ? '#fbfaf4' : { loop: '#cf5a1c', bay: '#1d5fa8', towers: '#8a3c9c', link: '#23804c' }[r.name]
+        g.strokeStyle = edge
+          ? '#fbfaf4'
+          : {
+              loop: '#cf5a1c',
+              bay: '#1d5fa8',
+              towers: '#8a3c9c',
+              link: '#23804c',
+              street: '#c22a5a',
+              hakone: '#7a4a1c',
+              shonan: '#1b7f96',
+            }[r.name]
         g.lineWidth = edge ? 13 : 8
         g.stroke()
       }

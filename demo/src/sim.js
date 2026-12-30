@@ -7,6 +7,8 @@ import { LOT_ROW } from './stop.js'
 import { Lot } from './lot.js'
 import { Laps } from './laps.js'
 import { City } from './city.js'
+import { Bay } from './bays.js'
+import { shore } from './hills.js'
 import { HALF, WIDE } from './turns.js'
 import { START, sunAt, lamps, light } from './sky.js'
 
@@ -181,6 +183,7 @@ export class Sim {
     this.lot = new Lot(this)
     this.laps = new Laps(this)
     this.city = new City(this)
+    this.bays = net.roads.filter((r) => r.bay).map((r) => new Bay(this, r))
     this.drive.roll_at(31)
     this.line = { d: R, v: 0, lane: R }
     this.op = { yaw: 0, pitch: 0, roll: 0, zoom: 70, look: 'road', until: 9, x: 0, y: 0, z: 0, foc: 18 }
@@ -212,6 +215,30 @@ export class Sim {
               ? clamp(0.8 + (h - 17) / 6, 0, 1)
               : 1 - 0.35 * (h - 22)
   }
+  // What there is to hear out there besides cars, each from 0 to 1 (audio.js): the sea, crickets from dusk to dawn, birds as soon as it is light, wind
+  // up on the pass, and a town that is awake.
+  listen() {
+    const { net, me, day, weather: W } = this,
+      c = this.cam,
+      p = net.pos(c.s, c.d, 0),
+      w = net.inTunnel(c.s) ? 0 : this.wild(p),
+      dry = 1 - clamp(W.rain * 3, 0, 1),
+      r = net.road(me.s),
+      out = w * (p[2] > -8000 ? 1 : 0.6),
+      sea = p[2] > -8000 ? w * Math.exp(-Math.max(0, p[2] - shore(p[0])) / 85) : 0,
+      [a, b] = r.pair || [1, 0],
+      s = me.s - r.from,
+      town = r.city && s > a - 60 && s < b + 60 ? 0.35 + 0.65 * Math.max(this.awake, 0.8 * day) : 0
+    Object.assign((this.air ||= {}), {
+      sea,
+      crickets: out * (1 - day) ** 2 * dry * (1 - 0.6 * sea),
+      cicadas: 0, // (it is October)
+      birds: out * day * dry * 0.8,
+      wind: out * clamp(0.12 + p[1] / 330, 0, 0.9),
+      town,
+      crowd: 0,
+    })
+  }
   // The light has changed all at once, because somebody has put the clock right: everybody switches their lamps on or off.
   relight() {
     for (const c of this.cars)
@@ -232,9 +259,9 @@ export class Sim {
     const k = h(c.row * 5.1 + 0.3)
     return this.dark > 0.08 + 0.8 * k || this.weather.rain > 0.25 + 0.5 * k || this.net.inTunnel(c.s)
   }
-  // the place to stop that is anywhere near: the pits of the circuit, the street in town, or else the parking area
+  // the place to stop that is anywhere near: the pits of the circuit, the street in town, somewhere out in the country, or else the parking area
   get yard() {
-    return this.laps.here ? this.laps : this.city.here ? this.city : this.lot
+    return this.laps.here ? this.laps : this.city.here ? this.city : this.bays.find((b) => b.here) || this.lot
   }
   // somebody else's car, from another machine. Nobody can touch it, and nobody drives it here. The colour is what their seat has.
   ghost(i, colour) {
@@ -265,6 +292,7 @@ export class Sim {
       v = Math.min(this.pace * (net.road(S).ease || 1), this.cap(S, 3.4, 40))
     this.lot.fresh()
     this.city.fresh()
+    for (const b of this.bays) b.fresh()
     this.parked = false
     this.engine = this.lit = this.beam = 1
     this.sweep = 0
@@ -819,7 +847,14 @@ export class Sim {
   // other cars are as solid as you are
   touch(dt) {
     const { net, me, drive: D, yard } = this
-    const more = yard === this.city ? (yard.here ? yard.cars : []) : yard.near ? yard.cars.filter((o) => o.way || yard === this.laps) : []
+    const more =
+      yard === this.city
+        ? yard.here
+          ? yard.cars
+          : []
+        : yard.near
+          ? yard.cars.filter((o) => o.way || yard === this.laps || yard.sights)
+          : []
     for (const c of [...this.cars, ...more]) {
       if (c === me || (c.dir < 0 && c.side) || c.off) continue
       const [ds, dd] = net.between(me.s, me.d, c.s, c.d, 14),
@@ -1073,8 +1108,12 @@ export class Sim {
     this.lot.step(dt)
     this.laps.step(dt)
     this.city.step(dt)
+    for (const b of this.bays) b.step(dt)
     this.touch(dt)
-    if (this.tick % 8 === 1) this.look_up()
+    if (this.tick % 8 === 1) {
+      this.look_up()
+      this.listen()
+    }
     // the sun comes up, and you were there
     if (this.high > -5 && this.high < 3 && !this.auto && (this.clock / 3600) % 24 < 9) this.tape.mark('dawn', 0.8)
     if (!this.yard.rest) this.own_lamps(dt)
@@ -1240,7 +1279,11 @@ export class Sim {
       r = net.road(me.s),
       at = me.s - r.from
     if (at < r.ground[0] || at > r.ground[1] || r.tunnel(at)) return undefined
-    return drive.on.map((t) => (Math.abs(me.d + t.x * s + t.y * c) > 4.1 ? [0.62, 0.05, 0.75, 'grass'] : [1, 0, 0, null]))
+    const paved = r.bay && at > r.bay[0] - 12 && at < r.bay[1] + 12
+    return drive.on.map((t) => {
+      const d = me.d + t.x * s + t.y * c
+      return d > 4.1 || (d < -4.1 && !paved) ? [0.62, 0.05, 0.75, 'grass'] : [1, 0, 0, null]
+    })
   }
   // numbers that must never run away, whatever happens
   tidy() {

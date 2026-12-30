@@ -148,7 +148,7 @@ export class Night {
     S.jump(
       S.net.road(this.from.S).track
         ? S.laps.before(this.from.S, long + (FAST - 1) * (long - 0.35))
-        : S.net.go(this.from.S, -28 * FAST * long * 0.72),
+        : S.net.go(this.from.S, -28 * (S.net.road(this.from.S).ease || 1) * FAST * long * 0.72),
     )
     S.auto = true
     S.idle = 99

@@ -215,7 +215,9 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
         red = (s) => Math.max(...[-34, -20, -8, 4, 16].map((q) => sm(0.03, 0.045, Math.abs(net.place(r, clamp(s - q, 0, r.L)).k))))
       const [wl, wr] = [land.side(r, m, -1).wide, land.side(r, m, 1).wide]
       strip(r, a, b, -4.2, 0, 4.2, 0, ROAD, { g, flat: true, step: k > 0.012 ? 2.4 : 6, z: two, col: (s) => [net.left(r, s), red(s), 0] })
-      if (wl > 4.45) strip(r, a, b, (s) => -land.side(r, s, -1).wide - 0.1, -0.1, -4.2, 0, EARTH, { g, flat: true, step: 6 })
+      if (r.bay && b > r.bay[0] - 14 && a < r.bay[1] + 14)
+        strip(r, a, b, (s) => -land.side(r, s, -1).wide - 0.1, -0.02, -4.2, 0, ROAD, { g, flat: true, step: 3, z: 2, col: [0, 0, 0] }) // (paved)
+      else if (wl > 4.45) strip(r, a, b, (s) => -land.side(r, s, -1).wide - 0.1, -0.1, -4.2, 0, EARTH, { g, flat: true, step: 6 })
       if (wr > 4.45) strip(r, a, b, 4.2, 0, (s) => land.side(r, s, 1).wide + 0.1, -0.1, EARTH, { g, flat: true, step: 6 })
       for (const side of [-1, 1]) {
         skirt(r, a, b, side)

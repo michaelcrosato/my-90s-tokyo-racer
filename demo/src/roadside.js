@@ -278,9 +278,9 @@ export function roadside({ net, geo, Geo, dice, strip, box, board, lamp, pos, ME
     tree(geo(hakone, s), hakone.from + s, q.x, q.z, rr(0.9, 1.4), rr(0.9, 1.3), 2, [0.25, 0.185, 0.075])
   }
   // machines that sell drinks to nobody: one sees them from half a mile away
-  const machines = (r, s, side, names) => {
+  const machines = (r, s, side, names, off = 1.1) => {
     names.forEach((n, i) => {
-      const q = beside(r, s + i * 1.25, side, 1.1),
+      const q = beside(r, s + i * 1.25, side, off),
         x = q.d
       box(r, s + i * 1.25, x - 0.4, x + 0.4, -0.2, 1.86, 1.1, STEEL)
       const f = q.f,
@@ -298,11 +298,12 @@ export function roadside({ net, geo, Geo, dice, strip, box, board, lamp, pos, ME
         f.r.map((v) => -v * side),
       )
     })
-    lamp(r, s + 0.8, side * (wide(r, s, side) + 0.4), 1.2, 60, 0.5, false, [0.8, 0.95, 1], 0)
+    lamp(r, s + 0.8, side * (wide(r, s, side) + off - 0.7), 1.2, 60, 0.5, false, [0.8, 0.95, 1], 0)
   }
   machines(hakone, 1772, -1, ['cola', 'tea', 'black'])
   machines(shonan, 3330, 1, ['cola', 'black', 'soup'])
   machines(hakone, 9420, 1, ['tea'])
+  machines(shonan, shonan.bay[0] + 5, -1, ['coffee', 'cola', 'tea'], -0.9) // (with their backs to the sea)
 
   // ---------------------------------------------------------------- at the foot of the mountain: a shrine, that is the way in to the woods
   {

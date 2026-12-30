@@ -1,15 +1,30 @@
+import { hills, shore } from './hills.js'
+
 // The road map in the car: what is printed on it. It is drawn from the roads themselves, like a sheet anybody could buy at a service
 // area at the time, and somebody has used it: the folds are worn, and what was driven tonight is marked with a red pencil. The signs
 // on it are the places one can go to. papers.js holds the sheet up.
-export const PLACES = { loop: 560, bay: 1400, link: 1380, towers: 1900, park: 240, circuit: 2100 } // where one arrives, in metres along each road
+// where one arrives, in metres along each road
+export const PLACES = { loop: 560, bay: 1400, link: 1380, towers: 1900, park: 240, circuit: 2100, hakone: 2150, shonan: 760, street: 830 }
 const JP = 'JPSigns, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", sans-serif',
   SANS =
     '"Helvetica Neue", Helvetica, "Noto Sans", "Noto Sans SC", "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Arabic", Arial, sans-serif'
-const INK = { loop: '#cf5a1c', bay: '#1d5fa8', towers: '#8a3c9c', link: '#23804c', park: '#3a3a46', circuit: '#4a3a86' },
-  BOARD = { park: '#17509b', circuit: '#3a2470' } // a sign is green, like those over the road, but for these two
+const INK = {
+    loop: '#cf5a1c',
+    bay: '#1d5fa8',
+    towers: '#8a3c9c',
+    link: '#23804c',
+    park: '#3a3a46',
+    circuit: '#4a3a86',
+    hakone: '#7a4a1c',
+    shonan: '#1b7f96',
+    street: '#c22a5a',
+  },
+  // a sign is green, like those over an expressway, and blue where the road is an ordinary one
+  BOARD = { park: '#17509b', circuit: '#3a2470', hakone: '#1f4fa0', shonan: '#1f4fa0', street: '#1f4fa0' }
 // Two prints: one for a window that lies, one for a window that stands. x, z: the upper left corner in metres; wide: how many metres
-// across; px: its size on the sheet; box: where the circuit has a corner to itself, because it lies an hour further north; text: how
-// large the signs are; and where the middle of each sign is.
+// across; px: its size on the sheet; box: where the circuit has a corner to itself, because it lies an hour further north; west: the same for the
+// mountains and the coast, which would need a sheet twice as wide: their corner is on a smaller scale; text: how large the signs are; and where the
+// middle of each sign is.
 const PRINT = {
   wide: {
     x: -3140,
@@ -17,9 +32,21 @@ const PRINT = {
     wide: 5840,
     px: [1536, 1088],
     box: [1290, -2820, 1290, 1150],
+    west: { box: [-3118, -520, 1560, 1700], scale: 0.298, mid: [0.5, 0.5], text: 196 },
     text: 262,
-    at: { loop: [30, -40], bay: [-2290, -960], link: [470, -1660], towers: [2200, 700], park: [-2500, -1840], circuit: [1935, -1890] },
-    title: [-3020, 560],
+    at: {
+      loop: [40, -470],
+      bay: [-2290, -960],
+      link: [470, -1660],
+      towers: [2200, 700],
+      park: [-2530, -1830],
+      circuit: [1935, -1890],
+      street: [30, 640],
+      hakone: [-2338, 860],
+      shonan: [-2338, -230],
+    },
+    title: [-3112, -2824, 0.76],
+    sea: [-2660, -1400, 120, 60],
   },
   tall: {
     x: -2560,
@@ -27,9 +54,21 @@ const PRINT = {
     wide: 4760,
     px: [1034, 1216],
     box: [560, -4290, 1540, 1330],
+    west: { box: [-2520, -4300, 2990, 1010], scale: 0.36, mid: [0.31, 0.53], text: 200 },
     text: 330,
-    at: { loop: [-70, -110], bay: [-1790, -520], link: [430, -1660], towers: [1510, 640], park: [-1500, -2900], circuit: [1330, -3210] },
-    title: [-2430, 420],
+    at: {
+      loop: [-60, -540],
+      bay: [-1790, -520],
+      link: [430, -1660],
+      towers: [1510, 640],
+      park: [-1500, -2860],
+      circuit: [1330, -3210],
+      street: [-60, 800],
+      hakone: [-190, -3550],
+      shonan: [-190, -4040],
+    },
+    title: [-2430, 420, 1],
+    sea: [-2110, -2280, 150, 60],
   },
 }
 // the shores of the harbour: the outline of what is water in the world (WATER in places.js)
@@ -309,17 +348,22 @@ export function chart(g, o) {
 
   // ---- the expressways: a pale edge first, all of them, so that they cross each other cleanly. Under the ground they are dashed.
   const roads = net.roads,
-    run = (r, from, to) => {
+    run = (r, from, to, put = (x, z) => [x, z], every = 8) => {
       const pts = []
-      for (let i = Math.max(0, Math.floor(from / 2)); i <= Math.min(r.n - 1, Math.ceil(to / 2)); i += 8) pts.push([r.px[i], r.pz[i]])
+      for (let i = Math.max(0, Math.floor(from / 2)); i <= Math.min(r.n - 1, Math.ceil(to / 2)); i += every) pts.push(put(r.px[i], r.pz[i]))
       return pts
-    }
-  for (const r of roads) line(run(r, 0, r.L), '#fbf9f0', r.quiet ? 78 : 118, null, r.ring)
-  for (const r of roads) line(run(r, 0, r.L), 'rgba(40, 36, 40, .8)', r.quiet ? 50 : 82, null, r.ring)
+    },
+    // of the roads to the west there is only the end here that is in town
+    piece = (r) => (r.name === 'hakone' ? [0, 540] : r.name === 'shonan' ? [r.L - 700, r.L] : [0, r.L]),
+    thin = (r) => (r.quiet ? 0.53 : r.apart ? 0.68 : 1)
+  for (const r of roads) line(run(r, ...piece(r)), '#fbf9f0', 118 * (r.quiet ? 0.66 : r.apart ? 0.76 : 1), null, r.ring)
+  for (const r of roads) line(run(r, ...piece(r)), 'rgba(40, 36, 40, .8)', 82 * (r.quiet ? 0.61 : r.apart ? 0.7 : 1), null, r.ring)
   for (const r of roads) {
-    let at = 0
-    for (const [a, b] of [...r.tunnels, [r.L, r.L]]) {
-      if (a > at) line(run(r, at, a), INK[r.name], r.quiet ? 34 : 64, null, r.ring && !r.tunnels.length)
+    const [first, last] = piece(r)
+    let at = first
+    for (const [a, b] of [...r.tunnels, [last, last]]) {
+      if (b < first) continue
+      if (a > at) line(run(r, at, a), INK[r.name], 64 * thin(r), null, r.ring && !r.tunnels.length)
       if (b > a) {
         line(run(r, a, b), '#fbf9f0', 66)
         line(run(r, a, b), INK[r.name], 44, [70, 62])
@@ -329,6 +373,7 @@ export function chart(g, o) {
   }
   // where one road leaves another
   for (const j of [...net.forks, ...net.joins]) {
+    if (j.road.apart) continue // (those are ordinary roads, and no knot)
     const f = net.place(j.from || j.into, j.at)
     g.beginPath()
     g.arc(X(f.p[0]), Y(f.p[2]), 52 * k, 0, 7)
@@ -389,7 +434,7 @@ export function chart(g, o) {
     for (let i = 0; i < 3; i++) g.fillRect(X(x + i * 46), Y(z - 40 - i * 34), 26 * k, (90 + i * 34) * k)
 
   // ---- names, in the grey such maps have for them
-  write('東京湾', -2560, -2540, 150, '#4f86a0', { gap: 110, turn: -0.12 })
+  write('東京湾', P.sea[0], P.sea[1], P.sea[2], '#4f86a0', { gap: P.sea[3], turn: -0.06 })
   for (const [s, x, z] of [
     ['芝公園', -1190, 1010],
     ['品川', -860, -900],
@@ -439,41 +484,45 @@ export function chart(g, o) {
 
   // ---- its title, with a scale and an arrow to the north
   {
-    const [x, z] = P.title
+    const [x, z, big] = P.title,
+      // (what is on it may be smaller than usual, but a kilometre stays a kilometre)
+      q = (v) => v * big,
+      KM = 400,
+      names = big < 1 ? ['0', '1km'] : ['0', '1', '2km']
     g.fillStyle = 'rgba(248, 245, 234, .94)'
     g.strokeStyle = '#1d3f77'
     g.lineWidth = 3
     g.beginPath()
-    g.rect(X(x), Y(z), 1180 * k, 470 * k)
+    g.rect(X(x), Y(z), q(1180) * k, q(470) * k)
     g.fill()
     g.stroke()
-    write('東京高速道路図', x + 590, z + 118, 146, '#1d3f77')
-    const y = z + 330
+    write('東京高速道路図', x + q(590), z + q(118), q(146), '#1d3f77')
+    const y = z + q(330)
     line(
       [
-        [x + 90, y],
-        [x + 890, y],
+        [x + q(90), y],
+        [x + q(90) + KM * (names.length - 1), y],
       ],
       '#33303a',
-      18,
+      q(18),
     )
-    for (const [i, s] of ['0', '1', '2km'].entries()) {
+    for (const [i, s] of names.entries()) {
       line(
         [
-          [x + 90 + i * 400, y - 34],
-          [x + 90 + i * 400, y + 10],
+          [x + q(90) + i * KM, y - q(34)],
+          [x + q(90) + i * KM, y + q(10)],
         ],
         '#33303a',
-        14,
+        q(14),
       )
-      write(s, x + 90 + i * 400, y - 84, 74, '#33303a', { font: SANS })
+      write(s, x + q(90) + i * KM, y - q(84), q(74), '#33303a', { font: SANS })
     }
     path(
       [
-        [x + 1065, z + 220],
-        [x + 1115, z + 400],
-        [x + 1065, z + 360],
-        [x + 1015, z + 400],
+        [x + q(1065), z + q(220)],
+        [x + q(1115), z + q(400)],
+        [x + q(1065), z + q(360)],
+        [x + q(1015), z + q(400)],
       ],
       true,
     )
@@ -503,13 +552,71 @@ export function chart(g, o) {
     line(pts, INK.circuit, 56, null, true)
   }
 
+  // ---- and to the west, on a smaller scale: a pass in the mountains, and the road along the sea
+  const {
+      box: [wx, wz, ww, wh],
+      scale,
+      mid,
+      text: small,
+    } = P.west,
+    out = roads.filter((r) => /hakone|shonan/.test(r.name)),
+    there = (x, z) => [wx + ww * mid[0] + (x + 3870) * scale, wz + wh * mid[1] + (z - 90) * scale]
+  g.save()
+  g.beginPath()
+  g.rect(X(wx), Y(wz), ww * k, wh * k)
+  g.fillStyle = '#d5dfb4'
+  g.fill()
+  g.clip()
+  {
+    // the sea, the hills, and the fields before them
+    const coast = []
+    for (let x = -9000; x <= 400; x += 120) coast.push(there(x, shore(x)))
+    path([...coast, there(400, -9000), there(-9000, -9000)], true)
+    g.fillStyle = '#a9cad9'
+    g.fill()
+    line(coast, '#6f9db3', 14)
+    // (as such maps show them: the higher, the darker)
+    const at = (x, z) => hills(x, z)
+    for (const [level, col] of [
+      [60, 'rgba(168, 176, 104, .42)'],
+      [130, 'rgba(158, 146, 84, .42)'],
+      [210, 'rgba(146, 112, 66, .42)'],
+    ])
+      for (let x = -7200; x < -1500; x += 100)
+        for (let z = -900; z < 2300; z += 100)
+          if (at(x + 50, z + 50) > level && z > shore(x)) {
+            const [a, b] = there(x, z)
+            g.fillStyle = col
+            g.beginPath()
+            g.arc(X(a), Y(b), 78 * scale * k, 0, 7)
+            g.fill()
+          }
+  }
+  for (const [col, wide] of [
+    ['#fbf9f0', 74],
+    ['rgba(40, 36, 40, .8)', 56],
+    [null, 42],
+  ])
+    for (const r of out) line(run(r, 0, r.L, there, 4), col || INK[r.name], wide)
+  for (const r of out)
+    for (const [a, b] of r.tunnels) {
+      line(run(r, a, b, there, 4), '#fbf9f0', 44)
+      line(run(r, a, b, there, 4), INK[r.name], 30, [44, 44])
+    }
+  g.restore()
+  g.strokeStyle = '#23804c'
+  g.lineWidth = 4
+  g.strokeRect(X(wx), Y(wz), ww * k, wh * k)
+
   // ---- the signs
   const spots = []
   for (const { name } of [...roads, track]) {
     const [x, z] = P.at[name],
       [cx, cy] = [X(x), Y(z)],
-      most = (name === 'circuit' ? bw - 90 : P.text * 6.4) * k, // no wider than that
-      [w, h] = sign(g, cx, cy, { name, jp: o.signs[name], own: o.name(name), T: P.text * k, most })
+      far = out.some((r) => r.name === name),
+      most = (name === 'circuit' ? bw - 90 : far ? small * 6.6 : P.text * (name === 'street' ? 5 : 6.4)) * k, // no wider than that
+      T = (far ? small : name === 'street' ? P.text * 0.82 : P.text) * k,
+      [w, h] = sign(g, cx, cy, { name, jp: o.signs[name], own: o.name(name), T, most })
     spots.push({ name, u: cx / W, v: cy / H, w: w / W, h: h / H })
   }
 
@@ -536,6 +643,8 @@ export function chart(g, o) {
   if (roads.includes(r) || r === track) {
     let [x, , z] = net.pos(o.here, 0, 0)
     if (r === track) [x, z] = inset(x, z)
+    const [first, last] = piece(r)
+    if (out.includes(r) && (o.here - r.from < first || o.here - r.from > last)) [x, z] = there(x, z)
     g.beginPath()
     g.arc(X(x), Y(z), 26, 0, 7)
     g.fillStyle = '#fff'

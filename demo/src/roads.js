@@ -525,6 +525,17 @@ export function makeRoads() {
       0.35,
       0.35 + 1.5 * (1 - on(rest.tunnels[0][0] - 130, rest.tunnels[0][1] + 130, s)) * (1 - sm(rest.gate - 60, rest.gate, s)),
     ]
+    // and at two places a good deal of it, on the left, for whoever wants to stand there for a while: at the top, and above the beach (bays.js)
+    country.bay = [5880, 5944]
+    rest.bay = [1000, 1064]
+    for (const r of [country, rest]) {
+      const usual = r.verge,
+        [a, b] = r.bay
+      r.verge = (s) => {
+        const [left, right] = usual(s)
+        return [left + 5.9 * sm(a - 14, a, s) * (1 - sm(b, b + 14, s)), right]
+      }
+    }
     // (`ease`: how fast others go, as a share of what they do elsewhere; `apart`: nobody ends up there who hasn't chosen to)
     country.ease = 0.6
     rest.ease = 0.72

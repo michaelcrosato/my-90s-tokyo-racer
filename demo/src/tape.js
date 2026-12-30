@@ -97,7 +97,11 @@ const SIGHTS = {
   twins: [1430, 330, 900],
   flare: [-166, -2330, 900],
   flare2: [941, -2193, 900],
+  dog: [], // (where he sits is in the street: city.js)
+  fuji: [], // the one everybody knows, far off in the west, on a clear day
 }
+// how far to the left of north it stands, seen from the pass (the shader paints it: SKY in shade.js)
+const FUJI = -1.9
 
 // Every kind of moment: which side it counts for, what it is worth, how long before it can come again, and which line gets written
 // (they are in lines.json, under mark.). q says how good it was, from 0 to 1, and nth how often it has happened before.
@@ -145,6 +149,7 @@ const KINDS = {
   scramble: ['quiet', 1.2, 200, turns('scramble.one', 'scramble.more')],
   signal: ['loud', 0.5, 120, just('signal')],
   work: ['quiet', 0.9, 20, (o) => 'work.' + o.what],
+  rest: ['quiet', 1.1, 600, (o) => 'rest.' + o.what],
   // the weather
   rain: ['way', 0.7, 150, turns('rain.one', 'rain.more')],
   after: ['way', 0.5, 150, turns('after.one', 'after.more')],
@@ -535,8 +540,18 @@ export class Tape {
     if (Math.hypot(...S.head) > 0.12) {
       const p = net.pos(s, me.d, 1),
         a = Math.atan2(f.t[0], -f.t[2]) + me.psi + S.op.ay
-      for (const [name, [x, z, far]] of Object.entries(SIGHTS)) {
+      for (const [name, spot] of Object.entries(SIGHTS)) {
         if (this.seen.includes(name)) continue
+        const [x, z, far] =
+          name === 'dog'
+            ? S.city.dog
+            : name === 'fuji'
+              ? [
+                  p[0] + 3e4 * Math.sin(FUJI),
+                  p[2] - 3e4 * Math.cos(FUJI),
+                  S.day > 0.35 && p[0] < -2300 && p[2] > -8000 && S.weather.lid < 0.4 ? 4e4 : 0,
+                ]
+              : spot
         const dx = x - p[0],
           dz = z - p[2],
           off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, -dz) - a), Math.cos(Math.atan2(dx, -dz) - a)))

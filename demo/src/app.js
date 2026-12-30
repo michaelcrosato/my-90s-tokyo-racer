@@ -208,9 +208,11 @@ const travel = (name) => {
     r = [...net.roads, net.circuit].find((r) => r.name === name),
     S = r.from + PLACES[name],
     now = garage ? night.from.clock : sim.t + sim.hour,
-    // out to the circuit it is the better part of an hour, and back again
-    far = (r === net.circuit) !== (net.road(garage ? night.from.S : sim.me.s) === net.circuit),
-    clock = now + (far ? 55 * 60 : garage ? 0 : 240)
+    // out to the circuit it is the better part of an hour, to the mountains and the sea not quite as long, and back again
+    way = (q) => (q === net.circuit ? 55 : /hakone|shonan/.test(q.name) ? 40 : 0),
+    was = net.road(garage ? night.from.S : sim.me.s),
+    mins = way(r) === way(was) ? (garage ? 0 : 4) : way(r) + way(was),
+    clock = now + mins * 60
   night.from = { S, clock }
   if (garage) return dash.off()
   dash.stow(false)
