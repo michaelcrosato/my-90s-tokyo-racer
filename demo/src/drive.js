@@ -34,7 +34,10 @@ export const FEEL = {
   alone: [0.8, 0.03],
   over: 1.2, // without help more can be asked for than there is
   tap: [3.2, 2.2], // how fast a key gets to all of it, by the second, and how much slower at speed, where a tap is a nudge
-  key: [8.8, 2, 1.8], // on the expressway: how hard a key pulls, until it crosses the road so fast, and how soon it is enough then
+  // On the expressway a key gets there sooner, because there is only a lane to move in, and there are walls: so what is limited is how fast one
+  // can cross the road, in metres a second, and how far askew one can get at all. Slowly one may wag about as much as one likes.
+  dart: [7.5, 3.4],
+  cross: [7.6, 0.62],
   slip: [2.8, 0.03, 11], // with help: how much the rear wheels may spin, from how far askew on it gets less, and how much less
   press: [0.3, 1], // and how much of the brakes is kept back in a bend, in front and behind
 }
@@ -84,6 +87,7 @@ export class Drive {
     this.gas = this.foot = this.arm = 0
     this.wet = 1
     this.hold = 1 // how much grip there is under the wheels, all four together, where they aren't on asphalt
+    this.quick = 1 // how quick the steering is set to be: less than 1 is calmer, more is sharper
     this.best = CAR.best
     this.on = [0, 1, 2, 3].map((i) => ({
       x: i < 2 ? CAR.nose : -CAR.tail,
@@ -145,9 +149,10 @@ export class Drive {
     const s = clamp(I.steer, -1, 1)
     if (I.keys) {
       // at speed a tap is a nudge
-      const fast = clamp((this.u - 8) / 17, 0, 1)
-      this.arm += clamp(s - this.arm, -dt, dt) * (s * this.arm < 0 || !s ? 6 : FEEL.tap[0] - FEEL.tap[1] * fast)
-    } else this.arm += (s - this.arm) * (1 - Math.exp(-11 * dt))
+      const fast = clamp((this.u - 8) / 17, 0, 1),
+        [most, less] = I.bend === undefined ? FEEL.tap : FEEL.dart
+      this.arm += clamp(s - this.arm, -dt, dt) * (s * this.arm < 0 || !s ? Math.max(6, most) : most - less * fast) * this.quick
+    } else this.arm += (s - this.arm) * (1 - Math.exp(-11 * this.quick * dt))
     if (I.shift) {
       this.auto = false
       this.ask = I.shift
@@ -187,21 +192,22 @@ export class Drive {
       a = Math.abs(s),
       most = CAR.grip * this.wet * this.hold * G * (0.92 - 0.12 * (1 - this.wet)), // what the tyres can do all together, and a little in hand
       slow = clamp(1 - Math.abs(this.u) / 14, 0, 1) // at a walking pace the wheels simply go where you turn them
-    let ask
+    let ask = Math.sign(s) * Math.min(I.help ? 1 : FEEL.over, FEEL.turn[0] * Math.sqrt(this.quick) * a ** FEEL.turn[1]) * most
     if (I.wheel !== undefined) {
       this.wheel += clamp(clamp(I.wheel, -0.6, 0.6) - this.wheel, -1.5 * h, 1.5 * h)
       return
     }
     if (I.bend !== undefined) {
-      // Steering with keys all the way round a long bend is a chore, so on the expressway the car goes along with the road by itself,
-      // and a key takes you off to one side. A key can only say more, never enough: so past a brisk change of lanes it asks for no
-      // more, and once it is up the car straightens out. It is the same tyres that do it: too fast is still too fast.
-      const over = this.u * (I.askew || 0), // how fast it crosses the road
-        [hard, brisk, soon] = FEEL.key,
-        more = hard * s * clamp(1 - (over * Math.sign(s) - brisk) / soon, 0, 1),
-        back = clamp(over * 2.2, -5, 5) * clamp(1 - a * 2.5, 0, 1)
-      ask = clamp(I.bend + more * this.wet - back, -most, most)
-    } else ask = Math.sign(s) * Math.min(I.help ? 1 : FEEL.over, FEEL.turn[0] * a ** FEEL.turn[1]) * most
+      // Steering with keys all the way round a long bend is a chore, so on the expressway the car goes along with the road by itself. What you
+      // do with the wheel comes on top of that, and it is the same hand as on the circuit: all the tyres can do, and at once. A key can only
+      // say more, never enough: so once the car is far enough askew it asks for no more, and as soon as it is up the car straightens out.
+      // It is the same tyres that do it: too fast is still too fast.
+      const askew = I.askew || 0,
+        far = Math.min(FEEL.cross[1], FEEL.cross[0] / u) * Math.min(1.25, this.quick),
+        room = clamp((1 - (askew * Math.sign(s)) / far) / 0.4, 0, 1),
+        back = clamp(this.u * askew * 3, -7.5, 7.5) * this.wet * clamp(1 - a * 2.5, 0, 1)
+      ask = clamp(I.bend + ask * room - back, -most, most)
+    }
     // how it goes round when all is well: how fast it turns, how far it points into the bend, and how much the wheels are turned
     const share = ask / most,
       round = ask / u,

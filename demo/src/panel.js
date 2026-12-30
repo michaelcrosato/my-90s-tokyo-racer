@@ -4,8 +4,9 @@ import { M, range, loft, box, block, ball, tube, pipe, turned, quad } from './sh
 
 // The middle of the dashboard: a radio, a cassette slot, three dials from the heater and a row of switches. There is no menu in
 // this game, so these are its settings. What a thing does is what it would do in a car of the time, as far as that goes: the radio
-// is the music, and on its other knob you tune in a language. The clock has a weather glass on one side, which here says what the
-// weather is to be, and the wipers on the other. All of it is drawn once on one sheet, lit from behind.
+// is the music, and on its other knob you tune in a language. The clock is put right with its two little buttons, and then it is that late:
+// the light outside goes by it. On one side of it is a weather glass, which here says what the weather is to be, and on the other the
+// wipers. At the very bottom is a dial for how quick the steering is. All of it is drawn once on one sheet, lit from behind.
 //
 // A place on the panel is u, metres to the right of its middle, and v, metres down from its upper edge. It leans back a little.
 const O = [0, 0.868, -0.41],
@@ -55,6 +56,8 @@ export const THINGS = {
   sky: { u: -0.082, v: 0.031, r: 0.026, turn: 58, steps: 3, from: [0.1, -0.17, 0.1], lean: [-0.03, -0.02, 0.05] },
   wipe: { u: 0.082, v: 0.031, r: 0.026, turn: 62, steps: 4, from: [0.08, -0.17, 0.1], lean: [-0.03, -0.02, 0.05] },
   map: { p: TRAY.map.p, r: 0.085, zoom: 44, lean: [-0.05, -0.02, 0.03] },
+  clock: { u: 0, v: 0.028, r: 0.036, from: [0.1, -0.17, 0.1], lean: [0, -0.02, 0.05] },
+  steer: { u: -0.0655, v: 0.342, r: 0.034, turn: 60, steps: 5, zoom: 36, lean: [-0.03, 0.02, 0.09] },
 }
 export const NAMES = Object.keys(THINGS),
   LIGHTS = NAMES.length + 1 // one for each, and the first for everything else
@@ -65,6 +68,7 @@ for (const t of Object.values(THINGS)) {
   t.zoom ||= t.v < 0.17 ? 31 : 34
   t.lean ||= [0.02, -0.1, 0.05]
 }
+THINGS.clock.hold = at(0.0425, 0.0275, 0.008) // on its buttons
 THINGS.key.hold = [KEY[0], KEY[1], KEY[2] + 0.03]
 THINGS.gears.hold = [0.004, 0.712, -0.214]
 THINGS.gears.from = [0.1, 0.06, 0.13]
@@ -96,6 +100,7 @@ export function console_(g) {
     [0.12, 0.162],
     [0.172, 0.258],
     [0.264, 0.304],
+    [0.312, 0.374],
   ]) {
     const e = 0.112,
       ring = (o, w) => [at(-e - o, v0 - o, w), at(e + o, v0 - o, w), at(e + o, v1 + o, w), at(-e - o, v1 + o, w), at(-e - o, v0 - o, w)]
@@ -105,12 +110,34 @@ export function console_(g) {
   face(-0.112, 0.052, 0.112, 0.112, 0, 0.0007)
   face(-0.112, 0.12, 0.112, 0.162, 0, 0.0007)
   face(-0.112, 0.172, 0.112, 0.258, 0, 0.0007)
+  face(-0.112, 0.312, 0.112, 0.374, 0, 0.0007)
   // what belongs to one thing hangs on a light of its own
-  for (const n of ['music', 'lang', 'cam', 'sound', 'shake']) {
+  for (const n of ['music', 'lang', 'cam', 'sound', 'shake', 'steer']) {
     const t = THINGS[n],
-      e = t.v < 0.17 ? 0.0285 : 0.036
-    face(t.u - e, t.v - e, t.u + e, t.v + (t.v < 0.17 ? 0.0285 : 0.042), light(n), 0.0012)
+      e = t.v < 0.17 ? 0.0285 : n === 'steer' ? 0.03 : 0.036
+    face(t.u - e, t.v - e, t.u + (n === 'steer' ? 0.062 : e), t.v + (t.v < 0.17 ? 0.0285 : n === 'steer' ? 0.03 : 0.042), light(n), 0.0012)
   }
+  // the lighter, and the lid of the ashtray, which nobody in this car opens
+  turned(
+    g,
+    [
+      [0.0125, 0],
+      [0.0125, 0.003],
+      [0.0108, 0.0042],
+      [0.0092, 0.0036],
+      [0.0088, 0.0095],
+      [0.0005, 0.0102],
+    ].map(([r, z]) => [r, z]),
+    at(0.0265, 0.343),
+    59,
+    {
+      n: 20,
+      along: 'z',
+      col: [0.02, 0.02, 0.021],
+    },
+  )
+  quad(g, at(0.052, 0.366, 0.0022), at(0.106, 0.366, 0.0022), at(0.106, 0.321, 0.0034), at(0.052, 0.321, 0.0034), 53)
+
   for (const n of ['sky', 'wipe']) {
     const { u, v } = THINGS[n]
     face(u - 0.0285, v - 0.0235, u + 0.0285, v + 0.0195, light(n), 0.0012)
@@ -225,6 +252,29 @@ export function moving() {
   knob('sky', 0.0108, 0.012, 12)
   knob('wipe', 0.0108, 0.012, 12)
   for (const n of ['cam', 'sound', 'shake']) knob(n, 0.0185, 0.017, 12)
+  knob('steer', 0.0155, 0.015, 12)
+  // the two buttons that put the clock right
+  part('clock', at(0.0425, 0.028), () => {
+    for (const v of [0.0212, 0.0348]) {
+      const u = 0.0425,
+        E = (e, w) => [
+          at(u - 0.0058 + e, v - 0.0048 + e, w),
+          at(u + 0.0058 - e, v - 0.0048 + e, w),
+          at(u + 0.0058 - e, v + 0.0048 - e, w),
+          at(u - 0.0058 + e, v + 0.0048 - e, w),
+          at(u - 0.0058 + e, v - 0.0048 + e, w),
+        ]
+      loft(g, [E(0, 0.0004), E(0, 0.0034), E(0.0008, 0.0042)], 59, { wrap: true, col: [0.013, 0.013, 0.014] })
+      g.quad(
+        ...[3, 2, 1, 0].map((i) => E(0.0008, 0.0042)[i]),
+        under(u - 0.005, v - 0.004, u + 0.005, v + 0.004),
+        [FACE, 0, 1.2, light('clock')],
+        [1, 1, 1],
+        1,
+        N,
+      )
+    }
+  })
   // switches that rock: lit symbol, dark cap
   for (const n of ['help', 'buzz', 'view', 'full']) {
     const { u, v } = THINGS[n]
@@ -527,6 +577,32 @@ const icons = {
     g.lineTo(-0.34, -0.3)
     g.stroke()
   },
+  // a steering wheel with three spokes, and the way it is turned
+  wheel: (g) => {
+    g.beginPath()
+    g.arc(0, 0, 0.62, 0, 7)
+    g.stroke()
+    g.beginPath()
+    g.arc(0, 0, 0.17, 0, 7)
+    g.fill()
+    for (const a of [0.12, Math.PI - 0.12, Math.PI / 2]) {
+      g.beginPath()
+      g.moveTo(Math.cos(a) * 0.16, Math.sin(a) * 0.16)
+      g.lineTo(Math.cos(a) * 0.6, Math.sin(a) * 0.6)
+      g.stroke()
+    }
+    for (const s of [-1, 1]) {
+      g.beginPath()
+      g.arc(0, 0, 0.96, -Math.PI / 2 + s * 0.3, -Math.PI / 2 + s * 0.95, s < 0)
+      g.stroke()
+      const a = -Math.PI / 2 + s * 1.02
+      g.beginPath()
+      g.moveTo(Math.cos(a) * 0.76, Math.sin(a) * 0.76)
+      g.lineTo(Math.cos(a) * 1.16, Math.sin(a) * 1.16)
+      g.lineTo(Math.cos(a + s * 0.24) * 0.96, Math.sin(a + s * 0.24) * 0.96)
+      g.fill()
+    }
+  },
   eject: (g) => {
     g.beginPath()
     g.moveTo(0, -0.62)
@@ -621,6 +697,23 @@ export class Panel {
       g.arc(X(T.shake.u + Math.sin(a) * 0.0265), Y(T.shake.v - Math.cos(a) * 0.0265), 3 + i * 2.6, 0, 7)
       g.fill()
     }
+    // how quick the steering is: marks that get longer
+    for (let i = 0; i < 5; i++) {
+      const a = ((-60 + 30 * i) * Math.PI) / 180,
+        r = [0.0205, 0.0222 + i * 0.0011]
+      g.strokeStyle = AMBER
+      g.lineWidth = 4 + i * 1.1
+      g.beginPath()
+      g.moveTo(X(T.steer.u + Math.sin(a) * r[0]), Y(T.steer.v - Math.cos(a) * r[0]))
+      g.lineTo(X(T.steer.u + Math.sin(a) * r[1]), Y(T.steer.v - Math.cos(a) * r[1]))
+      g.stroke()
+    }
+    icon('wheel', T.steer.u + 0.046, T.steer.v, 0.0165)
+    // hours and minutes
+    g.fillStyle = AMBER
+    g.font = `700 25px ${SANS}`
+    g.fillText('H', X(0.0425), Y(0.0214))
+    g.fillText('M', X(0.0425), Y(0.035))
     icon('sound', T.sound.u, T.sound.v + 0.0305, 0.0105)
     icon('hand', T.shake.u, T.shake.v + 0.0305, 0.0125)
     icon('note', T.music.u - 0.0195, T.music.v + 0.0165, 0.0075)

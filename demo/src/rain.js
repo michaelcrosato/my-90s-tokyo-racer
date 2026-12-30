@@ -15,13 +15,14 @@ const DROPS = 3400,
 const lib = wgsl(/* wgsl */ `
 fn rh1(p0: f32) -> f32 { var p = fract(p0 * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 // light on a drop at P, seen along V (from the drop to the eye): it throws most of it on, a little to the side
-fn litDrop(P: vec3f, V: vec3f, s: f32, lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, cnt: vec4f, most: i32) -> vec3f {
-  let nc = i32(textureDimensions(cellT).x); let i0 = i32(textureLoad(cellT, vec2i(clamp(i32(floor((s + 172.0) / 10.0)), 0, nc - 1), 0), 0).x); var c = vec3f(0.10, 0.085, 0.078);
+// air is what the sky sends down, and the measure of the picture; on, how much of the street lamps
+fn litDrop(P: vec3f, V: vec3f, s: f32, lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, cnt: vec4f, most: i32, air: vec4f, dark: f32) -> vec3f {
+  let nc = i32(textureDimensions(cellT).x); let i0 = i32(textureLoad(cellT, vec2i(clamp(i32(floor((s + 172.0) / 10.0)), 0, nc - 1), 0), 0).x); var c = vec3f(0.10, 0.085, 0.078) + air.rgb * 0.055;
   for (var k = 0; k < most; k++) { let ix = i0 + k; if (ix >= i32(cnt.w)) { break; } let B = textureLoad(lampT, vec2i(ix, 1), 0); if (B.w - s > 34.0) { break; } let A = textureLoad(lampT, vec2i(ix, 0), 0); let L = A.xyz - P; let d2 = dot(L, L) + 0.6; let l = L * inverseSqrt(d2); let on = max(dot(-l, V), 0.0);
-    c += textureLoad(lampT, vec2i(ix, 2), 0).rgb * (A.w / d2 * (0.022 + 0.9 * pow(on, 9.0)) * (0.15 + 0.85 * smoothstep(0.0, 0.4, l.y))); }
+    c += textureLoad(lampT, vec2i(ix, 2), 0).rgb * (select(A.w * dark, -A.w, A.w < 0.0) / d2 * (0.022 + 0.9 * pow(on, 9.0)) * (0.15 + 0.85 * smoothstep(0.0, 0.4, l.y))); }
   for (var k = 0; k < i32(cnt.x); k++) { let A = textureLoad(dynT, vec2i(0, 40 + k), 0); let F = textureLoad(dynT, vec2i(1, 40 + k), 0); let G = textureLoad(dynT, vec2i(2, 40 + k), 0); let D = P - A.xyz; let d2 = dot(D, D) + 0.3; let l = D * inverseSqrt(d2); let z = dot(l, F.xyz); if (z < 0.1) { continue; }
     let U = cross(G.xyz, F.xyz); let ah = dot(l, G.xyz) / z; let av = dot(l, U) / z; let beam = exp(-(ah * ah * 30.0 + (av + 0.03) * (av + 0.03) * 300.0)) + 0.10 * exp(-(ah * ah * 5.0 + max(av, 0.0) * 22.0 + max(-av, 0.0) * 4.0)); c += vec3f(1.0, 0.93, 0.78) * (2.0 * A.w * beam / d2 * (0.022 + 0.8 * pow(max(dot(l, V), 0.0), 9.0))); }
-  return c;
+  return c * air.w;
 }
 fn roofAt(s: f32, cellT: texture_2d<f32>) -> f32 { let f = (s + 200.0) / 10.0; let i = clamp(i32(floor(f)), 0, i32(textureDimensions(cellT).x) - 2); return mix(textureLoad(cellT, vec2i(i, 0), 0).w, textureLoad(cellT, vec2i(i + 1, 0), 0).w, fract(f)); }
 `)
@@ -37,9 +38,9 @@ fn fall(seed: vec4f, corner: vec2f, eye: vec3f, cf: vec3f, go: vec4f, t: f32, px
 )
 const fallLightFn = wgslFn(
   /* wgsl */ `
-fn fallLight(q: vec4f, eye: vec3f, cf: vec3f, road: vec4f, camS: f32, most: f32, lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, cnt: vec4f) -> vec3f {
+fn fallLight(q: vec4f, eye: vec3f, cf: vec3f, road: vec4f, camS: f32, most: f32, lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, cnt: vec4f, air: vec4f, dark: f32) -> vec3f {
   let D = q.xyz - eye; let far = length(D); let s = camS + dot(q.xyz - road.xyz, cf); if (far < 1.7 || q.y < road.y - 0.1 || roofAt(s, cellT) < 0.0) { return vec3f(0.0); }
-  return litDrop(q.xyz, -D / far, s, lampT, cellT, dynT, cnt, 9) * q.w * smoothstep(1.7, 3.0, far) * (1.0 - smoothstep(13.0, 17.0, far)) * most;
+  return litDrop(q.xyz, -D / far, s, lampT, cellT, dynT, cnt, 9, air, dark) * q.w * smoothstep(1.7, 3.0, far) * (1.0 - smoothstep(13.0, 17.0, far)) * most;
 }`,
   [lib],
 )
@@ -56,9 +57,9 @@ fn puff(row: vec2f, k: f32, corner: vec2f, eye: vec3f, t: f32, tau: f32, dynT: t
 )
 const puffLightFn = wgslFn(
   /* wgsl */ `
-fn puffLight(q: vec4f, row: vec2f, eye: vec3f, cf: vec3f, road: vec4f, camS: f32, lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, cnt: vec4f) -> vec3f {
+fn puffLight(q: vec4f, row: vec2f, eye: vec3f, cf: vec3f, road: vec4f, camS: f32, lampT: texture_2d<f32>, cellT: texture_2d<f32>, dynT: texture_2d<f32>, cnt: vec4f, air: vec4f, dark: f32) -> vec3f {
   if (q.w <= 0.0) { return vec3f(0.0); } let A = textureLoad(dynT, vec2i(0, i32(row.x + 0.5)), 0); let F = textureLoad(dynT, vec2i(1, i32(row.x + 0.5)), 0); let D = q.xyz - eye; let far = max(length(D), 0.1); let s = camS + dot(q.xyz - road.xyz, cf); let big = A.w > 1.5; let b = q.xyz - (A.xyz - F.xyz * select(2.3, 3.7, big) + vec3f(0.0, 0.7, 0.0)); let e = cross(F.xyz, vec3f(0.0, 1.0, 0.0)) * select(0.6, 0.95, big); let red = (0.42 + 1.7 * F.w) * (1.0 / (0.25 + dot(b - e, b - e)) + 1.0 / (0.25 + dot(b + e, b + e)));
-  return (litDrop(q.xyz, -D / far, s, lampT, cellT, dynT, cnt, 8) * 0.62 + vec3f(1.0, 0.035, 0.015) * red) * q.w * step(0.0, roofAt(s, cellT) + 25.0);
+  return (litDrop(q.xyz, -D / far, s, lampT, cellT, dynT, cnt, 8, air, dark) * 0.62 + vec3f(1.0, 0.035, 0.015) * red * air.w) * q.w * step(0.0, roofAt(s, cellT) + 25.0);
 }`,
   [lib],
 )
@@ -151,7 +152,18 @@ export class Rain {
       Array.from({ length: CARS }, () => new THREE.Vector2()),
       'vec2',
     )
-    const seen = { eye: this.eye, cf: u.cf, road: u.road, camS: u.camS, lampT: T.lampT, cellT: T.cellT, dynT: T.dynT, cnt: u.cnt }
+    const seen = {
+      eye: this.eye,
+      cf: u.cf,
+      road: u.road,
+      camS: u.camS,
+      lampT: T.lampT,
+      cellT: T.cellT,
+      dynT: T.dynT,
+      cnt: u.cnt,
+      air: vec4(u.eup.xyz, u.eaway.w),
+      dark: u.sun.w,
+    }
     {
       const m = addLight(),
         q = fallFn({ seed: own, corner, eye: this.eye, cf: u.cf, go: this.go, t: u.wx.w.add(tau), px: u.road.w }),

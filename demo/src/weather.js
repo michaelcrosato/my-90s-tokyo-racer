@@ -29,6 +29,7 @@ export class Weather {
     this.quick = 0 // somebody has just turned the glass, and doesn't want to wait
     this.hold = null // what o'clock it is for the weather, if not what the sim says
     this.late = 0 // how far the clock has run ahead of the weather, while hours went by at the parking area
+    this.lid = 0 // how much of the sky is closed: it is grey before the first drop falls, and for a while after the last
     this.glass = new Glass()
   }
   // how hard it should be raining by now
@@ -46,6 +47,16 @@ export class Weather {
       r = Math.max(r, hard * soft(0, 24, t) * (1 - soft(long - 40, long, t)) * (0.8 + 0.2 * breath))
     }
     return r
+  }
+  // is the sky closed by now, or will it be in a moment?
+  closed(clock) {
+    let r = 0
+    for (const t of [-70, 0, 60, 130]) r = Math.max(r, this.fall(clock + t))
+    return soft(0, 0.12, r)
+  }
+  // and how many clouds there are when it isn't: every day has its own
+  get puffs() {
+    return 0.15 + 0.75 * h(this.seed + 11, 3)
   }
   // The number of a night that is dry when it begins, and a minute or so later the first drops fall. For somebody's first one.
   soon(clock, from = Math.floor(Math.random() * 1e5)) {
@@ -66,6 +77,7 @@ export class Weather {
     this.rain = this.wet = this.pool = 0
     for (let t = clock - 600; t < clock; t += 4) this.soak(4, this.fall(t))
     this.rain = this.fall(clock)
+    this.lid = this.closed(clock)
     this.quick = 0
     this.glass.fill(this.rain * this.over)
   }
@@ -88,6 +100,7 @@ export class Weather {
   step(dt, clock, car, still = false) {
     clock = (this.hold ?? clock) - this.late
     const want = this.fall(clock)
+    if (!still || this.quick > 0) this.lid += (this.closed(clock) - this.lid) * (1 - Math.exp(-dt / (this.quick > 0 ? 0.8 : 26)))
     if (this.quick > 0) {
       this.quick -= dt
       this.rain += (want - this.rain) * (1 - Math.exp(-dt / 0.7))

@@ -43,17 +43,17 @@ fn streak(p: vec2f, src: texture_2d<f32>, sm: sampler, size: vec2f, shift: vec2f
 const fnSmear = wgslFn(/* wgsl */ `
 fn smear(p: vec2f, src: texture_2d<f32>, expT: texture_2d<f32>, size: vec2f) -> vec4f { let ex = textureLoad(expT, vec2i(0, 0), 0).x; var c = vec3f(0.0); let n = i32(size.y); for (var y = 0; y < n; y++) { c += min(max(textureLoad(src, vec2i(i32(p.x), y), 0).rgb * ex - 3.0, vec3f(0.0)), vec3f(2500.0)); } return vec4f(c / size.y, 1.0); }`)
 const fnMeter = wgslFn(/* wgsl */ `
-fn meter(p: vec2f, src: texture_2d<f32>, prev: texture_2d<f32>, a: vec4f, lim: vec2f, shape: vec4f) -> vec4f { let o = textureLoad(prev, vec2i(0, 0), 0); var ex = o.x; if (ex <= 0.0 || a.w > 0.5) { ex = lim.y; } let sz = vec2i(textureDimensions(src)); var t = 0.0; var w = 0.0;
+fn meter(p: vec2f, src: texture_2d<f32>, prev: texture_2d<f32>, a: vec4f, lim: vec3f, shape: vec4f) -> vec4f { let o = textureLoad(prev, vec2i(0, 0), 0); var ex = o.x * lim.z; if (ex <= 0.0 || a.w > 0.5) { ex = lim.y; } let sz = vec2i(textureDimensions(src)); var t = 0.0; var w = 0.0;
   for (var y = 0; y < sz.y; y++) { for (var x = 0; x < sz.x; x++) { let q = ((vec2f(f32(x), f32(y)) + 0.5) / vec2f(sz) - vec2f(0.5, 0.52)) * shape.zw; if (max(abs(q.x), abs(q.y)) > 0.53) { continue; } let k = exp(-dot(q, q) * 5.0); let c = textureLoad(src, vec2i(x, y), 0).rgb; t += min(dot(c, vec3f(0.30, 0.59, 0.11)) * ex, 1.5) * k; w += k; } }
   let m = max(t / w, 0.0005); let e = log(a.x / m); let sp = select(a.y, a.z, e < 0.0); ex = clamp(ex * exp(clamp(e, -3.0, 3.0) * sp), lim.x, lim.y); return vec4f(ex, m, 0.0, 1.0); }`)
 
 const fnSensor = wgslFn(
   /* wgsl */ `
-fn sensor(p: vec2f, src: texture_2d<f32>, glareT: texture_2d<f32>, strT: texture_2d<f32>, smT: texture_2d<f32>, expT: texture_2d<f32>, osd: texture_2d<f32>, sm: sampler, size: vec2f, t: f32, k: vec4f) -> vec4f {
+fn sensor(p: vec2f, src: texture_2d<f32>, glareT: texture_2d<f32>, strT: texture_2d<f32>, smT: texture_2d<f32>, expT: texture_2d<f32>, osd: texture_2d<f32>, sm: sampler, size: vec2f, t: f32, k: vec4f, real: f32) -> vec4f {
   let ip = vec2i(p); let u = p / size; let ex = textureLoad(expT, vec2i(0, 0), 0).x; let g = textureSampleLevel(glareT, sm, u, 0.0).rgb; let st = textureSampleLevel(strT, sm, u, 0.0).rgb;
   var c = textureLoad(src, ip, 0).rgb * (1.0 - k.x) + g * k.x + st * k.y; c *= ex; c += textureLoad(smT, vec2i(ip.x, 0), 0).rgb * k.z;
   c *= vec3f(1.03, 1.0, 0.95);                                                     // white balance, a little off as ever
-  let gain = clamp(ex * 24.0, 0.15, 1.6); let s = vec3f(p, t);
+  let gain = clamp(ex / real * 24.0, 0.15, 1.6); let s = vec3f(p, t);
   c += (sqrt(max(c, vec3f(0.0))) * 0.020 + 0.0068) * gain * k.w * vec3f(g3(s), g3(s + 5.1) * 0.8, g3(s + 11.9) * 1.35);
   c = max(c + 0.0035, vec3f(0.0)); let o = c; c = select(c, 0.72 + 0.30 * (1.0 - exp(-(c - 0.72) / 0.62)), c > vec3f(0.72));    // knee, then the clip
   var v = pow(c, vec3f(0.47)); let Y = lum(v); v = mix(vec3f(Y), v, 0.30 + 0.70 * smoothstep(0.10, 0.62, Y));                      // colour is turned down in the dark to hide its noise
@@ -106,7 +106,7 @@ fn film(p: vec2f, src: texture_2d<f32>, glareT: texture_2d<f32>, expT: texture_2
   let px = 1.0 / size; let c = textureSampleLevel(src, sm, u, 0.0).rgb * 0.40 + (textureSampleLevel(src, sm, u + vec2f(px.x, 0.0), 0.0).rgb + textureSampleLevel(src, sm, u - vec2f(px.x, 0.0), 0.0).rgb + textureSampleLevel(src, sm, u + vec2f(0.0, px.y), 0.0).rgb + textureSampleLevel(src, sm, u - vec2f(0.0, px.y), 0.0).rgb) * 0.15;
   let g = textureSampleLevel(glareT, sm, u, 0.0).rgb; let e = dot(c * (1.0 - k.x) + g * k.x * 1.25, vec3f(0.36, 0.42, 0.22)) * ex + 0.0045;
   let d = log2(e / 0.10) * 0.145 + 0.40; var v = clamp(d, 0.0, 1.0); v = v * v * (3.0 - 2.0 * v); v = mix(d, v, 0.55);              // toe and shoulder
-  var gr = 0.0; for (var i = 0; i < 4; i++) { let o = vec2f(f32(i & 1), f32(i >> 1u)); gr += g3(vec3f(floor(p * 0.80 + o), t * 1.3)) * 0.30; } gr += g3(vec3f(floor(p * 0.33), t * 2.1)) * 0.22;
+  var gr = 0.0; for (var i = 0; i < 4; i++) { let o = vec2f(f32(i & 1), f32(i >> 1u)); gr += g3(vec3f(floor(p * 0.80 + o), t * 1.3)) * 0.30; } gr += g3(vec3f(floor(p * 0.33), t * 2.1)) * 0.22; gr *= k.w;
   let m = clamp(v, 0.0, 1.0); v += gr * 0.125 * (0.30 + 1.6 * m * (1.0 - m));
   let sx = 0.18 + 0.64 * h1(floor(t / 41.0)); let scr = exp(-sq((p.x / size.x - sx - 0.0012 * sin(t)) * size.x * 0.9)) * step(0.55, h1(floor(t / 41.0) + 3.0)) * (0.35 + 0.65 * n1(p.y * 0.02 + t, 4.0)); v += scr * 0.13;
   for (var i = 0; i < 3; i++) { let s = f32(i) * 7.0 + t * 1.31; if (h1(s) > 0.72) { let c0 = vec2f(h1(s + 1.0), h1(s + 2.0)) * size; let q = p - c0; let a = h1(s + 3.0) * 6.28; let r = vec2f(q.x * cos(a) + q.y * sin(a), q.y * cos(a) - q.x * sin(a)); let bend = r.y - 0.02 * r.x * r.x * (h1(s + 5.0) - 0.5); v -= 0.45 * exp(-sq(bend / 1.1)) * step(abs(r.x), 3.0 + 16.0 * h1(s + 4.0) * step(0.8, h1(s + 6.0))); } }
@@ -127,9 +127,10 @@ fn blocks(p: vec2f, src: texture_2d<f32>, size: vec2f, cell: vec2f) -> vec4f {
   let small = max(ceil(cell * 0.5), vec2f(1.0)); o = floor(p / small) * small; c = vec3f(0.0); most = 0.0;
   for (var k = 0; k < 9; k++) { let t = textureLoad(src, vec2i(min(o + (vec2f(f32(k % 3), f32(k / 3)) + 0.5) * small / 3.0, size - 1.0)), 0); c += min(t.rgb, vec3f(40.0)); most = max(most, t.a); }
   if (most < 2.6) { return here; } return vec4f(c / 9.0, here.a); }`)
-// what the same scene looks like with no camera in between
+// What the same scene looks like with no camera in between, for eyes that have got used to the light there is. Eyes do that for each part of
+// what they see: by day the dashboard, which is a hundred times darker than the road, isn't black. (eyes.y: how much more they make of it.)
 const fnPlain = wgslFn(/* wgsl */ `
-fn plain(p: vec2f, out: vec2f, f: texture_2d<f32>, sm: sampler, deck: texture_2d<f32>) -> vec4f { let q = p / out; let c = textureSampleLevel(f, sm, q, 0.0).rgb * 0.075; let a = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14); let v = textureSampleLevel(deck, sm, q, 0.0); return vec4f(mix(pow(clamp(a, vec3f(0.0), vec3f(1.0)), vec3f(0.4545)), v.rgb, v.a), 1.0); }`)
+fn plain(p: vec2f, out: vec2f, f: texture_2d<f32>, sm: sampler, deck: texture_2d<f32>, eyes: vec2f) -> vec4f { let q = p / out; let s = textureSampleLevel(f, sm, q, 0.0); var c = s.rgb * eyes.x; c *= 1.0 + eyes.y * (1.0 - clamp(s.a, 0.0, 1.0)) / (1.0 + 60.0 * max(c.r, max(c.g, c.b))); let a = c * (2.51 * c + 0.03) / (c * (2.43 * c + 0.59) + 0.14); let v = textureSampleLevel(deck, sm, q, 0.0); return vec4f(mix(pow(clamp(a, vec3f(0.0), vec3f(1.0)), vec3f(0.4545)), v.rgb, v.a), 1.0); }`)
 
 const target = (w, h, o = {}) => {
   const t = new THREE.RenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, ...o })
@@ -194,7 +195,7 @@ export class Recorder {
       sig: uniform(new THREE.Vector4()),
       cue: uniform(new THREE.Vector4()),
       meter: uniform(new THREE.Vector4()),
-      lim: uniform(new THREE.Vector2()),
+      lim: uniform(new THREE.Vector3()),
       shift: uniform(new THREE.Vector2()),
       // for the rain: half of what the lens sees, which way is up from the road, and where the camera is in the car
       cone: uniform(new THREE.Vector2(1, 1)),
@@ -203,6 +204,8 @@ export class Recorder {
       water: uniform(new THREE.Vector4()),
       drops: uniform(new THREE.Vector4()),
       cell: uniform(new THREE.Vector2(12, 6)), // how big the blocks over a face are, in dots
+      eyes: uniform(new THREE.Vector2(0.075, 0)), // how much eyes make of the light, with no camera in between
+      real: uniform(1), // how much one in the picture is in the world (sun.js: the measure goes with the light)
     }
     // how much had come down when each piece of the windscreen was last wiped
     this.wiped = new THREE.DataTexture(new Float32Array(BINS), BINS, 1, THREE.RedFormat, THREE.FloatType)
@@ -387,7 +390,7 @@ export class Recorder {
     }
     if (d === 'none') {
       const s = tx(S.R0)
-      S.qShow = this.pass(fnPlain({ p, out: u.out, f: s, sm: sampler(s), deck }))
+      S.qShow = this.pass(fnPlain({ p, out: u.out, f: s, sm: sampler(s), deck, eyes: u.eyes }))
       return S
     }
     const sz = this.steps(),
@@ -433,6 +436,7 @@ export class Recorder {
             size: u.size,
             t: u.t,
             k: u.opt,
+            real: u.real,
           }),
         ),
       )
@@ -541,7 +545,7 @@ export class Recorder {
       this.run(this.qGlass, last)
     }
     if (faces) this.run(this.qBlocks, this.R0)
-    if (this.device === 'none') return
+    if (this.device === 'none') return void (this.fresh = false)
     for (let i = 0; i < 6; i++) this.run(this.qDown[i], this.dn[i])
     for (let i = 4; i >= 0; i--) this.run(this.qUp[i], this.up[i])
     const e = 1 - this.ei
@@ -549,7 +553,10 @@ export class Recorder {
     // it is kept a little darker, or thin writing gets lost.)
     const paper = this.device === 'film' ? 1.1 : 2.6
     u.meter.value.set(S.meter[0] * (1 + 4 * S.day) * (1 + paper * S.page), S.meter[1], S.meter[2], this.fresh ? 1 : 0)
-    u.lim.value.set(1 / 900, S.maxGain)
+    const real = 1 / sh.u.eaway.value.w
+    // (by day it has to close a long way. And if the measure is another one than a field ago, that alone changes nothing.)
+    u.lim.value.set(real / 60000, S.maxGain * real, real / u.real.value)
+    u.real.value = real
     this.fresh = false
     this.run(this.qMeter[e], this.expA[e])
     this.ei = e
@@ -564,7 +571,7 @@ export class Recorder {
       this.run(this.qTape, this.f[this.parity])
       this.parity ^= 1
     } else {
-      u.opt.value.set(0.1, 0, 0, 1)
+      u.opt.value.set(0.1, 0, 0, 1 - 0.45 * S.day) // (by day nobody has to push it)
       this.run(this.qFilm[e], this.frame)
     }
   }

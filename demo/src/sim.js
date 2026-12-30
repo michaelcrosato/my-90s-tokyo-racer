@@ -7,6 +7,7 @@ import { LOT_ROW } from './stop.js'
 import { Lot } from './lot.js'
 import { Laps } from './laps.js'
 import { HALF, WIDE } from './turns.js'
+import { START, sunAt, lamps, light } from './sky.js'
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   lerp = (a, b, t) => a + (b - a) * t,
@@ -21,7 +22,6 @@ const noise = (t, s) => {
     u = f * f * (3 - 2 * f)
   return (h(i + s * 31.7) * (1 - u) + h(i + 1 + s * 31.7) * u) * 2 - 1
 }
-export const DAWN = 3600 + 40 * 60 // seconds after the tape's first minute: 4:27 in the morning
 export const STOPS = 0.6 // how likely it is that the car, left to itself, pulls in at the parking area
 export const COUPES = 2,
   SEDANS = 13,
@@ -74,7 +74,10 @@ export class Sim {
     this.engine = this.lit = this.beam = 1 // is it running, is the dashboard lit, are the headlights on
     this.on = { kerb: 0, grass: 0, gravel: 0 } // what is under your wheels besides the road: how many of the four, as a share
     this.dome = 0 // the little lamp in the roof
-    this.day = 0 // how light it has got, from 0 to 1
+    this.day = 0 // how light it is, from 0 to 1
+    this.high = -40 // how high the sun stands, in degrees
+    this.dark = 1 // how much of the street lamps is on
+    this.awake = 0 // and how much of the city is up
     this.sweep = 0 // the needles go all the way up once when you turn the key
     this.gaze = null // something in the cabin to look at: { at, zoom, lean }
     this.page = 0 // how much of the picture is paper: the camera lets in more light for it
@@ -184,6 +187,48 @@ export class Sim {
     this.step(1 / 60)
   }
 
+  // what o'clock it is, in seconds since midnight
+  get clock() {
+    return START + this.t + this.hour
+  }
+  // How light it is by now, and what follows from that: when the street lamps are on, and how many people are up.
+  look_up() {
+    this.high = sunAt(this.clock)[0]
+    this.day = light(this.high)
+    this.dark = lamps(this.high, this.weather.lid)
+    const h = (this.clock / 3600) % 24
+    // from the first trains to the last ones; most of all in the evening
+    this.awake =
+      h < 5
+        ? 0.3 * clamp(1 - h / 1.6, 0, 1)
+        : h < 9
+          ? 0.55 * clamp((h - 5) / 3, 0, 1)
+          : h < 17
+            ? 0.55 + 0.25 * ((h - 9) / 8)
+            : h < 22
+              ? clamp(0.8 + (h - 17) / 6, 0, 1)
+              : 1 - 0.35 * (h - 22)
+  }
+  // The light has changed all at once, because somebody has put the clock right: everybody switches their lamps on or off.
+  relight() {
+    for (const c of this.cars)
+      if (!c.off && c.on !== undefined && c.lamp) {
+        c.on = this.lit_up(c) ? 1 : 0
+        c.lamp = c.on + (c.lamp - (c.lamp % 2))
+      }
+  }
+  // The headlights and the lamps behind the dials come on by themselves, as they do in a car that somebody has thought about.
+  own_lamps(dt) {
+    const on = this.lit_up(this.me) ? 1 : 0
+    this.beam = ease(this.beam, on, on ? 5 : 1.5, dt)
+    if (Math.abs(this.beam - on) < 0.01) this.beam = on
+    this.lit = ease(this.lit, on ? 1 : 0.55, 2, dt)
+  }
+  // Has somebody got their lamps on? When it is dark, when it pours, and in a tunnel; and some are earlier than others.
+  lit_up(c) {
+    const k = h(c.row * 5.1 + 0.3)
+    return this.dark > 0.08 + 0.8 * k || this.weather.rain > 0.25 + 0.5 * k || this.net.inTunnel(c.s)
+  }
   // the place to stop that is anywhere near: the pits of the circuit, or else the parking area
   get yard() {
     return this.laps.here ? this.laps : this.lot
@@ -918,9 +963,10 @@ export class Sim {
     this.lot.step(dt)
     this.laps.step(dt)
     this.touch(dt)
-    // The first light comes at half past four, and an hour later one could read by it. More than that this night doesn't get.
-    this.day = clamp((this.t + this.hour - DAWN) / 3700, 0, 1) ** 1.6
-    if (this.day > 0.3 && !this.auto) this.tape.mark('dawn', 0.8)
+    if (this.tick % 8 === 1) this.look_up()
+    // the sun comes up, and you were there
+    if (this.high > -5 && this.high < 3 && !this.auto && (this.clock / 3600) % 24 < 9) this.tape.mark('dawn', 0.8)
+    if (!this.yard.rest) this.own_lamps(dt)
     this.tape.step(dt)
     if (!this.friend.off) this.gap = net.between(me.s, me.d, this.friend.s, this.friend.d, 1200)[0]
     this.follow(dt)
@@ -943,7 +989,8 @@ export class Sim {
                 ? Math.sign(over)
                 : 0,
         flash = (this.t * 1.45 + c.row * 0.37) % 1 < 0.55
-      c.lamp = 1 + (flash ? (c.hurt > 0 || c.thanks > 0 ? 6 : turn ? (turn < 0 ? 2 : 4) : 0) : 0)
+      if ((this.tick + c.row) % 16 === 0 || c.on === undefined) c.on = this.lit_up(c) ? 1 : 0
+      c.lamp = c.on + (flash ? (c.hurt > 0 || c.thanks > 0 ? 6 : turn ? (turn < 0 ? 2 : 4) : 0) : 0)
       if (c.thanks > 0) c.thanks -= dt
     }
     if (this.yard.rest && !this.yard.rest.start) me.lamp = 0
@@ -1014,6 +1061,8 @@ export class Sim {
   still(dt) {
     this.prev = this.cur
     if (this.parked) this.t += dt
+    else if (!this.yard.rest) this.own_lamps(dt)
+    this.look_up()
     this.events.push(...this.weather.step(dt, this.t + this.hour, this.cam, !this.parked))
     this.shake *= Math.exp(-dt * 3.2)
     this.jolt *= Math.exp(-dt * 1.6)
@@ -1239,6 +1288,11 @@ export class Sim {
     this.screen = clamp(1.6 - Math.abs(o.yaw + o.turn) * 2.2, 0, 1) // how much of the picture is seen through the windscreen
   }
 
+  // How far out of town that is: 0 in the city, 1 in the country, where the sky at night is dark and one sees further.
+  wild([x, , z]) {
+    return z < -8000 ? 1 : clamp((-x - 1700) / 1900, 0, 1)
+  }
+
   frame(c, vis = 1, tilt = 1) {
     const f = this.net.at(c.s),
       d = c.dir ?? 1,
@@ -1350,10 +1404,10 @@ export class Sim {
       if (this.beam) beams.push([f.f, 26000 * this.beam, 2.3])
     }
     const rv = near.find((n) => n.c === this.friend)
-    if (rv && rv.ds > 0 && rv.ds < 160 && rv.c.lamp) beams.push([rv.f, 26000, 2.3])
+    if (rv && rv.ds > 0 && rv.ds < 160 && rv.c.lamp % 2) beams.push([rv.f, 26000, 2.3])
     // with nothing in its way its light would reach the road in front of you too, so it only has it while you look back at it
     const back = clamp((Math.abs(this.op.turn || 0) - 0.9) * 1.6, 0, 1)
-    if (rv && inside && rv.ds <= 0 && rv.ds > -80 && back && rv.c.lamp) beams.push([rv.f, 26000 * back, 2.3])
+    if (rv && inside && rv.ds <= 0 && rv.ds > -80 && back && rv.c.lamp % 2) beams.push([rv.f, 26000 * back, 2.3])
     beams.forEach(([f, I, z], i) => {
       const F = f.f.map((v, k) => v - f.u[k] * 0.012)
       put(40 + i, 0, [0, 1, 2].map((k) => f.p[k] + f.f[k] * z + f.u[k] * 0.62).concat(I))
@@ -1362,11 +1416,13 @@ export class Sim {
     })
     const lights = [],
       tails = near
-        .filter((n) => n.c.dir > 0 && n.c.lamp !== 0 && (n.c.row < ROWS || n.c.out || n.c.way) && n.ds > -4 && n.ds < 170)
+        .filter(
+          (n) => n.c.dir > 0 && (n.c.lamp % 2 || n.c.brake > 0.1) && (n.c.row < ROWS || n.c.out || n.c.way) && n.ds > -4 && n.ds < 170,
+        )
         .sort((a, b) => a.ds - b.ds)
         .slice(0, 5),
       heads = near
-        .filter((n) => n.c.dir < 0 && n.ds > -6 && n.ds < 230 && !this.net.inTunnel(n.c.s) && this.tun < 0.5)
+        .filter((n) => n.c.dir < 0 && n.c.lamp % 2 && n.ds > -6 && n.ds < 230 && !this.net.inTunnel(n.c.s) && this.tun < 0.5)
         .sort((a, b) => a.ds - b.ds)
         .slice(0, 3)
     for (const n of tails) {
@@ -1374,7 +1430,7 @@ export class Sim {
         z = n.c.type === 2 ? -3.75 : -2.35
       lights.push([
         [0, 1, 2].map((k) => f.p[k] + f.f[k] * z + f.u[k] * 0.75),
-        9 + 52 * n.c.brake,
+        9 * (n.c.lamp % 2) + 52 * n.c.brake,
         f.f.map((v) => -v),
         1.4,
         [1, 0.05, 0.025],
@@ -1447,6 +1503,10 @@ export class Sim {
     u.camTun.value = this.tun
     u.time.value = this.t
     u.day.value = this.day
+    u.sun.value.w = this.dark
+    u.eup.value.w = this.awake
+    u.eface.value.w = this.weather.puffs
+    u.wild.value = this.wild(r)
     const kmh = (inside ? this.me.v : this.chase.v) * 3.6
     u.gauge.value.set(
       Math.max(Math.abs(kmh) / 320, inside ? this.sweep : 0),

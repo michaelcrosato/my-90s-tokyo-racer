@@ -431,7 +431,18 @@ export function makeWorld(net) {
     const f = at(r, s),
       p = pos(r, s, x, y, f),
       h = along ? f.t : f.r,
-      l = { r, s, S: r.from + s, p, I, h: h.map((v) => v * half), col, deep: along && r !== net.garage ? 1 : 0 },
+      // (in a tunnel and in the garage they burn by day as well)
+      l = {
+        r,
+        s,
+        S: r.from + s,
+        p,
+        I,
+        h: h.map((v) => v * half),
+        col,
+        deep: along && r !== net.garage ? 1 : 0,
+        always: r === net.garage || r.tunnel(s),
+      },
       w = r === net.garage ? 0.02 : 0.13 // a bare tube, or a housing
     lamps.push(l)
     if (!lum) return l
@@ -844,7 +855,7 @@ export function makeWorld(net) {
   const n = lamps.length,
     lampData = new Float32Array(n * 3 * 4)
   lamps.forEach((l, i) => {
-    lampData.set([...l.p, l.I], i * 4)
+    lampData.set([...l.p, l.always ? -l.I : l.I], i * 4) // less than nothing: it never goes off
     lampData.set([...l.h, l.S], (n + i) * 4)
     lampData.set([...l.col, l.deep], (2 * n + i) * 4)
   })

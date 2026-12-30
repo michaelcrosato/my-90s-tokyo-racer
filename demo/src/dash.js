@@ -3,6 +3,8 @@ import { t, lang, dir, languages, free, speak, nameOf, button } from './lang.js'
 import { SKIES, SPEEDS } from './weather.js'
 import { SIGNS, tell } from './tape.js'
 import { blocky } from './osd.js'
+import { START as FIRST, DAY } from './sky.js'
+import { EARLY } from './night.js'
 
 // The dashboard is the menu. What the lamp points at is what your hand is on, and it does what it says: a dial turns, a switch
 // rocks, the key drives off. It can be reached with a stick, with keys, with a mouse or with a finger, in the garage and whenever
@@ -25,10 +27,18 @@ const KEPT = 'night-tape.set',
     gears: 'auto',
     sky: 'change',
     wipe: 'auto',
+    clock: -1, // what o'clock it is when a night begins, in seconds since midnight; less than nothing: when the tape's first one began
+    steer: 2,
   },
   CAMS = ['tape', 'film', 'none'],
   SHAKE = ['none', 'little', 'some', 'lots'],
-  CALM = [0.06, 0.45, 1, 1.7]
+  CALM = [0.06, 0.45, 1, 1.7],
+  STEER = ['calm', 'easy', 'normal', 'quick', 'sharp'],
+  QUICK = [0.6, 0.8, 1, 1.25, 1.6],
+  // One turn of the clock is an hour. When the sun comes up or goes down much happens in one, so there it is less.
+  TIMES = [
+    0, 1, 2, 3, 4, 5, 5.25, 5.5, 5.75, 6, 6.5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 16.5, 16.75, 17, 17.25, 17.5, 18, 19, 20, 21, 22, 23,
+  ].map((h) => h * 3600)
 // where the things lie, seen from above, for whoever goes from one to the next by stick or key
 const PLACE = Object.fromEntries(
   NAMES.map((n) => {
@@ -100,6 +110,10 @@ export class Dash {
     this.look = 'wide'
     this.soon = this.still ? 0.02 : 0.75
   }
+  // when a night begins that nobody has begun yet, in seconds after the tape's first minute
+  get begins() {
+    return this.set.clock < 0 ? 0 : this.set.clock - FIRST - EARLY
+  }
   // may somebody's hand be on it?
   get open() {
     const s = this.D.night.state
@@ -124,6 +138,8 @@ export class Dash {
     s.shake = clamp(s.shake | 0, 0, 3)
     s.sound = clamp(s.sound | 0, 0, 10)
     s.music = clamp(s.music | 0, 0, 10)
+    s.steer = clamp(s.steer | 0, 0, 4)
+    s.clock = Number.isFinite(s.clock) && s.clock < DAY ? s.clock : -1
     if (!CAMS.includes(s.cam)) s.cam = 'tape'
     if (!SKIES.includes(s.sky)) s.sky = 'change'
     if (!SPEEDS.includes(s.wipe)) s.wipe = 'auto'
@@ -133,6 +149,8 @@ export class Dash {
     P.dial('shake', s.shake / 3)
     P.dial('sky', SKIES.indexOf(s.sky) / 2)
     P.dial('wipe', SPEEDS.indexOf(s.wipe) / 3)
+    P.dial('steer', s.steer / 4)
+    D.sim.drive.quick = QUICK[s.steer]
     D.sim.weather.glass.mode = s.wipe
     if (!this.dead('sky')) D.sim.weather.turn(s.sky)
     P.rock('help', this.helped)
@@ -182,6 +200,7 @@ export class Dash {
         shake: s.shake / 3,
         sky: SKIES.indexOf(s.sky) / 2,
         wipe: SPEEDS.indexOf(s.wipe) / 3,
+        steer: s.steer / 4,
       }[n]
     return share === undefined ? 0 : THINGS[n].turn * (2 * share - 1)
   }
@@ -204,12 +223,12 @@ export class Dash {
     this.print()
   }
   // What does nothing here stays dark: the language, if whoever opened the page has chosen it, the full screen, where there is none,
-  // and the weather on a night with others, because it is the same for everybody.
+  // and the weather and the clock on a night with others, because they are the same for everybody.
   dead(name) {
     if (name === 'lang') return !free
     if (name === 'full') return !!this.hooks.noFull?.()
     // a night with others goes where it goes, and its tape belongs to everybody
-    return ['sky', 'map', 'eject', 'card'].includes(name) && !!this.hooks.shared?.()
+    return ['sky', 'clock', 'map', 'eject', 'card'].includes(name) && !!this.hooks.shared?.()
   }
   // to whatever lies next in that direction
   move(x, y) {
@@ -420,7 +439,16 @@ export class Dash {
     else if (name === 'music') s.music = step(s.music, 11)
     else if (name === 'sky') s.sky = SKIES[step(SKIES.indexOf(s.sky), 3)]
     else if (name === 'wipe') s.wipe = SPEEDS[step(SPEEDS.indexOf(s.wipe), 4)]
-    else if (name === 'lang') {
+    else if (name === 'steer') s.steer = step(s.steer, 5)
+    else if (name === 'clock') {
+      // round and round, as clocks go
+      const { night, sim, panel } = this.D,
+        now = ((sim.clock % DAY) + DAY) % DAY
+      s.clock = by > 0 ? (TIMES.find((q) => q > now + 60) ?? TIMES[0]) : (TIMES.findLast((q) => q < now - 60) ?? TIMES.at(-1))
+      night.clock(s.clock)
+      panel.press('clock')
+      panel.put('clock', [0, 0, 0])
+    } else if (name === 'lang') {
       const L = languages
       speak(L[(L.indexOf(lang) + by + L.length) % L.length])
       this.hooks.words()
@@ -457,7 +485,7 @@ export class Dash {
     this.busy = 0.22
     if (name === 'key') return night.state === 'garage' ? this.hooks.start() : night.hold(false)
     if (name === 'music') s.music = s.music ? 0 : s.last || 6
-    else if (['cam', 'sound', 'shake', 'lang', 'sky', 'wipe'].includes(name)) return this.turn(1, true, name)
+    else if (['cam', 'sound', 'shake', 'lang', 'sky', 'wipe', 'clock', 'steer'].includes(name)) return this.turn(1, true, name)
     else if (name === 'help') s.aid[this.hooks.hands()] = !this.helped
     else if (name === 'buzz') {
       s.buzz = !s.buzz
@@ -613,7 +641,7 @@ export class Dash {
       beat = 1 + 0.12 * Math.sin(sim.hand * 4)
     W.fill(base)
     if (on) W[NAMES.indexOf(this.at) + 1] = (this.at === 'key' ? 10 : 48) * beat
-    for (const n of ['lang', 'full', 'sky']) if (this.dead(n)) W[NAMES.indexOf(n) + 1] = 0.5
+    for (const n of ['lang', 'full', 'sky', 'clock']) if (this.dead(n)) W[NAMES.indexOf(n) + 1] = 0.5
     // (the papers have no lamp behind them)
     for (const n of ['book', 'map']) W[NAMES.indexOf(n) + 1] = this.at === n && on && !this.sheet ? 5 * beat : 0
     if (this.at !== 'key' || !on) W[NAMES.indexOf('key') + 1] = 2.5
@@ -736,6 +764,8 @@ export class Dash {
       gears: () => t('set.gears.' + (this.D.sim.drive.auto ? 'auto' : 'hand')),
       sky: () => t('set.sky.' + s.sky),
       wipe: () => (s.wipe === 'off' ? t('set.off') : t('set.wipe.' + s.wipe)),
+      steer: () => t('set.steer.' + STEER[s.steer]),
+      clock: () => new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' }).format(this.D.clock()),
     }[n]
     return value ? [{ text: t('set.' + n) }, { text: two(value()) }] : [does(t('set.' + n))]
   }

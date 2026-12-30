@@ -365,7 +365,8 @@ export class Hands {
       // a dial turns with the finger that drags it
       const n = Math.round((p.x - p.x0 - (p.y - p.y0)) / 22),
         by = n - (p.n || 0)
-      if (by && ['cam', 'sound', 'shake', 'music', 'lang', 'sky', 'wipe'].includes(p.thing)) on.dash.turn(Math.sign(by), false, p.thing)
+      if (by && ['cam', 'sound', 'shake', 'music', 'lang', 'sky', 'wipe', 'clock', 'steer'].includes(p.thing))
+        on.dash.turn(Math.sign(by), false, p.thing)
       p.n = n
     }
   }

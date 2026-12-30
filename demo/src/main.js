@@ -16,6 +16,8 @@ import { Night } from './night.js'
 import { Rain } from './rain.js'
 import { TUBES } from './garage.js'
 import { Can } from './can.js'
+import { Sky } from './sky.js'
+import { Shadows } from './sun.js'
 
 export async function start(canvas, opt = {}) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false })
@@ -100,7 +102,15 @@ export async function start(canvas, opt = {}) {
   const parts = world.chunks.map((g) => add(g, sh.world))
   // the shutter of the garage, h metres up
   const shutter = add(world.shutter, sh.world, { frustumCulled: false }),
-    slats = world.shutter.attributes.position.array.slice()
+    sky = new Sky(),
+    shadows = new Shadows(renderer, sh)
+  for (const m of [...parts, shutter]) shadows.add(m.geometry, sh.casting.world, m)
+  for (const [m, slot] of close) shadows.add(m.geometry, sh.casting.cars(slot), m)
+  for (const name in far) shadows.add(far[name].geometry, sh.casting.cars(SLOTS[name + 'Far'][0]), far[name])
+  shadows.add(folk.geometry, sh.casting.folk, folk)
+  const own = shadows.add(coupe(false), sh.casting.own)
+  own.frustumCulled = false
+  const slats = world.shutter.attributes.position.array.slice()
   const roll = (h) => {
     const P = world.shutter.attributes.position
     for (let i = 1; i < slats.length; i += 3) P.array[i] = slats[i] + h
@@ -118,7 +128,7 @@ export async function start(canvas, opt = {}) {
     const on = h11(Math.floor(t * 15)) > 0.34 && h11(Math.floor(t * 1.3)) > 0.22,
       i = world.dying * 4 + 3,
       A = world.lampTex.image.data,
-      I = on ? TUBES : TUBES * 0.04
+      I = -(on ? TUBES : TUBES * 0.04) // (less than nothing: it burns by day as well)
     if (A[i] === I) return
     A[i] = I
     world.lampTex.needsUpdate = true
@@ -135,11 +145,13 @@ export async function start(canvas, opt = {}) {
     rain = new Rain(sh, add),
     can = new Can(sim, panel)
   if (opt.N) rec.N = opt.N
-  const start0 = new Date(1993, 9, 18, 2, 47, 11),
+  const midnight = new Date(1993, 9, 18),
     two = (n) => String(n).padStart(2, '0'),
-    clock = () => new Date(start0.getTime() + (sim.t + sim.hour) * 1000),
+    clock = () => new Date(midnight.getTime() + sim.clock * 1000),
+    MONTHS = 'JAN. FEB. MAR. APR. MAY JUN. JUL. AUG. SEP. OCT. NOV. DEC.'.split(' '),
     stamp = () => {
-      const d = clock()
+      const d = clock(),
+        h = d.getHours()
       // a moment worth finding again: it flashes a few times, stays a second, and is gone
       const m = sim.tape.flash,
         on = m && (sim.t - m.from > 1.5 || (sim.t - m.from) % 0.5 < 0.32)
@@ -147,7 +159,10 @@ export async function start(canvas, opt = {}) {
       rec.stamp(
         papers.open && papers.kind !== 'map'
           ? []
-          : ['AM ' + d.getHours() + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()), 'OCT.18.1993'],
+          : [
+              (h < 12 ? 'AM ' : 'PM ') + (h % 12 || 12) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()),
+              MONTHS[d.getMonth()] + d.getDate() + '.' + d.getFullYear(),
+            ],
         on && !rec.bare ? 'INDEX ' + two(m.no) : '',
       )
     }
@@ -185,9 +200,23 @@ export async function start(canvas, opt = {}) {
     )
     scene.children.sort((a, b) => (far.get(a) ?? (a === skyMesh ? 1e9 : -1)) - (far.get(b) ?? (b === skyMesh ? 1e9 : -1)))
   }
+  // What o'clock it is, seen from outside: where the sun is, what the sky looks like, and how much of it gets to you.
+  let door = -1,
+    seen = 0
+  const light = (dt) => {
+    const at = sim.net.road(sim.me.s) === net.garage ? sim.weather.door : -1
+    if (sky.turn(sim.clock, sim.weather.lid) || at !== door || learn > 0) shadows.light(sky, (door = at))
+    // Eyes get used to the light, quickly when it gets brighter and slowly when it gets darker. In a tunnel there is only what the lamps give.
+    const out = 0.7 * sky.bright * Math.abs(door),
+      under = Math.min(0, net.roof(sim.me.s)),
+      want = Math.log(1 + (under && door < 0 ? 1.5 + out * Math.exp(under / 8.5) : out) / 4.7)
+    seen += (want - seen) * (rec.fresh ? 1 : 1 - Math.exp(-dt / (want > seen ? 0.35 : 1.1)))
+    rec.u.eyes.value.set(0.075 / Math.exp(seen) / sh.u.eaway.value.w, 5 * (1 - Math.exp(-seen / 3)))
+  }
   // one step of the night. `go` is what happens in it: driving, unless somebody says otherwise.
   const advance = (dt, go = (dt) => sim.step(dt)) => {
       go(dt)
+      light(dt)
       order()
       shutter.visible = sim.net.road(sim.me.s) === net.garage
       if (shutter.visible) flicker(sim.t)
@@ -216,10 +245,14 @@ export async function start(canvas, opt = {}) {
     },
     shoot = (dt, open) => {
       rain.step(sim, open || (rec.device === 'film' ? 1 / 48 : 1 / 60), rec.n)
+      const { car, cam } = sim.pose(0)
+      sh.u.carM.array[0].copy(car)
+      own.visible = sim.view === 'inside'
+      shadows.draw(cam.elements.slice(12, 15), [-cam.elements[8], -cam.elements[9], -cam.elements[10]], learn > 0)
       rec.shoot(sim, dt, open)
     },
     show = () => rec.show(canvas.width, canvas.height)
-  const D = { renderer, scene, net, world, sim, rec, sh, panel, papers, roll, rain }
+  const D = { renderer, scene, net, world, sim, rec, sh, panel, papers, roll, rain, sky }
   D.night = new Night(D)
   return Object.assign(D, { advance, shoot, show, size, stamp, clock })
 }

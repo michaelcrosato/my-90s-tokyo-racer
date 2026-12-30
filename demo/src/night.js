@@ -1,6 +1,7 @@
 import { SHUTTER } from './roads.js'
 import { STOPS } from './sim.js'
 import { DOOR } from './garage.js'
+import { DAY } from './sky.js'
 
 // How a night goes: the garage, the key, the shutter, a piece of tape wound on, and then the road. There is no menu before it and
 // none in between. What stands still can be put right on the dashboard (dash.js); everything else is driving.
@@ -9,11 +10,10 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
     const t = clamp(x, 0, 1)
     return t * t * (3 - 2 * t)
   }
-const EARLY = -(15 * 60 + 38), // the clock in the garage, before the tape's first minute on the road
-  WOUND = 2.7, // how long the tape is wound on, in seconds, and how many times faster than it was recorded
+export const EARLY = -(15 * 60 + 38) // the clock in the garage, before the tape's first minute on the road
+const WOUND = 2.7, // how long the tape is wound on, in seconds, and how many times faster than it was recorded
   FAST = 14,
   HOURS = 420 // and how much further the clock runs on in one of those seconds, while you stand somewhere
-export const MORNING = 2 * 3600 + 44 * 60 // by then it is light, and the tape is full
 
 export class Night {
   constructor(D) {
@@ -192,13 +192,23 @@ export class Night {
     this.set('drive')
     return dt * n
   }
+  // Somebody has put the clock right, or wrong: from then on it is that late, so many seconds after midnight, on the same day. The light goes
+  // with it. The weather has a time of its own.
+  clock(secs) {
+    const { sim: S } = this.D,
+      more = secs - (((S.clock % DAY) + DAY) % DAY)
+    S.hour += more
+    S.weather.late += more
+    if (this.state === 'garage') this.from.clock += more
+    S.look_up()
+    S.relight()
+  }
   // You stand at the parking area or in the pits, and push the stick to the right: the night goes by. People come and go, it rains and stops raining,
-  // and if you wait long enough, it gets light. Says how much time went by in this field, or nothing if it is an ordinary one.
+  // and if you wait long enough, it gets light, and dark again. Says how much time went by in this field, or nothing if it is an ordinary one.
   lapse(dt) {
     const { sim: S, rec } = this.D,
       { yard: lot, weather: W, input: I } = S,
-      late = S.t + S.hour > MORNING,
-      want = lot.rest && !lot.rest.start && lot.rest.t > 0.8 && I.steer > 0.45 && !this.firm && !this.live && !late
+      want = lot.rest && !lot.rest.start && lot.rest.t > 0.8 && I.steer > 0.45 && !this.firm && !this.live
     if (!want && !lot.quick) return 0
     if (want && !lot.quick) S.events.push('wind')
     lot.quick = clamp(lot.quick + (want ? dt / 0.6 : -dt / 0.4), 0, 1)

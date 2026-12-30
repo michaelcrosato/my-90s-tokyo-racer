@@ -543,6 +543,10 @@ export class Tape {
     }
   }
 
+  // Two hours fit on one. (While the car drives itself, and while hours go by at the parking area, nothing is recorded.)
+  get full() {
+    return this.t > 7200
+  }
   // How you have been driving lately, from -1, all ease, to 1, all nerve. The company you keep and the hand that holds the
   // camera go by this.
   get temper() {
