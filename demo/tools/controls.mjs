@@ -125,14 +125,16 @@ const spot = (n) =>
       }
     return null
   }, n)
-// the same, once the camera has got there: on a slow machine that takes a while
+// the same, once the camera has got there and stands still: on a slow machine that takes a while
 const found = async (n) => {
+  let was = null
   for (let i = 0; i < 60; i++) {
     const q = await spot(n)
-    if (q) return q
+    if (q && was && Math.hypot(q[0] - was[0], q[1] - was[1]) < 4) return q
+    was = q
     await wait(100)
   }
-  return null
+  return was
 }
 const taken = () => S(() => D.dash.sheet),
   leaf = () => S(() => D.dash.leaf)
