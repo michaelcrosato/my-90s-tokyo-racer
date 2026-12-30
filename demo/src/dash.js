@@ -38,7 +38,7 @@ const PLACE = Object.fromEntries(
 )
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   // where the hand goes while somebody reads, or it would hide half of it
-  LAP = { at: [0.2, 0.5, -0.04], from: [0.1, 0.1, 0.2], twist: 0, near: 0, point: 0 }
+  LAP = { rest: true } // on the driver's leg (arms.js)
 
 export class Dash {
   // hooks: what somebody else has to do, or knows: { tapes, renew, full, start, words, shiver, travel, manual, isFull, noFull, shared,
@@ -574,14 +574,11 @@ export class Dash {
       sim.reach = {
         at: q.hold,
         from: q.from,
-        twist: key
-          ? -1.15 * Math.min(1, Math.max(0, night.t - 0.12) * 3) * (night.t > 1.32 ? 0.45 : 1)
-          : q.turn
-            ? this.angle(n) * 0.0065
-            : 0,
+        twist: key ? 1.2 * Math.min(1, Math.max(0, night.t - 0.12) * 3) * (night.t > 1.32 ? 0.45 : 1) : q.turn ? this.angle(n) * 0.0065 : 0,
         near: key || this.busy ? 1 : 0,
         // a dial is taken between finger and thumb, a switch is pressed
         point: q.turn === undefined && !q.from ? 1 : 0,
+        wide: q.wide,
       }
     } else sim.reach = null
 

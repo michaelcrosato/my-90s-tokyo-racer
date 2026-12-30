@@ -93,7 +93,8 @@ export class Grips {
     const to = this.clear(side, want, turn / RAD + this.speed * time * 0.8)
     Object.assign(o, { time, u: 0, from: o.at, idle: 0, to, over: 0 })
     // is there a spoke on its way? Then it has to open
-    for (let i = 1; i < 8; i++) o.over = Math.max(o.over, this.spoke(side, o.at + ((to - o.at) * i) / 8, turn / RAD + (this.speed * time * i) / 8))
+    for (let i = 1; i < 8; i++)
+      o.over = Math.max(o.over, this.spoke(side, o.at + ((to - o.at) * i) / 8, turn / RAD + (this.speed * time * i) / 8))
   }
   // Where a hand is now: how far round, how loose (0 to 1), and how far off the rim, in metres.
   where(side) {

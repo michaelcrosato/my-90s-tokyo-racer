@@ -123,7 +123,7 @@ export function cabin() {
   surroundings(g, [0.115, 0.125, 0.15])
   const ahead = g.i.length
   seats(g)
-  driver(g, xc)
+  head(g, xc)
   settle(g, { from: dash, thin: true, reach: 0.6 })
   // what is in front of the camera, and what only shows when you turn your head
   return [g.build(0, ahead), g.build(ahead)]
@@ -317,32 +317,9 @@ const seats = (g) => {
   }
 }
 
-// The driver: a jacket, and a head that nobody gets to see: the camera puts blocks over it (camera.js), as over everybody else's.
-const driver = (g, x) => {
-  const cloth = { col: [0.026, 0.028, 0.038] },
-    ring = (cx, cy, cz, rx, rz, n = 18, fold = 0) =>
-      range(n, (k) => {
-        const q = -k * Math.PI * 2,
-          r = 1 + fold * Math.sin(q * 5 + cy * 31) * Math.sin(cy * 47 + q)
-        return [cx + Math.cos(q) * rx * r, cy, cz + Math.sin(q) * rz * r]
-      })
-  loft(
-    g,
-    [
-      [0.42, 0.175, 0.13, 0.05],
-      [0.52, 0.18, 0.135, 0.09],
-      [0.62, 0.185, 0.13, 0.12],
-      [0.72, 0.2, 0.128, 0.145],
-      [0.8, 0.215, 0.122, 0.16],
-      [0.87, 0.218, 0.108, 0.168],
-      [0.915, 0.19, 0.095, 0.172],
-      [0.95, 0.125, 0.082, 0.168],
-      [0.975, 0.075, 0.07, 0.158],
-      [1.0, 0.066, 0.066, 0.15],
-    ].map(([y, rx, rz, z]) => ring(x, y, z, rx, rz, 24, 0.035)),
-    CLOTH,
-    { wrap: true, ...cloth },
-  )
+// The driver's head, which nobody gets to see: the camera puts blocks over it (camera.js), as over everybody else's. The rest of the driver is
+// in driver.js, with arms and hands.
+const head = (g, x) => {
   const HEAD = 61,
     skin = { col: [0.36, 0.255, 0.19] },
     hair = { col: [0.014, 0.011, 0.01] },

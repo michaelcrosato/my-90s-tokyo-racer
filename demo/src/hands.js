@@ -58,46 +58,46 @@ export const FINGERS = [
 }
 
 // ---------------------------------------------------------------- the flesh
-// a bone: a cone with round ends
-const cone = (a, b, ra, rb) => {
-  const [dx, dy, dz] = sub(b, a),
-    l2 = dx * dx + dy * dy + dz * dz,
-    [ax, ay, az] = a
-  return (x, y, z) => {
-    const px = x - ax,
-      py = y - ay,
-      pz = z - az
-    let t = (px * dx + py * dy + pz * dz) / l2
+// A bone: a cone with round ends. An egg: its middle, the way its long side points, which way is up on it, and half its size along the three.
+// Both are only numbers here. What they mean says `far` below, and everything else that says how far away it is may be a function.
+export const cone = (a, b, ra, rb) => {
+    const d = sub(b, a)
+    return [0, ...a, ...d, dot(d, d), ra, rb - ra]
+  },
+  egg = (c, along, up, [rl, rw, rh]) => {
+    const v = unit(along),
+      u = unit(cross(v, up)),
+      n = cross(u, v)
+    return [1, ...c, ...v, ...u, ...n, 1 / rl, 1 / rw, 1 / rh]
+  }
+// how far (x, y, z) is from the thing that begins at i in D
+const far = (D, i, x, y, z) => {
+  const px = x - D[i + 1],
+    py = y - D[i + 2],
+    pz = z - D[i + 3]
+  if (D[i] === 0) {
+    const dx = D[i + 4],
+      dy = D[i + 5],
+      dz = D[i + 6]
+    let t = (px * dx + py * dy + pz * dz) / D[i + 7]
     t = t < 0 ? 0 : t > 1 ? 1 : t
     const qx = px - dx * t,
       qy = py - dy * t,
       qz = pz - dz * t
-    return Math.sqrt(qx * qx + qy * qy + qz * qz) - ra - (rb - ra) * t
+    return Math.sqrt(qx * qx + qy * qy + qz * qz) - D[i + 8] - D[i + 9] * t
   }
+  const l = D[i + 13],
+    w = D[i + 14],
+    h = D[i + 15],
+    a = (px * D[i + 4] + py * D[i + 5] + pz * D[i + 6]) * l,
+    b = (px * D[i + 7] + py * D[i + 8] + pz * D[i + 9]) * w,
+    c = (px * D[i + 10] + py * D[i + 11] + pz * D[i + 12]) * h,
+    k0 = Math.sqrt(a * a + b * b + c * c),
+    k1 = Math.sqrt(a * a * l * l + b * b * w * w + c * c * h * h)
+  return k1 < 1e-6 ? -1 / Math.max(l, w, h) : (k0 * (k0 - 1)) / k1
 }
-// an egg: its middle, the way its long side points, which way is up on it, and half its size along the three
-const egg = (c, along, up, [rl, rw, rh]) => {
-  const v = unit(along),
-    u = unit(cross(v, up)),
-    n = cross(u, v),
-    least = Math.min(rl, rw, rh)
-  return (x, y, z) => {
-    const px = x - c[0],
-      py = y - c[1],
-      pz = z - c[2],
-      a = (px * v[0] + py * v[1] + pz * v[2]) / rl,
-      b = (px * u[0] + py * u[1] + pz * u[2]) / rw,
-      h = (px * n[0] + py * n[1] + pz * n[2]) / rh,
-      k0 = Math.sqrt(a * a + b * b + h * h),
-      k1 = Math.sqrt((a / rl) ** 2 + (b / rw) ** 2 + (h / rh) ** 2)
-    return k1 < 1e-6 ? -least : (k0 * (k0 - 1)) / k1
-  }
-}
-// two that melt into each other where they are closer than k
-const melt = (a, b, k) => {
-  const h = k - Math.abs(a - b)
-  return h > 0 ? Math.min(a, b) - (h * h) / (4 * k) : a < b ? a : b
-}
+export const solid = (D) => (x, y, z) => far(D, 0, x, y, z)
+
 const UP = [0, 0, 1]
 // where the four bones inside the hand begin, at the wrist
 const HEEL = [0, 1, 2, 3].map((i) => [lerp(0.0165, -0.0185, i / 3), 0.006, 0.0015 - 0.0012 * Math.abs(i - 1.2)])
@@ -151,26 +151,52 @@ const flesh = () => {
     return parts
   })
   // the fold of skin between thumb and first finger
-  const web = cone([0.0335, 0.042, -0.0145], [0.0285, 0.0715, -0.0045], 0.0085, 0.0078),
-    all = (list, x, y, z) => {
-      let d = list[0][0](x, y, z)
-      for (let i = 1; i < list.length; i++) d = melt(d, list[i][0](x, y, z), list[i][1])
-      return d
-    },
-    // a stick through the whole finger: whoever is far from it needn't ask the finger
-    sticks = FINGERS.map(({ J, thick }) => cone(J[0], J[3], thick[0] + 0.004, thick[0] + 0.004)),
-    near = new Float64Array(5),
-    // how far the skin is. After that `near` says how far each of the fingers is by itself.
-    field = (x, y, z) => {
-      let d = melt(all(palm, x, y, z), web(x, y, z), 0.014)
-      for (let i = 4; i >= 0; i--) {
-        const q = sticks[i](x, y, z)
-        near[i] = q > 0.016 ? q : all(digits[i], x, y, z)
-        if (near[i] < d + 0.013) d = melt(d, near[i], i > 3 ? 0.012 : 0.0055)
-      }
-      return d
+  const web = [[cone([0.0335, 0.042, -0.0145], [0.0285, 0.0715, -0.0045], 0.0085, 0.0078), 0]]
+  return [[palm, 0], [web, 0.014], [digits[4], 0.012], ...[3, 2, 1, 0].map((i) => [digits[i], 0.0055])]
+}
+// All of it as one row of numbers, because it is asked a million times while the page loads. heaps: [parts, how it melts into the heaps before
+// it], a part being [the thing, how it melts into the parts before it]. Two that melt into each other are rounded off where they are closer
+// to each other than that.
+const pack = (heaps) => {
+  const D = [],
+    at = [], // where in D each of them begins, or a function
+    melt = [],
+    heap = [],
+    K = heaps.map(([, k]) => k)
+  heaps.forEach(([parts], h) => {
+    for (const [f, m] of parts) {
+      at.push(typeof f === 'function' ? f : D.length)
+      if (typeof f !== 'function') D.push(...f)
+      melt.push(m)
+      heap.push(h)
     }
-  return { field, near }
+  })
+  return { D: Float64Array.from(D), at, melt, heap, K }
+}
+// how far the skin is, asking only those on the list
+const ask = ({ D, at, melt, heap, K }, list, x, y, z) => {
+  let all = 9,
+    d = 9,
+    h = -1
+  for (let n = 0; n <= list.length; n++) {
+    const i = n < list.length ? list[n] : -1
+    if (i < 0 || heap[i] !== h) {
+      if (h >= 0) {
+        const k = K[h],
+          q = k - Math.abs(all - d)
+        all = q > 0 ? Math.min(all, d) - (q * q) / (4 * k) : all < d ? all : d
+      }
+      if (i < 0) break
+      h = heap[i]
+      d = 9
+    }
+    const a = at[i],
+      v = typeof a === 'number' ? far(D, a, x, y, z) : a(x, y, z),
+      m = melt[i],
+      q = m - Math.abs(d - v)
+    d = q > 0 ? Math.min(d, v) - (q * q) / (4 * m) : d < v ? d : v
+  }
+  return all
 }
 
 // ---------------------------------------------------------------- how it bends
@@ -217,76 +243,107 @@ export const follow = (m, i, pose) => {
 }
 
 // ---------------------------------------------------------------- the skin over it
-// Laid over the field with a net of cubes, `h` wide: one point in every cube the skin goes through, moved on to it, and four neighbours
-// make a square. Only the cubes near the skin are looked into.
-const LO = [-0.066, -0.07, -0.06],
-  HI = [0.098, 0.206, 0.034]
-export function skin(h = 0.0031) {
-  const { field: f, near } = flesh(),
-    n = [0, 1, 2].map((k) => Math.ceil((HI[k] - LO[k]) / h / 4) * 4 + 1),
-    [nx, ny, nz] = n,
+// Laid over a field with a net of cubes, `h` wide: one point in every cube the skin goes through, moved on to it, and four neighbours make a
+// square. Only the cubes near the skin are looked into. Gives the points, which way the skin looks there, how much it sees (what lies in a
+// fold sees less), and the triangles.
+export const net = (heaps, LO, HI, h, folds = [0.004, 0.009, 0.018]) => {
+  const [nx, ny, nz] = [0, 1, 2].map((k) => Math.ceil((HI[k] - LO[k]) / h / 4) * 4 + 1),
     at = (i, j, k) => (i * ny + j) * nz + k,
     D = new Float32Array(nx * ny * nz).fill(NaN),
-    value = (i, j, k) => {
-      const q = at(i, j, k)
-      if (D[q] !== D[q]) D[q] = f(LO[0] + i * h, LO[1] + j * h, LO[2] + k * h)
-      return D[q]
-    },
     id = new Int32Array(nx * ny * nz).fill(-1),
+    F = pack(heaps),
+    every = F.at.map((_, i) => i),
+    away = new Float64Array(every.length),
+    // from the middle of a block to its corners, and as far as two things may be apart and still melt
+    reach = h * 4 * Math.sqrt(3) + 0.024 + (h > 0.01 ? 0.08 : 0),
     P = [],
-    cells = []
-  // in steps of four cubes first: is the skin anywhere near?
-  for (let I = 0; I + 4 < nx; I += 4)
-    for (let J = 0; J + 4 < ny; J += 4)
-      for (let K = 0; K + 4 < nz; K += 4) {
-        if (Math.abs(value(I + 2, J + 2, K + 2)) > h * 3.9) continue
-        for (let i = I; i < I + 4; i++)
-          for (let j = J; j < J + 4; j++)
-            for (let k = K; k < K + 4; k++) {
+    N = [],
+    A = [],
+    cells = [],
+    I = [],
+    C = new Float64Array(8),
+    e = h * 0.13
+  for (let bi = 0; bi + 4 < nx; bi += 4)
+    for (let bj = 0; bj + 4 < ny; bj += 4)
+      for (let bk = 0; bk + 4 < nz; bk += 4) {
+        // Is the skin anywhere near? And if so, which of the things have something to do with it? Most of a hand is somewhere else.
+        const cx = LO[0] + (bi + 2) * h,
+          cy = LO[1] + (bj + 2) * h,
+          cz = LO[2] + (bk + 2) * h
+        let most = 9
+        for (const i of every) {
+          const a = F.at[i],
+            d = typeof a === 'number' ? far(F.D, a, cx, cy, cz) : a(cx, cy, cz)
+          away[i] = d
+          if (d < most) most = d
+        }
+        if (most > h * 3.9 + 0.012 || Math.abs(ask(F, every, cx, cy, cz)) > h * 3.9) continue
+        const near = every.filter((i) => away[i] < most + reach),
+          wide = every.filter((i) => away[i] < most + reach + folds[2])
+        for (let i = bi; i <= bi + 4; i++)
+          for (let j = bj; j <= bj + 4; j++)
+            for (let k = bk; k <= bk + 4; k++) {
+              const q = at(i, j, k)
+              if (D[q] !== D[q]) D[q] = ask(F, near, LO[0] + i * h, LO[1] + j * h, LO[2] + k * h)
+            }
+        for (let i = bi; i < bi + 4; i++)
+          for (let j = bj; j < bj + 4; j++)
+            for (let k = bk; k < bk + 4; k++) {
               let x = 0,
                 y = 0,
                 z = 0,
-                c = 0
-              for (const [a, b] of EDGES) {
-                const u = value(i + a[0], j + a[1], k + a[2]),
-                  v = value(i + b[0], j + b[1], k + b[2])
+                n = 0
+              const o0 = at(i, j, k)
+              for (let q = 0; q < 8; q++) C[q] = D[o0 + ((q & 1) * ny + ((q >> 1) & 1)) * nz + (q >> 2)]
+              for (let q = 0; q < 24; q += 2) {
+                const a = EDGES[q],
+                  b = EDGES[q + 1],
+                  u = C[a],
+                  v = C[b]
                 if (u < 0 === v < 0) continue
-                const t = u / (u - v)
-                x += a[0] + (b[0] - a[0]) * t
-                y += a[1] + (b[1] - a[1]) * t
-                z += a[2] + (b[2] - a[2]) * t
-                c++
+                const t = u / (u - v),
+                  w = b - a
+                x += (a & 1) + (w === 1 ? t : 0)
+                y += ((a >> 1) & 1) + (w === 2 ? t : 0)
+                z += (a >> 2) + (w === 4 ? t : 0)
+                n++
               }
-              if (!c) continue
-              id[at(i, j, k)] = P.length / 3
-              P.push(LO[0] + (i + x / c) * h, LO[1] + (j + y / c) * h, LO[2] + (k + z / c) * h)
+              if (!n) continue
+              id[o0] = P.length / 3
               cells.push(i, j, k)
+              // on to the skin, and which way it looks there
+              x = LO[0] + (i + x / n) * h
+              y = LO[1] + (j + y / n) * h
+              z = LO[2] + (k + z / n) * h
+              const d = ask(F, near, x, y, z),
+                gx = (ask(F, near, x + e, y, z) - d) / e,
+                gy = (ask(F, near, x, y + e, z) - d) / e,
+                gz = (ask(F, near, x, y, z + e) - d) / e,
+                l2 = Math.max(0.2, gx * gx + gy * gy + gz * gz),
+                l = Math.sqrt(l2),
+                [ox, oy, oz] = [gx / l, gy / l, gz / l]
+              x -= (d * gx) / l2
+              y -= (d * gy) / l2
+              z -= (d * gz) / l2
+              P.push(x, y, z)
+              N.push(ox, oy, oz)
+              let open = 0
+              for (let q = 0; q < 3; q++) {
+                const r = folds[q],
+                  v = ask(F, wide, x + ox * r, y + oy * r, z + oz * r) / r
+                open += SHARE[q] * (v < 0 ? 0 : v > 1 ? 1 : v)
+              }
+              A.push(0.35 + 0.65 * open)
             }
       }
-  const I = []
   for (let c = 0; c < cells.length; c += 3) {
-    const [i, j, k] = [cells[c], cells[c + 1], cells[c + 2]]
-    for (const [a, b, e] of [
-      [
-        [1, 0, 0],
-        [0, 1, 0],
-        [0, 0, 1],
-      ],
-      [
-        [0, 1, 0],
-        [0, 0, 1],
-        [1, 0, 0],
-      ],
-      [
-        [0, 0, 1],
-        [1, 0, 0],
-        [0, 1, 0],
-      ],
-    ]) {
+    const i = cells[c],
+      j = cells[c + 1],
+      k = cells[c + 2],
+      u = D[at(i, j, k)]
+    for (const [a, b, e] of TURNS) {
       // the edge of the net that runs along a from this corner: the four cubes round it
-      const u = value(i, j, k),
-        v = value(i + a[0], j + a[1], k + a[2])
-      if (u < 0 === v < 0) continue
+      if (u < 0 === D[at(i + a[0], j + a[1], k + a[2])] < 0) continue
       const q = [
         id[at(i, j, k)],
         id[at(i - b[0], j - b[1], k - b[2])],
@@ -298,26 +355,28 @@ export function skin(h = 0.0031) {
       I.push(q[0], q[1], q[2], q[0], q[2], q[3])
     }
   }
-  // on to the skin, and which way it looks there
-  const count = P.length / 3,
-    N = new Float32Array(count * 3),
-    e = 0.0004
-  for (let i = 0; i < count * 3; i += 3) {
-    const [x, y, z] = [P[i], P[i + 1], P[i + 2]],
-      d = f(x, y, z),
-      g = [(f(x + e, y, z) - d) / e, (f(x, y + e, z) - d) / e, (f(x, y, z + e) - d) / e],
-      l2 = Math.max(0.2, dot(g, g)),
-      l = Math.sqrt(l2)
-    for (let k = 0; k < 3; k++) {
-      P[i + k] -= (d * g[k]) / l2
-      N[i + k] = g[k] / l
-    }
-  }
+  return { P: Float32Array.from(P), N: Float32Array.from(N), A: Float32Array.from(A), I, count: P.length / 3 }
+}
+const SHARE = [0.4, 0.35, 0.25]
+// the twelve edges of a cube, by its corners: 1 is one step along x, 2 along y, 4 along z
+const EDGES = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((a) => [1, 2, 4].filter((b) => !(a & b)).flatMap((b) => [a, a | b])),
+  X = [1, 0, 0],
+  Y = [0, 1, 0],
+  TURNS = [
+    [X, Y, UP],
+    [Y, UP, X],
+    [UP, X, Y],
+  ]
+
+// the hand
+export function skin(h = 0.0033) {
+  const { P, N, A, I, count } = net(flesh(), [-0.066, -0.07, -0.06], [0.098, 0.206, 0.034], h)
   // ---- which joints move it, and how much sky it sees
   const who = new Float32Array(count), // the finger it belongs to
     W = new Float32Array(count * 4), // how far each of its three joints takes it along, and the wrist
     B = new Float32Array(count * 4), // which other one pulls at it, how much, how far that one's first joint takes it, and how dark it is in a fist
-    A = new Float32Array(count),
+    // how far a finger is, near enough
+    near = (p) => FINGERS.map(({ J, thick }, i) => apart(p, J[0], J[3]) - thick[i > 3 ? 1 : 0] * 0.95),
     root = (k, p) => {
       // on the back the skin turns with the knuckle, on the inside only from the crease on, which is further out
       const { J, dir } = FINGERS[k],
@@ -328,11 +387,11 @@ export function skin(h = 0.0031) {
   for (let i = 0; i < count; i++) {
     const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]],
       nz = N[i * 3 + 2],
-      thumb = thumbs(p)
-    f(...p)
-    const [a, b] = [0, 1, 2, 3].sort((a, b) => near[a] - near[b])
+      thumb = thumbs(p),
+      to = near(p),
+      [a, b] = [0, 1, 2, 3].sort((a, b) => to[a] - to[b])
     W[i * 4 + 3] = soft(-0.024, 0.016, p[1])
-    if (thumb > 0 && near[4] < near[a]) {
+    if (thumb > 0 && to[4] < to[a]) {
       const { J, dirs } = FINGERS[4]
       who[i] = 4
       W[i * 4] = thumb
@@ -348,38 +407,32 @@ export function skin(h = 0.0031) {
       W[i * 4 + 1] = soft(-0.0062, 0.0062, s - l[0])
       W[i * 4 + 2] = soft(-0.0052, 0.0052, s - l[0] - l[1])
       if (thumb > 0) B.set([4, 1, thumb], i * 4)
-      else B.set([b, 0.5 * soft(0.0085, 0, near[b] - near[a]) * (1 - soft(0.022, 0.036, s)), root(b, p)], i * 4)
+      else B.set([b, 0.5 * soft(0.0085, 0, to[b] - to[a]) * (1 - soft(0.022, 0.036, s)), root(b, p)], i * 4)
     }
-    // what lies in a fold sees less
-    let open = 0
-    for (const [r, k] of [
-      [0.004, 0.4],
-      [0.009, 0.35],
-      [0.018, 0.25],
-    ])
-      open += k * clamp(f(p[0] + N[i * 3] * r, p[1] + N[i * 3 + 1] * r, p[2] + N[i * 3 + 2] * r) / r, 0, 1)
-    A[i] = lerp(0.35, 1, open)
+    // and in a fist hardly anything reaches the inside
     B[i * 4 + 3] = A[i] * lerp(1, 0.42, soft(0.15, -0.75, nz) * soft(0.03, 0.07, p[1]))
   }
-  return { P: Float32Array.from(P), N, I, who, W, B, A, count, field: f }
+  return { P, N, I, who, W, B, A, count }
 }
 // How much a place moves with the first bone of the thumb: that depends on whether it is closer to the thumb's bones or to the hand's. So
 // the ball of the thumb goes along by half, and the web stretches between the two.
 const apart = (p, a, b) => {
-  const d = sub(b, a),
-    q = sub(p, a),
-    t = clamp(dot(q, d) / dot(d, d), 0, 1)
-  return long(add(q, d, -t))
+  const x = b[0] - a[0],
+    y = b[1] - a[1],
+    z = b[2] - a[2],
+    u = p[0] - a[0],
+    v = p[1] - a[1],
+    w = p[2] - a[2],
+    t = clamp((u * x + v * y + w * z) / (x * x + y * y + z * z), 0, 1)
+  return Math.sqrt((u - x * t) ** 2 + (v - y * t) ** 2 + (w - z * t) ** 2)
 }
+const BALL = [0, 1, 2].map((k) => lerp(FINGERS[4].J[0][k], FINGERS[4].J[1][k], 0.4))
 const thumbs = (p) => {
+  if (p[1] < -0.01) return 0
   const { J } = FINGERS[4],
-    from = J[0].map((v, k) => lerp(v, J[1][k], 0.4)),
-    t = Math.min(apart(p, from, J[1]), apart(p, J[1], J[3]))
-  if (t > 0.06 || p[1] < -0.01) return 0
+    t = Math.min(apart(p, BALL, J[1]), apart(p, J[1], J[3]))
+  if (t > 0.06) return 0
   let h = apart(p, FINGERS[0].J[0], FINGERS[0].J[3])
   for (let i = 0; i < 4; i++) h = Math.min(h, apart(p, HEEL[i], FINGERS[i].J[0]))
   return soft(0.25, 0.7, h / (h + t)) * soft(0.06, 0.04, t) * soft(-0.01, 0.014, p[1])
 }
-const EDGES = []
-for (const a of [0, 1, 2, 3, 4, 5, 6, 7])
-  for (const b of [1, 2, 4]) if (!(a & b)) EDGES.push([[a & 1, (a >> 1) & 1, a >> 2], [(a | b) & 1, ((a | b) >> 1) & 1, (a | b) >> 2]])

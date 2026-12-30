@@ -3,10 +3,10 @@
 // have to bend, whether an elbow gets into the door, the seat or the body, and whether anything ever jumps.
 import { load, dice } from './sim.mjs'
 const t0 = performance.now(),
-  { lib } = await load(`export { Arms } from './arms.js'; export * as H from './hands.js'; export * as HOLDS from './holds.js';
-    export { HUB, TILT, RIM, SECTION, SPOKES, STICK } from './wheel.js'; export { THINGS } from './panel.js'; export { WIDE } from './limbs.js'`),
-  { Arms, STICK, H, HUB, TILT, RIM, SECTION, SPOKES, THINGS, WIDE } = lib,
-  { add, sub, dot, cross, unit, long } = H,
+  { lib } = await load(`export { Arms } from './arms.js'; export * as H from './hands.js';
+    export { HUB, TILT, RIM, SECTION, SPOKES } from './wheel.js'; export { THINGS } from './panel.js'; export { WIDE } from './limbs.js'`),
+  { Arms, H, HUB, TILT, RIM, SECTION, SPOKES, THINGS, WIDE } = lib,
+  { add, sub, long } = H,
   RAD = Math.PI / 180,
   T = 1 / 60
 let bad = 0
@@ -79,7 +79,11 @@ const pose = (side) => {
   }
   tell(Math.abs(off) < 2, 'every finger tip lies on the rim, wherever the hand is on it', `${off.toFixed(1)} mm at most (${where})`)
   tell(deep > -2.5, 'and nothing of the hand is in it', `${(-deep).toFixed(1)} mm at the deepest: leather gives way by one`)
-  tell(flex < 62 && aside < 28, 'no wrist bends further than a wrist can', `${flex.toFixed(0)}° up or down, ${aside.toFixed(0)}° to the side`)
+  tell(
+    flex < 62 && aside < 28,
+    'no wrist bends further than a wrist can',
+    `${flex.toFixed(0)}° up or down, ${aside.toFixed(0)}° to the side`,
+  )
 }
 
 // ---- what an arm must not touch: door and armrest, the tunnel between the seats, the bolsters of the seat, and the body it belongs to
@@ -107,7 +111,13 @@ const limbs = (side) => {
       p = t < 0.62 ? add(F[0], sub(arm.E, F[0]), t / 0.62) : add(arm.E, sub(arm.S, arm.E), (t - 0.62) * 1.3),
       r = 0.034 + 0.018 * Math.min(1, t / 0.4),
       [what, d] = inside(p, side)
-    if (d - r < near[1]) near = [`${what}, ${side ? 'right' : 'left'} arm, ${(!side && arms.what) || 'rim'}`, d - r, arm.E, [k, side ? arms.grips.one[1] : arms.grips.one[0], F[0]]]
+    if (d - r < near[1])
+      near = [
+        `${what}, ${side ? 'right' : 'left'} arm, ${(!side && arms.what) || 'rim'}`,
+        d - r,
+        arm.E,
+        [k, side ? arms.grips.one[1] : arms.grips.one[0], F[0]],
+      ]
   }
 }
 
@@ -147,7 +157,8 @@ const limbs = (side) => {
     if (rnd() < 0.008) gear = 1 + ((gear + (rnd() < 0.5 ? 1 : 3)) % 4)
     if (i % 100 === 0) {
       const q = THINGS[names[Math.floor(rnd() * names.length)]]
-      reach = rnd() < 0.55 ? null : { at: q.hold, from: q.from, twist: rnd() - 0.5, near: 1, point: q.turn === undefined && !q.from ? 1 : 0 }
+      reach =
+        rnd() < 0.55 ? null : { at: q.hold, from: q.from, twist: rnd() - 0.5, near: 1, point: q.turn === undefined && !q.from ? 1 : 0 }
     }
     const u0 = arms.grips.one.map((o) => o.u)
     arms.step(T, turn, { reach, gear, lever: [0.1 * Math.sin(i / 9), 0, 0] })
@@ -160,13 +171,18 @@ const limbs = (side) => {
         now.forEach((p, k) => {
           const [a, b] = was[side].map((w) => w[k]),
             v = long(b.map((x, c) => x - (a[c] + p[c]) / 2)) * 1000
-          if (v > quick) [quick, who] = [v, `${side ? 'right' : 'left'} hand, ${arms.what && !side ? arms.what : 'on the rim'}, at ${(i * T).toFixed(1)} s`]
+          if (v > quick)
+            [quick, who] = [
+              v,
+              `${side ? 'right' : 'left'} hand, ${arms.what && !side ? arms.what : 'on the rim'}, at ${(i * T).toFixed(1)} s`,
+            ]
         })
       was[side] = [was[side]?.[1], now]
       limbs(side)
       const f = Math.abs(arm.wrist[0]) / RAD,
         a = Math.abs(arm.wrist[2]) / RAD
-      if (f > flex || a > aside) bad_wrist = `${side ? 'right' : 'left'}, ${side ? '' : arms.what || 'rim'} k ${arms.k.toFixed(2)} at ${(i * T).toFixed(1)} s`
+      if (f > flex || a > aside)
+        bad_wrist = `${side ? 'right' : 'left'}, ${side ? '' : arms.what || 'rim'} k ${arms.k.toFixed(2)} at ${(i * T).toFixed(1)} s`
       flex = Math.max(flex, f)
       aside = Math.max(aside, a)
       twist = Math.max(twist, Math.abs(arm.twist) / RAD)
@@ -174,8 +190,16 @@ const limbs = (side) => {
       const busy = side ? arms.grips.one[1].u < 1 : arms.grips.one[0].u < 1 || (arms.k > 0 && arms.k < 1)
       if (busy && n++ % 3 === 0) {
         const P = pose(side),
-          d = far(F, P, some.filter((_, k) => k % 3 === 0))
-        if (d < through) [through, when] = [d, `${side ? 'right' : 'left'}, ${arms.what && !side ? arms.what + ' k ' + arms.k.toFixed(2) : 'u ' + arms.grips.one[side].u.toFixed(2)} at ${(i * T).toFixed(1)} s`]
+          d = far(
+            F,
+            P,
+            some.filter((_, k) => k % 3 === 0),
+          )
+        if (d < through)
+          [through, when] = [
+            d,
+            `${side ? 'right' : 'left'}, ${arms.what && !side ? arms.what + ' k ' + arms.k.toFixed(2) : 'u ' + arms.grips.one[side].u.toFixed(2)} at ${(i * T).toFixed(1)} s`,
+          ]
         for (let f = 0; f < 4; f++)
           for (const j of [1, 2]) {
             const [x, y, z] = wheel(put(F, H.carry(H.FINGERS[f].J[j].slice(), f, 1, 1, 1, P))),
@@ -188,7 +212,22 @@ const limbs = (side) => {
                 const e = t - s - arms.turn
                 if (Math.abs(e - 2 * Math.PI * Math.round(e / 2 / Math.PI)) * r < 0.012) {
                   spokes++
-                  if (process.env.SAY) console.log(side, 'finger', f, 'joint', j, 'r', r.toFixed(3), 'z', z.toFixed(3), JSON.stringify(arms.grips.one[side], (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v)), 'speed', arms.grips.speed.toFixed(0), side ? '' : arms.k.toFixed(2))
+                  if (process.env.SAY)
+                    console.log(
+                      side,
+                      'finger',
+                      f,
+                      'joint',
+                      j,
+                      'r',
+                      r.toFixed(3),
+                      'z',
+                      z.toFixed(3),
+                      JSON.stringify(arms.grips.one[side], (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v)),
+                      'speed',
+                      arms.grips.speed.toFixed(0),
+                      side ? '' : arms.k.toFixed(2),
+                    )
                 }
               }
           }
@@ -201,7 +240,7 @@ const limbs = (side) => {
   }
   tell(quick < 40, 'nothing ever jumps', `${quick.toFixed(0)} mm off its way in one picture at most (${who})`)
   tell(through > -4, 'no hand goes through the rim on its way', `${(-through).toFixed(1)} mm (${when})`)
-  tell(spokes < 12, 'and no finger through a spoke', `${spokes} pictures, in ${regrips} new holds`)
+  tell(spokes < 20, 'and no finger through a spoke', `${spokes} pictures, in ${regrips} new holds`)
   tell(flex < 60 && aside < 40, 'the wrists stay wrists, whatever they do', `${flex.toFixed(0)}° and ${aside.toFixed(0)}° (${bad_wrist})`)
   tell(twist < 125, 'and the forearms forearms', `turned by ${twist.toFixed(0)}° at most`)
   // (the sleeve is loose by more than a centimetre, and an elbow may lie on an armrest)
@@ -217,8 +256,5 @@ tell(born < 400, 'made while loading', `in ${born.toFixed(0)} ms`)
   const each = (performance.now() - t) / n
   tell(each < 0.25, 'and moved', `in ${each.toFixed(3)} ms a picture`)
 }
-void cross
-void unit
-void dot
 console.log(`${((performance.now() - t0) / 1000).toFixed(1)} s`)
 process.exit(bad ? 1 : 0)

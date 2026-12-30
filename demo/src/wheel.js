@@ -34,7 +34,8 @@ export function wheel(g) {
     net = (rows, mat, part = TURNS) => {
       const at = rows.map((r) => r.map(([p, n, ao]) => vert(p, n, mat, part, ao)))
       for (let i = 0; i + 1 < at.length; i++)
-        for (let j = 0; j + 1 < at[i].length; j++) g.i.push(at[i][j], at[i][j + 1], at[i + 1][j + 1], at[i][j], at[i + 1][j + 1], at[i + 1][j])
+        for (let j = 0; j + 1 < at[i].length; j++)
+          g.i.push(at[i][j], at[i][j + 1], at[i + 1][j + 1], at[i][j], at[i + 1][j + 1], at[i + 1][j])
     }
   // ---- the rim
   const [a, b] = SECTION
@@ -64,7 +65,11 @@ export function wheel(g) {
           Array.from({ length: n + 1 }, (_, j) => {
             const t = (j / n) * Math.PI * 2,
               [r, z] = line[i + e]
-            return [[c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r, z], [Math.cos(t) * -ends[e][0], Math.sin(t) * -ends[e][0], -ends[e][1]], ao]
+            return [
+              [c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r, z],
+              [Math.cos(t) * -ends[e][0], Math.sin(t) * -ends[e][0], -ends[e][1]],
+              ao,
+            ]
           }),
         ),
         mat,
@@ -76,14 +81,39 @@ export function wheel(g) {
   const far = RIM - a * 0.72,
     high = (r) => -0.036 + 0.0345 * soft(0.05, 0.162, r),
     wide = (r) => lerp(0.0265, 0.0128, soft(0.03, 0.15, r)) + 0.0085 * soft(0.142, far, r) ** 2,
-    slot = (r) => (r <= 0.068 || r >= 0.142 ? 0 : (0.0066 - 0.0022 * soft(0.068, 0.142, r)) * Math.sqrt(1 - (2 * ((r - 0.068) / 0.074) - 1) ** 6)),
+    slot = (r) =>
+      r <= 0.068 || r >= 0.142 ? 0 : (0.0066 - 0.0022 * soft(0.068, 0.142, r)) * Math.sqrt(1 - (2 * ((r - 0.068) / 0.074) - 1) ** 6),
     THICK = 0.0032,
     EDGE = 0.0007
   for (const t of SPOKES) {
     const c = Math.cos(t),
       s = Math.sin(t),
       to = (r, x, z) => [c * r - s * x, s * r + c * x, z],
-      steps = [0.03, 0.04, 0.05, 0.058, 0.066, 0.068, 0.0695, 0.072, 0.077, 0.085, 0.094, 0.105, 0.116, 0.125, 0.133, 0.138, 0.1405, 0.142, 0.144, 0.15, 0.156, 0.162, far],
+      steps = [
+        0.03,
+        0.04,
+        0.05,
+        0.058,
+        0.066,
+        0.068,
+        0.0695,
+        0.072,
+        0.077,
+        0.085,
+        0.094,
+        0.105,
+        0.116,
+        0.125,
+        0.133,
+        0.138,
+        0.1405,
+        0.142,
+        0.144,
+        0.15,
+        0.156,
+        0.162,
+        far,
+      ],
       rise = (r) => (high(r + 0.001) - high(r - 0.001)) / 0.002
     for (const side of [-1, 1]) {
       const strip = (from, to_, nx, nz) =>
@@ -97,12 +127,42 @@ export function wheel(g) {
           }),
           METAL,
         )
-      strip((r) => [slot(r) + EDGE, 0], (r) => [wide(r) - EDGE, 0], 0, 1) // its face
-      strip((r) => [wide(r) - EDGE, 0], (r) => [wide(r), -EDGE], 0.7, 0.7) // the broken edge, which is what catches the light
-      strip((r) => [wide(r), -EDGE], (r) => [wide(r), -THICK], 1, 0)
-      strip((r) => [wide(r), -THICK], (r) => [slot(r), -THICK], 0, -1)
-      strip((r) => [slot(r) + EDGE, 0], (r) => [slot(r), -EDGE], -0.7, 0.7)
-      strip((r) => [slot(r), -EDGE], (r) => [slot(r), -THICK], -1, 0)
+      strip(
+        (r) => [slot(r) + EDGE, 0],
+        (r) => [wide(r) - EDGE, 0],
+        0,
+        1,
+      ) // its face
+      strip(
+        (r) => [wide(r) - EDGE, 0],
+        (r) => [wide(r), -EDGE],
+        0.7,
+        0.7,
+      ) // the broken edge, which is what catches the light
+      strip(
+        (r) => [wide(r), -EDGE],
+        (r) => [wide(r), -THICK],
+        1,
+        0,
+      )
+      strip(
+        (r) => [wide(r), -THICK],
+        (r) => [slot(r), -THICK],
+        0,
+        -1,
+      )
+      strip(
+        (r) => [slot(r) + EDGE, 0],
+        (r) => [slot(r), -EDGE],
+        -0.7,
+        0.7,
+      )
+      strip(
+        (r) => [slot(r), -EDGE],
+        (r) => [slot(r), -THICK],
+        -1,
+        0,
+      )
     }
   }
   // ---- the flange, its bolts, and the button
@@ -136,7 +196,17 @@ export function wheel(g) {
     )
   }
   const dome = (k) => [0.0225 * Math.sin((k * Math.PI) / 2), -0.0262 - 0.0032 * (1 - Math.cos((k * Math.PI) / 2))]
-  spun([0, 0.12, 0.28, 0.45, 0.62, 0.8, 1].map((k) => (k ? dome(k) : [0.0001, -0.0262])).concat([[0.0231, -0.0302], [0.0233, -0.0316]]), PLASTIC, TURNS, 48)
+  spun(
+    [0, 0.12, 0.28, 0.45, 0.62, 0.8, 1]
+      .map((k) => (k ? dome(k) : [0.0001, -0.0262]))
+      .concat([
+        [0.0231, -0.0302],
+        [0.0233, -0.0316],
+      ]),
+    PLASTIC,
+    TURNS,
+    48,
+  )
   spun(
     [
       [0.0233, -0.0316],

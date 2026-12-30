@@ -4,21 +4,19 @@
 // by joint, until its skin touches, and the thumb settles along it. That takes a few seconds, so it is done here and not while loading.
 // Run it again after a change to the hand (src/hands.js) or to the rim (src/cabin.js).
 import fs from 'node:fs'
-import { skin, FINGERS, follow, add, sub, dot, cross, unit, long } from '../src/hands.js'
+import { skin, FINGERS, follow, carry, add, sub, dot, cross, unit, long } from '../src/hands.js'
 
 const RAD = Math.PI / 180,
   clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
-  ease = (a, b, k) => a + (b - a) * k,
   m = skin(),
   MOST = [88, 108, 70].map((v) => v * RAD) // as far as a finger bends
 // the skin of each finger, of the thumb and of the palm; only what looks at the thing
 const part = Array.from({ length: 6 }, () => [])
 for (let i = 0; i < m.count; i++) {
-  const [w0, w1] = [m.W[i * 4], m.W[i * 4 + 1]]
+  const w0 = m.W[i * 4]
   if (m.P[i * 3 + 1] < 0.005) continue
   if (m.who[i] === 4) part[w0 > 0.6 ? 4 : 5].push(i)
   else part[w0 > 0.5 ? m.who[i] : 5].push(i)
-  void w1
 }
 const joint = (i) => (m.W[i * 4 + 2] > 0.5 ? 2 : m.W[i * 4 + 1] > 0.5 ? 1 : 0)
 
@@ -46,7 +44,8 @@ const ellipse = (x, y, a, b) => {
 // a rim round z: how wide it is, and its section
 export const ring = (R, a, b) => (x, y, z) => ellipse(Math.hypot(x, y) - R, z, a, b)
 // a knob on a stick that goes down
-export const knob = (r, stick) => (x, y, z) => Math.min(Math.hypot(x, y, z) - r, y > 0 ? Math.hypot(x, y, z) - stick : Math.hypot(x, z) - stick)
+export const knob = (r, stick) => (x, y, z) =>
+  Math.min(Math.hypot(x, y, z) - r, y > 0 ? Math.hypot(x, y, z) - stick : Math.hypot(x, z) - stick)
 
 // ---------------------------------------------------------------- the solver
 export class Hold {
@@ -72,18 +71,32 @@ export class Hold {
   // tilt: how far the fingers point up along it; along: how far from the wrist it crosses the palm
   place(at, up, out, tilt, along = 0.078, across = 0, press = 0.0009) {
     const z = unit(out),
-      x0 = unit(sub(up, z.map((v) => v * dot(up, z)))),
+      x0 = unit(
+        sub(
+          up,
+          z.map((v) => v * dot(up, z)),
+        ),
+      ),
       y0 = cross(z, x0),
       c = Math.cos(tilt),
       s = Math.sin(tilt),
-      x = add(x0.map((v) => v * c), y0, -s),
-      y = add(y0.map((v) => v * c), x0, s),
+      x = add(
+        x0.map((v) => v * c),
+        y0,
+        -s,
+      ),
+      y = add(
+        y0.map((v) => v * c),
+        x0,
+        s,
+      ),
       put = (h) => (this.at = [add(add(add(at, x, -across), y, -along), z, h), x, y, z]),
       palm = (h) => {
         put(h)
         let d = 9
         for (const i of part[5]) d = Math.min(d, this.far([m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]]))
-        for (let f = 0; f < 4; f++) for (const i of part[f]) if (m.W[i * 4] < 0.75) d = Math.min(d, this.far([m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]]))
+        for (let f = 0; f < 4; f++)
+          for (const i of part[f]) if (m.W[i * 4] < 0.75) d = Math.min(d, this.far([m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]]))
         return d
       }
     let lo = 0.004,
@@ -184,23 +197,7 @@ export class Hold {
       dir = unit(local(along)),
       face = unit(local(side)),
       { J, dirs } = FINGERS[4],
-      put = (p) => p.forEach((v, k) => (this.pose[16 + k] = v)),
-      way = () => {
-        // where its last bone goes: ask two places on it
-        const near = (q) => {
-          let best = 0,
-            d = 9
-          for (const i of part[4]) {
-            const e = long(sub([m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]], q))
-            if (e < d) [best, d] = [i, e]
-          }
-          return best
-        }
-        return [near(add(J[2], dirs[2], 0.006)), near(add(J[3], dirs[2], 0.006))]
-      },
-      [n0, n1] = way()
-    void n0
-    void n1
+      put = (p) => p.forEach((v, k) => (this.pose[16 + k] = v))
     const cost = (p, skip) => {
       put(p)
       let deep = 0,
@@ -273,7 +270,7 @@ export class Hold {
   bone(which) {
     const { J, dirs } = FINGERS[4],
       q = which === 1 ? J[2] : add(J[3], dirs[2], 0.004)
-    return carryThumb(q, this.pose)
+    return carry(q.slice(), 4, 1, 1, 1, this.pose)
   }
   measure() {
     const tips = [0, 1, 2, 3, 4].map((f) => this.least(f).map((d) => d * 1000))
@@ -282,9 +279,6 @@ export class Hold {
     return { palm: palm * 1000, tips }
   }
 }
-import { carry } from '../src/hands.js'
-const carryThumb = (q, pose) => carry(q.slice(), 4, 1, 1, 1, pose)
-
 // ---------------------------------------------------------------- what is held
 // How a hand lies on the rim depends on where it is, because the arm comes from below and the wheel leans back: for each place, in degrees
 // above a quarter to three, how far the back of the hand is turned from outwards towards the driver, and how much the fingers point along
@@ -386,17 +380,28 @@ const pinch = (bend, splay, wide) => {
   return { pose: h.pose, bite: f0.map((v, k) => (v + q[k]) / 2), apart: long(sub(f0, q)), cost: least }
 }
 export const OTHERS = {
-  // finger and thumb at a dial, the others half closed behind them
+  // finger and thumb at something thin, the others half closed behind them; and the same at a big dial
   pinch: () =>
     pinch(
       [
-        [50, 48, 18],
-        [58, 54, 26],
+        [47, 40, 14],
+        [57, 52, 26],
         [64, 62, 30],
         [68, 64, 34],
       ],
       [-2, 0, 3, 7],
-      0.0215,
+      0.008,
+    ),
+  wide: () =>
+    pinch(
+      [
+        [36, 33, 10],
+        [52, 50, 26],
+        [61, 60, 30],
+        [66, 63, 34],
+      ],
+      [-1, 0, 3, 7],
+      0.038,
     ),
   // the first finger alone: to press a switch, and to point at a place on the map
   point: () => ({
@@ -411,19 +416,22 @@ export const OTHERS = {
       [0.05, 0.95, 0.25, 0.5, 0.55],
     ),
   }),
-  // flat on its fingers, the thumb over its edge: the cassette
-  hold: () => ({
-    pose: posture(
-      [
-        [8, 9, 6],
-        [6, 9, 6],
-        [7, 10, 7],
-        [10, 14, 9],
-      ],
-      [-3, 0, 3, 7],
-      [-0.35, 0.5, 0.1, 0.35, 0.5],
-    ),
-  }),
+  // flat on its fingers, the thumb over its edge: the cassette, where cassette.js has it in the hand
+  hold: () => {
+    const h = new Hold((x, y, z) => {
+      const q = [Math.abs(x - 0.012) - 0.0302, Math.abs(y - 0.1245) - 0.0465, Math.abs(z + 0.0275) - 0.0065]
+      return long(q.map((v) => Math.max(0, v))) + Math.min(0, Math.max(...q)) - 0.001
+    })
+    h.at = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ]
+    h.fingers({ from: [0, 1, 1], ratio: [0.6, 1, 0.7], splay: [-2, 0, 2.5, 6], most: [30, 30, 20].map((v) => v * RAD), press: 0.0004 })
+    h.thumb([-0.25, 1, 0], [0, 0, -1], { wa: 20, ws: 60, we: 3 })
+    return { pose: h.pose, tell: h.measure().tips }
+  },
   // doing nothing
   rest: () => ({
     pose: posture(
@@ -487,6 +495,7 @@ if (process.argv[1] && process.argv[1].endsWith('holds.mjs')) {
   )
   const others = Object.entries(OTHERS).map(([name, f]) => {
     const o = f()
+    if (o.tell) console.log(name, o.tell.map((t) => t.map((v) => v.toFixed(1)).join(' ')).join(' | '))
     if (o.cost !== undefined) console.log(name, 'apart', (o.apart * 1000).toFixed(1), 'mm, cost', o.cost.toFixed(2), 'at', list(o.bite))
     return `  ${name}: ${list(o.pose, 3)},`
   })
@@ -514,4 +523,3 @@ ${others.join('\n')}
   )
   console.log('written; the tips are off by', worst.toFixed(2), 'mm at most')
 }
-void ease

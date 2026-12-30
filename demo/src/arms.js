@@ -4,6 +4,7 @@ import { RIMS, LEVER as KNOB_HOLD, POSES } from './holds.js'
 import { Geo } from './world.js'
 import { wheel, HUB, TILT, RIM, SPOKES, STICK } from './wheel.js'
 import { WIDE, HIGH, KNIT, FAR } from './limbs.js'
+import { driver } from './driver.js'
 import { Grips } from './gecam/hands.js'
 
 // The driver's arms, and the wheel they turn. The hands hold the rim and go round with it, one after the other takes a new hold when it has
@@ -80,22 +81,30 @@ const LEAN = ([x, y, z]) => [x, y * ct + z * st, z * ct - y * st] // from the wh
 // The left hand on it, a degrees above nine o'clock, `lift` metres off it: how it lies, and how it is closed. Between two of the places
 // that have been worked out (tools/holds.mjs) it is between both.
 const onRim = (a, lift = 0) => {
-    let i = 0
-    while (i < RIMS.length - 2 && a > RIMS[i + 1].at) i++
-    const [A, B] = [RIMS[i], RIMS[i + 1]],
-      k = clamp((a - A.at) / (B.at - A.at), 0, 1),
-      [X, Y, Z] = axes(slerp(A.q, B.q, k)),
-      // off it, that is where neither the palm nor the thumb is: outwards and towards the driver
-      off = unit(add(Z, [0.45, 0, 0.9])),
-      F = laid(add([-RIM, 0, 0], off, lift), [X, Y, Z], mix(A.c, B.c, k)),
-      c = Math.cos(a * RAD),
-      s = -Math.sin(a * RAD),
-      put = ([x, y, z]) => LEAN([x * c - y * s, x * s + y * c, z])
-    // How it leaves the rim: the same way. Low down, where it holds the rim like a fork, it can only be pulled out.
-    const fork = ease((-a - 4) / 30),
-      out = mix(off.map((v) => v * 0.035), add(Y.map((v) => v * -0.1), Z, 0.008), fork)
-    return [[add(HUB, put(F[0])), put(F[1]), put(F[2]), put(F[3])], mix(A.pose, B.pose, k), put(out), fork]
-  }
+  let i = 0
+  while (i < RIMS.length - 2 && a > RIMS[i + 1].at) i++
+  const [A, B] = [RIMS[i], RIMS[i + 1]],
+    k = clamp((a - A.at) / (B.at - A.at), 0, 1),
+    [X, Y, Z] = axes(slerp(A.q, B.q, k)),
+    // off it, that is where neither the palm nor the thumb is: outwards and towards the driver
+    off = unit(add(Z, [0.45, 0, 0.9])),
+    F = laid(add([-RIM, 0, 0], off, lift), [X, Y, Z], mix(A.c, B.c, k)),
+    c = Math.cos(a * RAD),
+    s = -Math.sin(a * RAD),
+    put = ([x, y, z]) => LEAN([x * c - y * s, x * s + y * c, z])
+  // How it leaves the rim: the same way. Low down, where it holds the rim like a fork, it can only be pulled out.
+  const fork = ease((-a - 4) / 30),
+    out = mix(
+      off.map((v) => v * 0.035),
+      add(
+        Y.map((v) => v * -0.1),
+        Z,
+        0.008,
+      ),
+      fork,
+    )
+  return [[add(HUB, put(F[0])), put(F[1]), put(F[2]), put(F[3])], mix(A.pose, B.pose, k), put(out), fork]
+}
 
 // ---------------------------------------------------------------- the arm behind a hand
 // Shoulder, elbow and wrist. The elbow hangs where it is comfortable, the forearm turns with the hand as the two bones in it do, and what is
@@ -141,7 +150,18 @@ const reach = (F, breath = 0, side = 0) => {
     // across the forearm at the wrist, towards the thumb
     X1 = turned(X, axis, bend),
     Z1 = cross(X1, along)
-  return { S, E, along, crook, wrist, bend, X1, twist: Math.atan2(dot(crook, Z1), dot(crook, X1)), bent: Math.acos(clamp(-dot(up, along), -1, 1)), grow }
+  return {
+    S,
+    E,
+    along,
+    crook,
+    wrist,
+    bend,
+    X1,
+    twist: Math.atan2(dot(crook, Z1), dot(crook, X1)),
+    bent: Math.acos(clamp(-dot(up, along), -1, 1)),
+    grow,
+  }
 }
 const turned = (v, u, a) => {
   const c = Math.cos(a),
@@ -155,15 +175,17 @@ const strain = ({ wrist }) => (wrist[0] / (58 * RAD)) ** 2 + (wrist[2] / (24 * R
 
 // Where a hand is thick, for whoever has to know what it bumps into: which finger, which of its joints, and how thick it is there. And where
 // there is no finger: a place of the hand.
-const PROBES = [0, 1, 2, 3].flatMap((i) => [1, 2, 3].map((k) => [i, FINGERS[i].J[k], FINGERS[i].thick[k] + 0.001])).concat(
-    [1, 2, 3].map((k) => [4, FINGERS[4].J[k], FINGERS[4].thick[k] + 0.001]),
-    [0, 1, 2, 3].map((i) => [-1, FINGERS[i].J[0], 0.0125]),
-    [
-      [-1, [0.026, 0.045, -0.009], 0.017],
-      [-1, [-0.025, 0.04, -0.006], 0.016],
-      [-1, [0, 0.004, -0.002], 0.024],
-    ],
-  ),
+const PROBES = [0, 1, 2, 3]
+    .flatMap((i) => [1, 2, 3].map((k) => [i, FINGERS[i].J[k], FINGERS[i].thick[k] + 0.001]))
+    .concat(
+      [1, 2, 3].map((k) => [4, FINGERS[4].J[k], FINGERS[4].thick[k] + 0.001]),
+      [0, 1, 2, 3].map((i) => [-1, FINGERS[i].J[0], 0.0125]),
+      [
+        [-1, [0.026, 0.045, -0.009], 0.017],
+        [-1, [-0.025, 0.04, -0.006], 0.016],
+        [-1, [0, 0.004, -0.002], 0.024],
+      ],
+    ),
   // how far it is from the rim
   clearOf = ([o, X, Y, Z], places, off) => {
     let d = 9
@@ -201,7 +223,7 @@ const give = (F, p) => {
   for (let n = 0; n < 3; n++) {
     const { wrist } = reach(F),
       [o, X, Y, Z] = F,
-      v = [0, 1, 2].map((k) => X[k] * more(wrist[0], 30 * RAD) + Z[k] * more(wrist[2], 12 * RAD)),
+      v = [0, 1, 2].map((k) => X[k] * more(wrist[0], 46 * RAD) + Z[k] * more(wrist[2], 14 * RAD)),
       a = long(v)
     if (a < 0.002) break
     const u = v.map((x) => x / a),
@@ -217,8 +239,10 @@ const tipOf = (pose, i = 0) => {
     const { J, dir, dirs, thick } = FINGERS[i]
     return carry(add(J[3], dirs ? dirs[2] : dir, thick[3] * (i ? 0.4 : 0.6)), i, 1, 1, 1, pose)
   },
-  BITE = mix(tipOf(POSES.pinch), tipOf(POSES.pinch, 4), 0.5),
+  THIN = 0.008, // what lies between them, as thick as this and as thick as that
+  THICK = 0.038,
   TIP = tipOf(POSES.point),
+  AXIS = [0, -0.302, -0.953], // of the dials: into the dashboard
   KNUCKLE = [0.026, 0.084, 0],
   OPEN = POSES.rest.map((v, i) => (i < 16 && i % 4 < 3 ? v * 0.42 : v * 0.7)),
   // The fingers let go. The thumb stays where it is: it lies along the rim, and would only relax right through it.
@@ -242,6 +266,13 @@ const onKnob = (() => {
   return (w, lift) => laid(knobAt(w), best, add(KNOB_HOLD.c, [0, 0, -lift]))
 })()
 
+// the hand on the leg, while the other one has nothing for it to do
+const LAP = (() => {
+  const y = unit([-0.13, -0.035, -1]),
+    z = unit(add([0.16, 1, 0], y, -dot([0.16, 1, 0], y)))
+  return [[0.272, 0.668, 0.0], cross(y, z), y, z]
+})()
+
 const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-5)
 
 export class Arms {
@@ -256,23 +287,45 @@ export class Arms {
       SPOKES.map((a) => a / RAD),
     )
     // k: how far the left hand is on its way from the wheel to something else; twist, near, point: as `step` gets them, only smoother
-    Object.assign(this, { k: 0, twist: 0, near: 0, point: 0, late: 0, stay: 0, off: 0, bones: null, gear: null, went: null, turn: 0, t: 0 })
+    Object.assign(this, {
+      k: 0,
+      twist: 0,
+      near: 0,
+      point: 0,
+      wide: 0.012,
+      late: 0,
+      stay: 0,
+      off: 0,
+      bones: null,
+      gear: null,
+      went: null,
+      turn: 0,
+      t: 0,
+    })
     this.fidget = { seed: 7, next: 6, side: 0, t: 9 }
     this.step(0, 0)
   }
-  // The left hand at a thing, finger and thumb on it. It comes from the driver's side and from below, or it would hide what it holds.
+  // The left hand at a thing. Pressing and pointing it comes from the driver's side, from below, with its back up. A dial or a key it takes
+  // on edge, the thumb up, from the other side: so one sees what is between its finger and its thumb, and past the wheel there is no other
+  // way anyway. It turns round the axis the dials have.
   atThing(p, twist, off) {
-    const y = unit(this.way.map((v) => -v)),
-      // Its back looks up. Round the left side of the wheel there is only room for a hand on edge, as one holds a key anyway.
+    const ahead = unit(this.way.map((v) => -v)),
       top = mix([0.45, 1, 0.35], [-1, 0.42, 0.1], ease(-this.way[0] / 0.05)),
-      up = unit(add(top, y, -dot(top, y))),
-      z = turned(up, y, twist)
-    return give(laid(add(p, y, -off), [cross(y, z), y, z], mix(BITE, TIP, this.point)), p)
+      [y, z] = [ahead, unit(add(top, ahead, -dot(top, ahead)))].map((v) => turned(v, AXIS, twist))
+    // where that is in the hand: between the tips of thumb and first finger, or at the tip of the finger
+    const pose = this.taking,
+      bite = mix(mix(tipOf(pose), tipOf(pose, 4), 0.5), TIP, this.point)
+    return give(laid(add(p, y, -off), [cross(y, z), y, z], bite), p)
+  }
+  // finger and thumb as far apart as what they take is thick
+  get taking() {
+    return mix(POSES.pinch, POSES.wide, clamp((this.wide - THIN) / (THICK - THIN), 0, 1))
   }
   // One moment later. wheel: how far it is turned, in radians, against the clock.
   // reach: null, or where the left hand should be: { at, twist: how far it has turned what it holds, near: 1 touching it and 0 just above it,
-  // from: which way it comes, point: 1 if it only points there }; tape: instead of that, exactly where its wrist is and which way it lies,
-  // with a cassette on it; gear: the one the gearbox is in, or null when it changes by itself; lever: how the gear lever leans now.
+  // from: which way it comes, point: 1 if it only points there or presses, wide: how thick it is }, or { rest: true } for the leg.
+  // tape: instead of that, exactly where its wrist is and which way it lies, with a cassette on it. gear: the one the gearbox is in, or null
+  // when it changes by itself. lever: how the gear lever leans now.
   step(dt, wheel, { reach: goal = null, tape = null, gear = null, lever = [0, 0, 0] } = {}) {
     this.t += dt
     // hands and eyes don't see a rim turn faster than this
@@ -285,7 +338,7 @@ export class Arms {
       else if (this.went === null) this.gear = gear
       this.went = gear
     }
-    const thing = tape ? 'tape' : goal ? 'thing' : null,
+    const thing = tape ? 'tape' : goal?.rest ? 'lap' : goal ? 'thing' : null,
       want = thing || (this.stay > 0 ? 'lever' : null)
     // whoever has something else in that hand changes gear without anybody looking
     if (thing) {
@@ -303,8 +356,8 @@ export class Arms {
       this.stay = Math.max(0, this.stay - dt)
     }
     // ---- what is reached for moves on smoothly
-    if (goal) {
-      const { at: p, twist = 0, near = 0, from = [0.13, -0.055, 0.16], point = 0 } = goal,
+    if (goal && !goal.rest) {
+      const { at: p, twist = 0, near = 0, point = 0, wide = 0.012, from = point ? [0.13, -0.055, 0.16] : [-0.055, -0.1, 0.13] } = goal,
         fresh = !this.at || this.k < 0.05,
         go = (v, to, q) => (fresh ? to : v + (to - v) * Math.min(1, dt * q))
       this.way = (fresh ? from : this.way).map((v, i) => go(v, from[i], 9))
@@ -312,6 +365,7 @@ export class Arms {
       this.twist = go(this.twist, twist, 14)
       this.near = go(this.near, near, 12)
       this.point = go(this.point, point, 11)
+      this.wide = go(this.wide, wide, 11)
     }
     if (tape) this.held = tape
     // ---- the hands on the rim
@@ -374,11 +428,12 @@ export class Arms {
   target(lever) {
     let F, pose
     if (this.what === 'tape') [F, pose] = [this.held, POSES.hold]
+    else if (this.what === 'lap') [F, pose] = [LAP, POSES.rest]
     else if (this.what === 'lever') [F, pose] = [onKnob(lever, 0.012 * (1 - ease((this.k - 0.8) / 0.2))), KNOB_HOLD.pose]
     else {
       const knob = long(sub(this.at, STICK.knob)) < 0.03
       F = knob ? onKnob(lever, 0.012 * (1 - this.near)) : this.atThing(this.at, this.twist, 0.012 * (1 - this.near))
-      pose = knob ? KNOB_HOLD.pose : mix(POSES.pinch, POSES.point, this.point)
+      pose = knob ? KNOB_HOLD.pose : mix(this.taking, POSES.point, this.point)
     }
     if (this.late && this.was) {
       const k = ease(this.late)
@@ -405,8 +460,10 @@ export class Arms {
       pose[i * 4 + 1] -= 0.55 * a
       pose[i * 4 + 2] -= 0.25 * a
     }
-    if (kind === 'taps' && t < 1.1) for (let n = 0; n < 3; n++) up(0, ease((t - n * 0.34) / 0.12) * (1 - ease((t - n * 0.34 - 0.13) / 0.09)))
-    if (kind === 'wave' && t < 1.4) for (let i = 0; i < 4; i++) up(3 - i, 0.8 * ease((t - i * 0.12) / 0.18) * (1 - ease((t - i * 0.12 - 0.3) / 0.25)))
+    if (kind === 'taps' && t < 1.1)
+      for (let n = 0; n < 3; n++) up(0, ease((t - n * 0.34) / 0.12) * (1 - ease((t - n * 0.34 - 0.13) / 0.09)))
+    if (kind === 'wave' && t < 1.4)
+      for (let i = 0; i < 4; i++) up(3 - i, 0.8 * ease((t - i * 0.12) / 0.18) * (1 - ease((t - i * 0.12 - 0.3) / 0.25)))
   }
   write(side, [o, X, Y, Z], pose, arm) {
     const T = this.table,
@@ -428,31 +485,18 @@ export class Arms {
 
 // ---------------------------------------------------------------- all of it as one body
 function body() {
-  const g = wheel(new Geo()),
-    m = skin(),
-    n = g.z.length,
-    W = new Array(n * 4).fill(0),
-    B = new Array(n * 4).fill(0)
-  for (const side of [0, 1]) {
-    const from = g.z.length
-    for (let i = 0; i < m.count; i++) {
-      const p = [m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]]
-      g.p.push(...p)
-      g.c.push(...p)
-      g.n.push(m.N[i * 3], m.N[i * 3 + 1], m.N[i * 3 + 2])
-      g.u.push(0, 0)
-      g.d.push(80, 1 + side, m.who[i], 0)
-      g.z.push(m.A[i])
-    }
-    for (const v of m.W) W.push(v)
-    for (const v of m.B) B.push(v)
-    for (const v of m.I) g.i.push(v + from)
-  }
+  const g = wheel(new Geo())
+  driver(g)
   // The sleeves: how far along and how far round is all a point of them knows. Finer where the cloth has much to do.
   const rows = [-0.007, -0.003, 0, 0.0012, 0.003]
   for (let q = 0.008; q < KNIT - 0.003; q += 0.006) rows.push(q)
   rows.push(KNIT - 0.0015, KNIT)
-  for (let e = 0.0015; KNIT + e < FAR; e += e < 0.008 ? 0.0016 : e < 0.09 ? 0.0036 : e < 0.13 ? 0.006 : e < 0.31 ? 0.0052 : e < 0.46 ? 0.0085 : 0.006) rows.push(KNIT + e)
+  for (
+    let e = 0.0015;
+    KNIT + e < FAR;
+    e += e < 0.008 ? 0.0016 : e < 0.09 ? 0.0036 : e < 0.13 ? 0.006 : e < 0.31 ? 0.0052 : e < 0.46 ? 0.0085 : 0.006
+  )
+    rows.push(KNIT + e)
   rows.push(FAR)
   const ROUND = 56
   for (const side of [0, 1])
@@ -460,13 +504,35 @@ function body() {
       for (let j = 0; j <= ROUND; j++) {
         const v = (j / ROUND) * Math.PI * 2,
           k = g.vert([0, 0, 0], [0, 1, 0], [q, v], [q < KNIT ? 83 : 82, 3 + side, 0, 0], [q, v, 0], 1)
-        W.push(0, 0, 0, 0)
-        B.push(0, 0, 0, 0)
         if (i && j) g.i.push(k - ROUND - 2, k - ROUND - 1, k, k - ROUND - 2, k, k - 1)
       }
     })
-  const geo = g.build()
-  geo.setAttribute('bone', new THREE.Float32BufferAttribute(W, 4))
-  geo.setAttribute('kin', new THREE.Float32BufferAttribute(B, 4))
+  // and the hands, both of them the same one: which it is stands in dat, and the table does the rest
+  const m = skin(),
+    n = g.z.length,
+    all = n + 2 * m.count,
+    geo = new THREE.BufferGeometry(),
+    put = (name, size, own, hand) => {
+      const a = new Float32Array(all * size)
+      if (own) a.set(own)
+      for (const side of [0, 1]) a.set(hand(side), (n + side * m.count) * size)
+      geo.setAttribute(name, new THREE.BufferAttribute(a, size))
+    },
+    I = new Uint32Array(g.i.length + 2 * m.I.length)
+  put('position', 3, g.p, () => m.P)
+  put('normal', 3, g.n, () => m.N)
+  put('uv', 2, g.u, () => [])
+  put('dat', 4, g.d, (side) => {
+    const d = new Float32Array(m.count * 4)
+    for (let i = 0; i < m.count; i++) d.set([80, 1 + side, m.who[i], 0], i * 4)
+    return d
+  })
+  put('col', 3, g.c, () => m.P)
+  put('zone', 1, g.z, () => m.A)
+  put('bone', 4, null, () => m.W)
+  put('kin', 4, null, () => m.B)
+  I.set(g.i)
+  for (const side of [0, 1]) for (let i = 0; i < m.I.length; i++) I[g.i.length + side * m.I.length + i] = m.I[i] + n + side * m.count
+  geo.setIndex(new THREE.BufferAttribute(I, 1))
   return geo
 }

@@ -68,7 +68,7 @@ fn cloth(s: f32, e: f32, v0: f32, bent: f32, turned: f32, seed: f32) -> f32 {
   h += 0.0075 * (fold((e + 0.012 * sin(v + seed * 2.0) + 0.016 * n) / 0.033) - 0.62) * exp(-sq2((e - 0.042) / 0.038)) * (0.75 + 0.5 * sin(v * 1.0 + seed));
   // where the arm bends the cloth is too long on the inside: folds run out from the crook, and end before they get round it
   let d = s - FORE; let c = abs(v) * 0.052; let run = length(vec2f(d, c)); let way = atan2(d, c + 0.012); let deep = smoothstep(0.15, 1.35, bent);
-  let near = smoothstep(0.004, 0.035, run) * (1.0 - smoothstep(0.075, 0.17, run));
+  let near = smoothstep(0.016, 0.052, run) * (1.0 - smoothstep(0.080, 0.17, run));
   h += 0.0115 * deep * near * (fold(way * 1.62 + 0.5 + 0.5 * n + 0.13 * sin(v + seed)) - 0.55) * (1.0 - 0.55 * smoothstep(0.06, 0.13, c));
   // drawn tight over the elbow itself
   h -= 0.004 * deep * exp(-sq2(d / 0.05)) * smoothstep(0.09, 0.15, c);
@@ -103,6 +103,7 @@ fn sleeve(q: f32, v: f32, r: i32, T: texture_2d<f32>) -> vec4f {
 export const LIMB = /* wgsl */ `
 fn limb(p0: vec3f, n0: vec3f, uv: vec2f, dat: vec4f, w: vec4f, b: vec4f, zone: f32, what: i32, T: texture_2d<f32>) -> vec3f {
   let part = i32(dat.y + 0.5); let o = select(1.0, 0.0, what == 1); let W = row(T, 0, 4);
+  if (part == 6) { if (what == 2) { return vec3f(zone, 0.0, 0.0); } return select(p0, n0, what == 1); }     // the driver, who sits
   if (part == 0 || part == 5) {
     // the wheel, and what stands still behind it
     var p = select(p0, n0, what == 1); let c = select(cos(W.x), 1.0, part == 5); let s = select(sin(W.x), 0.0, part == 5); p = vec3f(p.x * c - p.y * s, p.x * s + p.y * c, p.z);
@@ -118,7 +119,7 @@ fn limb(p0: vec3f, n0: vec3f, uv: vec2f, dat: vec4f, w: vec4f, b: vec4f, zone: f
     if (what == 2) { var shut = 0.0; let i = i32(dat.z + 0.5); if (i < 4) { let a = row(T, 4 + i, r); shut = a.x + a.y; } else { shut = row(T, 4, r).x + row(T, 4, r).y; } return vec3f(mix(zone, b.w, smoothstep(0.7, 1.9, shut)), shut, 0.0); }
     p = hand(select(p0, n0, what == 1), dat, w, b, o, r, T);
   } else {
-    let q = sleeve(uv.x, uv.y, r, T); if (what == 2) { let e = uv.x - KNIT; return vec3f(zone * clamp(0.80 + q.w * 62.0, 0.30, 1.0) * mix(0.45, 1.0, smoothstep(0.0, 0.012, abs(e))), q.w, 0.0); }
+    let q = sleeve(uv.x, uv.y, r, T); if (what == 2) { let e = uv.x - KNIT; return vec3f(zone * clamp(0.80 + q.w * 62.0, 0.30, 1.0) * mix(0.45, 1.0, smoothstep(0.0, 0.012, abs(e))) * (1.0 - 0.45 * smoothstep(FORE + 0.17, FORE + 0.27, uv.x)), q.w, 0.0); }
     p = q.xyz; if (what == 1) { let d = 0.0016; let A = sleeve(uv.x + d, uv.y, r, T).xyz - q.xyz; let B = sleeve(uv.x, uv.y + 0.035, r, T).xyz - q.xyz; p = cross(B, A); p = p / max(length(p), 0.0000001); }
   }
   if (right) { p.x = select(2.0 * MIDDLE - p.x, -p.x, what == 1); }
@@ -145,6 +146,13 @@ ${list(
   'vec3f',
   FINGERS.slice(0, 4).map(({ bones, thick }) => v3([bones[0], bones[0] + bones[1], thick[0]])),
 )}
+// noise in three dimensions, from 0 to 1: a flat picture of a grain would be drawn out into streaks on the sides of a finger
+fn speck(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
+fn grain(p: vec3f) -> f32 {
+  let i = floor(p); let g = fract(p); let u = g * g * (3.0 - 2.0 * g);
+  return mix(mix(mix(speck(i), speck(i + vec3f(1.0, 0.0, 0.0)), u.x), mix(speck(i + vec3f(0.0, 1.0, 0.0)), speck(i + vec3f(1.0, 1.0, 0.0)), u.x), u.y),
+    mix(mix(speck(i + vec3f(0.0, 0.0, 1.0)), speck(i + vec3f(1.0, 0.0, 1.0)), u.x), mix(speck(i + vec3f(0.0, 1.0, 1.0)), speck(i + vec3f(1.0, 1.0, 1.0)), u.x), u.y), u.z);
+}
 struct Stuff { h: f32, kind: f32, thread: f32, shade: f32, worn: f32 };
 fn bump(x: f32, w: f32) -> f32 { return exp(-(x * x) / (w * w)); }
 // a row of stitches along x, d away from it: how much of a thread is there
@@ -156,19 +164,21 @@ fn glove(q: vec3f, px: f32, noi: texture_2d<f32>, noiS: sampler) -> Stuff {
   for (var i = 0; i < 4; i++) { let d = q - FK[i]; let t = dot(d.xy, FD[i]); let c = d.x * FD[i].y - d.y * FD[i].x; if (abs(c) < abs(a)) { a = c; s = t; z = d.z; L = FL[i]; } }
   let T0 = ${v3(thumb.J[1])}; let tu = ${v3(thumb.dir)}; let ta = ${v3(thumb.axis)}; let tn = ${v3(pad)}; let td = q - T0; let ts = dot(td, tu); let tl = td - tu * ts; let thumb = length(tl) < 0.0185 && ts > -0.024;
   // leather: a fine grain, and soft unevenness over what is under it
-  let g1 = textureSampleLevel(noi, noiS, vec2f(q.x + q.z * 0.8, q.y - q.z * 0.35) * 15.6, clamp(log2(max(px * 4000.0, 1.0)), 0.0, 5.0)); let g2 = textureSampleLevel(noi, noiS, vec2f(q.x - q.z * 0.9, q.y + q.z * 0.4) * 5.3 + 0.31, 1.0);
-  let g3 = textureSampleLevel(noi, noiS, vec2f(q.x + q.z * 0.8, q.y - q.z * 0.35) * 37.0 + 0.2, clamp(log2(max(px * 9500.0, 1.0)), 0.0, 6.0));
-  let grain = 0.00010 * (g3.w - 0.5) + 0.00007 * (g1.w - 0.5); o.h = grain + 0.00022 * (g1.y - 0.5) + 0.0008 * (g2.y - 0.5); o.worn = g2.x;
+  let g2 = textureSampleLevel(noi, noiS, vec2f(q.x - q.z * 0.9, q.y + q.z * 0.4) * 5.3 + 0.31, 1.0); let q0 = q + vec3f(0.31, 0.27, 0.23); let fine = 1.0 - smoothstep(0.00025, 0.0009, px); let g1 = grain(q0 * 210.0);
+  var skin_ = 0.0; if (fine > 0.0) { skin_ = fine * (0.00015 * (grain(q0 * 1150.0) - 0.5) + 0.00007 * (grain(q0 * 2600.0) - 0.5)); }
+  o.h = skin_ + 0.00030 * (g1 - 0.5) + 0.0008 * (g2.y - 0.5); o.worn = 0.65 * g2.x + 0.35 * g1;
+  // the thumb is a piece of its own, set in with a seam round its root
+  { let j = dot(q - ${v3([0.0435, 0.0372, -0.0195])}, ${v3([0.66, 0.68, -0.33])}); if (abs(j) < 0.005 && length(tl) < 0.034 && q.y < 0.075) { o.h += 0.0006 * bump(j, 0.0008) - 0.0004 * bump(j - 0.0013, 0.0005); let x = atan2(dot(tl, ta), dot(tl, tn)) * 0.019; o.thread = max(o.thread, sewn(x, j + 0.0014, 0.0027, 0.00025, px)); o.shade *= 1.0 - 0.3 * bump(j - 0.0013, 0.0005); } }
   if (thumb) {
     // seams down both of its sides, and wrinkles where it bends
     let c = dot(tl, ta); let n = dot(tl, tn); if (ts > -0.012) { let e = n + 0.0015; o.h += 0.00075 * bump(e, 0.00075); o.thread = max(o.thread, sewn(ts + abs(c) * 0.4, e + 0.0014, 0.0027, 0.00026, px)); o.shade *= 1.0 - 0.35 * bump(e + 0.0009, 0.0005); }
-    for (var k = 0; k < 2; k++) { let j = ts - f32(k) * 0.0335; o.h += 0.00042 * bump(j, 0.0068) * (abs(sin(j * 1050.0 + 5.0 * g1.y + 2.0 * g2.y)) - 0.5) * smoothstep(0.004, -0.004, n); }
+    for (var k = 0; k < 2; k++) { let j = ts - f32(k) * 0.0335; o.h += 0.00042 * bump(j, 0.0068) * (abs(sin(j * 1050.0 + 5.0 * g1 + 2.0 * g2.y)) - 0.5) * smoothstep(0.004, -0.004, n); }
   } else if (q.y > 0.068) {
     let r = L.z; let side = smoothstep(0.35, 0.75, abs(a) / r);
     // seams down both sides of a finger, and round its end
     if (s > 0.012) { let e = z - 0.0016; o.h += 0.00075 * bump(e, 0.00075) * max(side, smoothstep(L.y + 0.012, L.y + 0.02, s)); o.thread = max(o.thread, side * sewn(s, e - 0.0014, 0.0027, 0.00026, px)); o.shade *= 1.0 - 0.35 * side * bump(e - 0.0009, 0.0005); }
     // wrinkles over both joints, deeper on the inside
-    for (var k = 0; k < 2; k++) { let j = s - select(L.x, L.y, k == 1); let deep = select(0.0008, 0.0004, z > 0.0); o.h += deep * bump(j, 0.0072) * (abs(sin(j * 900.0 + 6.0 * g1.y + 3.0 * g2.y + a * 60.0)) - 0.55); }
+    for (var k = 0; k < 2; k++) { let j = s - select(L.x, L.y, k == 1); let deep = select(0.0008, 0.0004, z > 0.0); o.h += deep * bump(j, 0.0072) * (abs(sin(j * 900.0 + 6.0 * g1 + 3.0 * g2.y + a * 60.0)) - 0.55); }
     // rows of holes over the first bone, for the air
     if (z > 0.2 * r && s > 0.0155 && s < 0.0385) { let x = vec2f(a / 0.0037, (s - 0.0155) / 0.0039); let b = floor(x.y); let m = vec2f(fract(x.x + 0.5 * (b % 2.0) + 0.5) - 0.5, fract(x.y) - 0.5) * vec2f(0.0037, 0.0039); if (abs(a) < 0.0066) { let e = 1.0 - smoothstep(0.00062 - px * 0.5, 0.00078 + px * 0.5, length(m)); o.h -= 0.0008 * e; o.shade *= 1.0 - 0.88 * e; } }
     // the four openings over the knuckles
@@ -181,13 +191,13 @@ fn glove(q: vec3f, px: f32, noi: texture_2d<f32>, noiS: sampler) -> Stuff {
     // the opening on the back of the hand, open down to the wrist, and the strap that closes it
     let c = q.xy - vec2f(-0.0015, 0.0275); let e0 = (length(c / vec2f(0.0118, 0.0128)) - 1.0) * 0.0122; let e1 = max(max(abs(c.x) - 0.0026, c.y), -0.0050 - q.y); let e = min(e0, e1); opening(&o, e, atan2(c.x, c.y) * 0.0122, px);
     let b = vec2f(q.x - 0.0125 + 0.0062, abs(q.y + 0.0035) - 0.0022); let d = select(length(max(b, vec2f(0.0))) - 0.0062, b.y - 0.0062, b.x < 0.0); let on = 1.0 - smoothstep(-0.0005 - px * 0.5, 0.0003 + px * 0.5, d);
-    if (on > 0.0) { o.kind *= 1.0 - on; o.h = mix(o.h, 0.0017 + grain + 0.0002 * (g1.y - 0.5) - 0.0005 * smoothstep(-0.0012, 0.0, d), on); o.thread = mix(o.thread, sewn(select(q.x, q.y, b.x > b.y), d + 0.0017, 0.0027, 0.00025, px), on); o.shade = mix(o.shade, 1.0, on);
+    if (on > 0.0) { o.kind *= 1.0 - on; o.h = mix(o.h, 0.0017 + skin_ + 0.0002 * (g1 - 0.5) - 0.0005 * smoothstep(-0.0012, 0.0, d), on); o.thread = mix(o.thread, sewn(select(q.x, q.y, b.x > b.y), d + 0.0017, 0.0027, 0.00025, px), on); o.shade = mix(o.shade, 1.0, on);
       let k = length(q.xy - vec2f(0.0075, -0.0035)); let stud = 1.0 - smoothstep(0.0046 - px * 0.5, 0.0049 + px * 0.5, k); if (stud > 0.0) { o.kind = mix(o.kind, 2.0, stud); o.h += stud * (0.0014 * sqrt(max(1.0 - sq(k / 0.0050), 0.0)) - 0.0004 * bump(k - 0.0030, 0.0004)); o.thread *= 1.0 - stud; } o.shade *= 1.0 - 0.4 * bump(k - 0.0053, 0.0006); }
     o.shade *= 1.0 - 0.5 * (1.0 - on) * exp(-max(d, 0.0) / 0.0009);
   }
   // it ends below the wrist, with a hem; then there is skin
-  let e = q.y + 0.0215; if (e < 0.0075) { let bare = 1.0 - smoothstep(-0.0002 - px * 0.5, 0.0002 + px * 0.5, e); o.h += 0.0006 * bump(e - 0.0018, 0.0016) * (1.0 - bare) - 0.0012 * bare; o.kind = max(o.kind, bare); o.thread = max(o.thread * (1.0 - bare), sewn(q.x + q.z, e - 0.0032, 0.0027, 0.00025, px)); o.shade *= 1.0 - 0.55 * bare * exp(e / 0.0016); }
-  if (o.kind > 0.5 && o.kind < 1.5) { o.h = -0.0012 + 0.00016 * (g1.y - 0.5) + 0.00006 * (g3.w - 0.5); if (q.y > 0.068) { o.h += 0.00016 * (abs(sin(s * 1150.0 + 7.0 * g1.y + 5.0 * g2.y + a * a * 9000.0)) - 0.5) * smoothstep(0.009, 0.002, abs(s)); } }
+  let e = q.y + 0.0215; if (e < 0.0075) { let bare = 1.0 - smoothstep(-0.0002 - px * 0.5, 0.0002 + px * 0.5, e); o.h += 0.0006 * bump(e - 0.0018, 0.0016) * (1.0 - bare) - 0.0012 * bare; o.kind = max(o.kind, bare); o.thread = max(o.thread * (1.0 - bare), sewn(atan2(q.z + 0.002, q.x) * 0.0262, e - 0.0032, 0.0027, 0.00025, px)); o.shade *= 1.0 - 0.55 * bare * exp(e / 0.0016); }
+  if (o.kind > 0.5 && o.kind < 1.5) { o.h = -0.0012 + 0.00020 * (g1 - 0.5) + 0.5 * skin_; if (q.y > 0.068) { o.h += 0.00016 * (abs(sin(s * 1150.0 + 7.0 * g1 + 5.0 * g2.y + a * a * 9000.0)) - 0.5) * smoothstep(0.009, 0.002, abs(s)); } }
   return o;
 }
 // The edge of an opening: a hem, sewn down, and skin inside. e: how far outside its edge, x: how far round
@@ -202,7 +212,15 @@ fn sleeved(q: vec3f, px: f32, noi: texture_2d<f32>, noiS: sampler) -> Stuff {
   o.h = 0.0011 * (n1.y - 0.5) + 0.0006 * (n1.x - 0.5) + 0.00022 * (n2.y - 0.5); let fine = 1.0 - smoothstep(0.0001, 0.0003, px); o.h += 0.00003 * fine * sin((c.x + c.y) * 9000.0); o.worn = n1.z;
   let e = q.x - KNIT; o.h += 0.0005 * bump(e - 0.0045, 0.0012) - 0.0006 * bump(e - 0.0066, 0.0005); o.thread = sewn(c.y, e - 0.0066, 0.0030, 0.00022, px);
   let v = abs(q.y - 3.9 - 6.2831853 * round((q.y - 3.9) / 6.2831853)) * 0.052; if (e > 0.0) { o.h -= 0.0006 * bump(v, 0.0006); o.h += 0.0004 * bump(v - 0.0022, 0.0014); o.shade *= 1.0 - 0.4 * bump(v, 0.0007); }
+  // the front, with its zip under a narrow placket
+  if (q.z > 0.5 && abs(c.y) < 0.03) { let z = abs(c.y); o.h += 0.0016 * (1.0 - smoothstep(0.0125, 0.0150, z)) * smoothstep(0.0040, 0.0052, z); o.thread = max(o.thread, sewn(c.x, z - 0.0108, 0.0030, 0.00022, px)); o.shade *= 1.0 - 0.45 * bump(z - 0.0152, 0.0008);
+    if (z < 0.0036) { let t = abs(fract(c.x / 0.0026 + select(0.0, 0.5, c.y > 0.0)) - 0.5); o.h += 0.0009 * (1.0 - smoothstep(0.12, 0.30, t)) * (1.0 - smoothstep(0.0022, 0.0034, z)); o.kind = 1.0 - smoothstep(0.0030, 0.0036, z); } }
   return o;
+}
+// the trousers: denim, with its ribs, a little lighter where it is worn
+fn woven(q: vec3f, px: f32, noi: texture_2d<f32>, noiS: sampler) -> Stuff {
+  var o = Stuff(0.0, 0.0, 0.0, 1.0, 0.0); let n1 = textureSampleLevel(noi, noiS, q.xy * 5.0, 0.0); let n2 = textureSampleLevel(noi, noiS, q.xy * vec2f(17.0, 26.0) + 0.3, clamp(log2(max(px * 6600.0, 1.0)), 0.0, 5.0)); let fine = 1.0 - smoothstep(0.0002, 0.0007, px);
+  o.h = 0.0009 * (n1.y - 0.5) + 0.00035 * (n2.y - 0.5) + 0.00006 * fine * sin((q.x + q.y * 0.6) * 4600.0); o.worn = 0.6 * n1.x + 0.4 * n2.w; return o;
 }
 fn knitted(q: vec3f, px: f32) -> Stuff {
   var o = Stuff(0.0, 0.0, 0.0, 1.0, 0.0); let k = q.y * 46.0; let r = 0.5 + 0.5 * cos(k); o.h = 0.0011 * sqrt(r + 0.02); let fine = 1.0 - smoothstep(0.0002, 0.0007, px); let v = abs(fract(q.y * 46.0 / 6.2831853) - 0.5); o.h += 0.00018 * fine * r * sin((q.x + v * 0.0022) * 3700.0); o.shade = mix(0.42, 1.0, r); return o;
@@ -216,6 +234,9 @@ fn rimmed(q: vec3f, px: f32, noi: texture_2d<f32>, noiS: sampler) -> Stuff {
   let u = fract(x / 0.0050); let one = c - w * (2.0 * u - 1.0); let two = c + w * (2.0 * u - 1.0); let e = min(abs(one), abs(two)) * 0.62; if (abs(c) < w + 0.0004) { let on = 1.0 - smoothstep(0.00035 - px * 0.4, 0.00050 + px * 0.6, e); o.thread = on; o.h += 0.0005 * on; o.shade = mix(o.shade * (1.0 - 0.5 * bump(e - 0.0006, 0.0003)), 1.0, on); }
   return o;
 }
+// How much of what comes in through the glass gets to a surface that looks that way: from above and ahead, mostly. Without it everything that
+// lies in no lamp's light would be flat.
+fn sees(n: vec3f) -> f32 { return 0.68 + 0.32 * dot(n, vec3f(-0.10, 0.80, -0.59)); }
 // what a height does to the light: which way the surface looks where it has slopes of its own (after M. Mikkelsen)
 fn lifted(N: vec3f, X: vec3f, Y: vec3f, dx: f32, dy: f32) -> vec3f { let A = cross(Y, N); let B = cross(N, X); let d = dot(X, A); let g = sign(d) * (dx * A + dy * B); return normalize(abs(d) * N - g + N * 0.0000000001); }
 `
@@ -227,12 +248,14 @@ const back = 'N = cr * up_.x + cu * up_.y - cf * up_.z;'
 export const LIMBS = /* wgsl */ `
     case 80: { cabin = true; let g = glove(tint, px, noi, noiS); let a = glove(tint + qx, px, noi, noiS); let b = glove(tint + qy, px, noi, noiS); let much = 1.0 - smoothstep(0.0009, 0.0030, px); up_ = lifted(own, X, Y, (a.h - g.h) * much, (b.h - g.h) * much); ${back}
       alb = vec3f(0.086, 0.045, 0.0255) * (0.74 + 0.52 * g.worn); rough = 0.47 + 0.18 * (g.worn - 0.5); f0 = 0.042; alb = mix(alb, vec3f(0.20, 0.125, 0.070), g.thread * 0.8); rough = mix(rough, 0.8, g.thread);
-      let bare = clamp(1.0 - abs(g.kind - 1.0), 0.0, 1.0); let stud = clamp(g.kind - 1.0, 0.0, 1.0); alb = mix(alb, vec3f(0.235, 0.128, 0.086) * (0.86 + 0.28 * g.worn), bare); rough = mix(rough, 0.55, bare); alb = mix(alb, vec3f(0.16, 0.145, 0.115), stud); f0 = mix(f0, 0.5, stud); rough = mix(rough, 0.26, stud); alb *= g.shade; amb = bake * mix(1.0, g.shade, 0.6); break; }
+      let bare = clamp(1.0 - abs(g.kind - 1.0), 0.0, 1.0); let stud = clamp(g.kind - 1.0, 0.0, 1.0); alb = mix(alb, vec3f(0.235, 0.128, 0.086) * (0.86 + 0.28 * g.worn), bare); rough = mix(rough, 0.55, bare); alb = mix(alb, vec3f(0.16, 0.145, 0.115), stud); f0 = mix(f0, 0.5, stud); rough = mix(rough, 0.26, stud); alb *= g.shade; amb = bake * mix(1.0, g.shade, 0.6) * sees(up_); break; }
     case 82: { cabin = true; let g = sleeved(tint, px, noi, noiS); let a = sleeved(tint + qx, px, noi, noiS); let b = sleeved(tint + qy, px, noi, noiS); let much = 1.0 - smoothstep(0.0015, 0.0045, px); up_ = lifted(own, X, Y, (a.h - g.h) * much, (b.h - g.h) * much); ${back}
-      alb = vec3f(0.021, 0.024, 0.034) * (0.85 + 0.3 * g.worn) * g.shade; alb = mix(alb, vec3f(0.05, 0.053, 0.065), g.thread * 0.7); rough = 0.46; f0 = 0.042; break; }
+      alb = vec3f(0.021, 0.024, 0.034) * (0.85 + 0.3 * g.worn) * g.shade; alb = mix(alb, vec3f(0.05, 0.053, 0.065), g.thread * 0.7); rough = 0.46; f0 = 0.042; alb = mix(alb, vec3f(0.10, 0.095, 0.085), g.kind); f0 = mix(f0, 0.45, g.kind); rough = mix(rough, 0.30, g.kind); amb = bake * sees(up_); break; }
+    case 84: { cabin = true; let g = woven(tint, px, noi, noiS); let a = woven(tint + qx, px, noi, noiS); let b = woven(tint + qy, px, noi, noiS); let much = 1.0 - smoothstep(0.0012, 0.0040, px); up_ = lifted(own, X, Y, (a.h - g.h) * much, (b.h - g.h) * much); ${back}
+      alb = vec3f(0.021, 0.024, 0.034) * (0.78 + 0.44 * g.worn) * g.shade; rough = 0.90; f0 = 0.022; amb = bake * sees(up_); break; }
     case 83: { cabin = true; let g = knitted(tint, px); let a = knitted(tint + qx, px); let b = knitted(tint + qy, px); let much = 1.0 - smoothstep(0.0012, 0.0035, px); up_ = lifted(own, X, Y, (a.h - g.h) * much, (b.h - g.h) * much); ${back}
-      alb = vec3f(0.019, 0.021, 0.029) * g.shade; rough = 0.92; f0 = 0.02; amb = bake * mix(0.6, 1.0, g.shade); break; }
+      alb = vec3f(0.019, 0.021, 0.029) * g.shade; rough = 0.92; f0 = 0.02; amb = bake * mix(0.6, 1.0, g.shade) * sees(up_); break; }
     case 85: { cabin = true; let g = rimmed(tint, px, noi, noiS); let a = rimmed(tint + qx, px, noi, noiS); let b = rimmed(tint + qy, px, noi, noiS); let much = 1.0 - smoothstep(0.0009, 0.0030, px); up_ = lifted(own, X, Y, (a.h - g.h) * much, (b.h - g.h) * much); ${back}
-      alb = vec3f(0.017, 0.0165, 0.016) * (0.8 + 0.4 * g.worn); rough = 0.42 + 0.16 * (g.worn - 0.5); f0 = 0.045; alb = mix(alb, vec3f(0.085, 0.082, 0.078), g.thread); rough = mix(rough, 0.75, g.thread); alb *= g.shade; break; }
-    case 86: { cabin = true; let n1 = textureSampleLevel(noi, noiS, tint.xy * vec2f(9.0, 9.0), 0.0); alb = vec3f(0.018, 0.018, 0.019); rough = 0.36 + 0.10 * (n1.w - 0.5); f0 = 0.16; break; }
-    case 87: { cabin = true; let n1 = textureSampleLevel(noi, noiS, tint.xy * 14.0, 0.0); alb = vec3f(0.013); up_ = normalize(own + (n1.xyz - 0.5) * 0.05); ${back} rough = 0.40; f0 = 0.045; break; }`
+      alb = vec3f(0.017, 0.0165, 0.016) * (0.8 + 0.4 * g.worn); rough = 0.42 + 0.16 * (g.worn - 0.5); f0 = 0.045; alb = mix(alb, vec3f(0.085, 0.082, 0.078), g.thread); rough = mix(rough, 0.75, g.thread); alb *= g.shade; amb = bake * sees(up_); break; }
+    case 86: { cabin = true; let n1 = textureSampleLevel(noi, noiS, tint.xy * vec2f(9.0, 9.0), 0.0); alb = vec3f(0.018, 0.018, 0.019); rough = 0.36 + 0.10 * (n1.w - 0.5); f0 = 0.16; amb = bake * sees(own); break; }
+    case 87: { cabin = true; let n1 = textureSampleLevel(noi, noiS, tint.xy * 14.0, 0.0); alb = vec3f(0.013); up_ = normalize(own + (n1.xyz - 0.5) * 0.05); ${back} rough = 0.40; f0 = 0.045; amb = bake * sees(up_); break; }`

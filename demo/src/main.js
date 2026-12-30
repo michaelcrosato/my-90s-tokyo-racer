@@ -18,8 +18,10 @@ import { TUBES } from './garage.js'
 import { Can } from './can.js'
 
 export async function start(canvas, opt = {}) {
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false })
-  await renderer.init()
+  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false }),
+    ready = renderer.init(), // the graphics card takes a moment to answer, and in the meantime the driver gets his hands
+    arms = new Arms()
+  await ready
   if (!renderer.backend.isWebGPUBackend) throw new Error('no-webgpu')
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace
   renderer.toneMapping = THREE.NoToneMapping
@@ -33,7 +35,6 @@ export async function start(canvas, opt = {}) {
   dynTex.needsUpdate = true
   const panel = new Panel(),
     papers = new Papers(net),
-    arms = new Arms(),
     sh = makeShading({
       lampTex: world.lampTex,
       cellTex: world.cellTex,
