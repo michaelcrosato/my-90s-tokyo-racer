@@ -27,6 +27,7 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
     [hakone, shonan] = land.roads,
     meshes = [],
     far = [], // and what one sees from further away than that: a heap, and from how far to how far it is there
+    panorama = new Geo(), // and all of it in one piece, for whoever looks over here from the city
     { rnd, rr } = dice(1967),
     keep = [] // places where nothing may grow: x, z, how far round
 
@@ -230,10 +231,9 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
   const X = [-8640, -1440],
     Z = [-1200, 3360],
     TILE = 120,
-    CHUNK = 480
+    CHUNK = 960
   // coarse: the same once more in large squares, for whoever is a long way off
-  const ground = (cx, cz, coarse) => {
-    const g = new Geo()
+  const ground = (cx, cz, coarse, g = new Geo()) => {
     for (let x0 = cx; x0 < Math.min(X[1], cx + CHUNK); x0 += TILE)
       for (let z0 = cz; z0 < cz + CHUNK; z0 += TILE) {
         const away = land.away(x0 + TILE / 2, z0 + TILE / 2),
@@ -317,9 +317,10 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
   }
   for (let cx = X[0]; cx < X[1]; cx += CHUNK)
     for (let cz = Z[0]; cz < Z[1]; cz += CHUNK) {
-      const near = land.away(cx + 240, cz + 240) < 900
-      far.push([ground(cx, cz, false), 0, near ? 2600 : 1e9])
-      if (near) far.push([ground(cx, cz, true), 2600, 1e9])
+      const near = land.away(cx + CHUNK / 2, cz + CHUNK / 2) < 1300
+      far.push([ground(cx, cz, false), 0, near ? 1500 : 1e9])
+      if (near) far.push([ground(cx, cz, true), 1500, 1e9])
+      ground(cx, cz, true, panorama)
     }
 
   const standing = (x, z, r) => {
@@ -458,21 +459,22 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
       s = (Math.sin(t) * len) / 2,
       y = [land.high(x - c, z - s), land.high(x + c, z + s)],
       tall = rr(13, 20)
-    copse(x, z).quad(
-      [x - c, y[0] - 1, z - s],
-      [x + c, y[1] - 1, z + s],
-      [x + c, y[1] + tall, z + s],
-      [x - c, y[0] + tall, z - s],
-      [0, tall, len, 0],
-      [CEDAR, 0, rnd(), tall],
-      [1, 1, 1],
-      0,
-      [-Math.sin(t), 0.3, Math.cos(t)],
-    )
+    for (const g of [copse(x, z), panorama])
+      g.quad(
+        [x - c, y[0] - 1, z - s],
+        [x + c, y[1] - 1, z + s],
+        [x + c, y[1] + tall, z + s],
+        [x - c, y[0] + tall, z - s],
+        [0, tall, len, 0],
+        [CEDAR, 0, rnd(), tall],
+        [1, 1, 1],
+        0,
+        [-Math.sin(t), 0.3, Math.cos(t)],
+      )
   }
   // (kept in heaps of their own, by where they are)
   function copse(x, z) {
-    const k = Math.floor(x / 700) + ',' + Math.floor(z / 700)
+    const k = Math.floor(x / 1400) + ',' + Math.floor(z / 1400)
     copse.all ||= new Map()
     if (!copse.all.has(k)) {
       const g = new Geo()
@@ -482,5 +484,5 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
     return copse.all.get(k)
   }
 
-  return { meshes, far }
+  return { meshes, far, panorama }
 }

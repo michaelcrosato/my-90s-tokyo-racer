@@ -166,15 +166,16 @@ Commit `night-tape.html` together with the source it was built from.
 ## Where it stands
 
 - **Speed:** on an RTX 3060 Ti it held 60 pictures a second with all 16 exposures in each, at 7 to 9 ms a picture (2026-12-24). That was with one road, the old cars and a picture of 4:3. Drawn in software, a picture of the same shape takes about as long as before the garage and the dashboard came; one that fills a 16:9 window has a third more dots, and takes a third longer. Rain adds 6 to 9% on tape.
+- **What came on 2026-12-30** (the street, the pass, the coast, daylight, the driver's arms) was only measured in software: on the bridge, in Shinjuku and at the parking area a picture costs what it did, on the loop 2 to 18% more. The big crossing in the evening takes a tenth longer than the long tunnel, the pass and the coast by day are quicker than it. All of it has run in one browser, Chrome, with a stand-in for the graphics card; nobody has played it on a real one yet, or on a phone.
 - **On a phone:** on a Samsung Galaxy S25 it runs smoothly from 52in1, in the rain, at the parking area and on the circuit as well, and the touch controls work (2026-12-24 and 25).
 - **On computers:** the owner and a friend have played it on two different ones, and with a controller (told on 2026-12-25).
 - **How it drives:** like Grand Torque, says the owner, on the phone and on a computer (2026-12-25). That was the idea.
 - **The parking area** costs less than the long tunnel does, measured in software: 650 to 780 ms for a picture that takes 670 to 720 on the loop and 850 in the tunnel. Everywhere else a picture costs what it did, and is the same to the dot, but for a few dozen of them.
 - **The circuit** costs less than the city, except along the pits, which cost about as much as the loop: 290 to 440 ms in software for a picture of its bends and straights, 595 to 630 along the boxes, 650 on the loop and 870 in the long tunnel.
 - **The road map, the booklet and the card of the tape** cost the road nothing: on it not a dot has changed. While one is open the night stands still.
-- **Not tried yet:** the road map, the booklet and the tape in the driver's hand on anything but software; the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
+- **Not tried yet:** the road map, the booklet and the tape in the driver's hand on anything but software; the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. The steering on the expressway was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
 - **The sound** is new since 2026-12-30: engines, tyres and tunnels as in my-gecam, and recordings for a crash or the rain. It was measured and compared with my-gecam's, but nobody has listened to it yet, on speakers or on a phone.
-- **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: full daylight, and shadows.
+- **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: what a part costs and how one earns it.
 
 ## Whose work is inside
 

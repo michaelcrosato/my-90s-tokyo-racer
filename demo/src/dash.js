@@ -641,7 +641,7 @@ export class Dash {
     const to = this.sheet === 'map' && papers.spots.find((s) => s.name === this.place)
     if (to) {
       const F = papers.frame,
-        right = clamp((to.u - 0.66) / 0.18, 0, 1), // at the right edge it comes from below, or nobody would see it,
+        right = clamp((to.u - 0.66) / 0.18, 0, 1), // at the right edge it comes from below, or nobody would see it
         low = clamp((to.v + to.h * 0.5 - 0.88) / 0.05, 0, 1) * (1 - right), // and at the lower one from the right
         tip = papers.spot(to.u + to.w * (0.26 - 0.4 * right + 0.27 * low), to.v + to.h * (0.52 - 0.42 * low), 0.007),
         mid = papers.spot(to.u, to.v),
@@ -732,7 +732,7 @@ export class Dash {
     // a white card right in front of the lens closes it, and then the hand behind it is sharp as well
     sim.lens = this.sheet === 'card' ? 0.0011 * (papers.seen.foc / 0.236) ** 1.5 : 0.003
     // the bar of a tape that is held still would lie across the last line of whatever one reads
-    if (night.state === 'held' && !night.live && !night.easy)
+    if (night.state === 'held' && !night.live && !night.easy && !night.goal)
       rec.still += ((this.sheet || this.wait ? 0 : 1) - rec.still) * Math.min(1, dt * 9)
     // Leaning back far enough to have the night and the dashboard in one picture. One that stands upright is narrow: there it has to
     // be from the car's papers to the key, and less of the wheel.

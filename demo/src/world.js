@@ -511,13 +511,12 @@ export function makeWorld(net) {
     kit = { net, geo, Geo, dice, strip, box, board, lamp, pos, MERC, SOD, TUBE },
     west = country(kit)
   street(kit)
-  // what all of the city stands on
-  const bottom = []
+  // what all of the city stands on: one thing, and the last one to be drawn, because most of it is hidden
+  const bottom = Object.assign(new Geo(), { of: 'bottom' })
   for (let x = -1500; x < 2700; x += 300)
     for (let z = -2760; z < 1800; z += 300) {
       if (!DRY(x + 150, z + 150)) continue
-      const g = new Geo()
-      g.quad(
+      bottom.quad(
         [x, GROUND - 0.06, z + 300],
         [x + 300, GROUND - 0.06, z + 300],
         [x + 300, GROUND - 0.06, z],
@@ -525,7 +524,6 @@ export function makeWorld(net) {
         [0, 0, 1, 1],
         [93, net.total - 100, 0, 0],
       )
-      bottom.push(g)
     }
   // Where two roads run side by side, each one is lit by the other's lamps as well. And a ring begins where it ends.
   for (const l of lamps.slice()) {
@@ -921,6 +919,9 @@ export function makeWorld(net) {
   for (let c = 0; c < nc; c++) cells[c * 4 + 3] = Math.min(200, Math.max(-200, net.roof(c * 10 - BACK)))
   const cellTex = new THREE.DataTexture(cells, nc, 1, THREE.RGBAFormat, THREE.FloatType)
   cellTex.needsUpdate = true
+  // (each of them knows where it belongs: from how far away one can see it depends on that)
+  for (const [r, list] of pieces) for (const g of list) g.of = r.city ? 'street' : /hakone|shonan/.test(r.name) ? 'country' : 'town'
+  for (const g of west.meshes) g.of = 'country'
   const all = [...pieces.values()]
       .flat()
       .concat(spots.meshes, fields, west.meshes, bottom)
@@ -928,8 +929,9 @@ export function makeWorld(net) {
     // what one sees from much further away than anything in town: the mountains
     hills = west.far.filter(([g]) => g.i.length)
   return {
-    chunks: all.map((g) => g.build()),
+    chunks: all.map((g) => [g.build(), g.of || 'town']),
     hills: hills.map(([g, from, to]) => [g.build(), from, to]),
+    panorama: west.panorama.build(),
     lampTex,
     cellTex,
     nLamps: n,

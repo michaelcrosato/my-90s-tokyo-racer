@@ -1130,7 +1130,23 @@ const parts = {
     ok('a tap: ticked', await has(() => D.dash.order.changes.jobs.join() === 'coffee'))
     await tap(await found('hand'))
     ok('a tap on the box: there is a can on the dashboard', (await done()) && (await until(() => D.sim.lot.can === 1, 12000)))
-    // ---- with others nobody opens a garage: they all drive the same car
+    // ---- and up in the mountains a thumb that just lies there takes a hairpin as well
+    await S(() => {
+      const { sim, net, night } = D
+      night.road({ S: net.roads.find((r) => r.name === 'hakone').from + 3390 })
+      for (const c of sim.cars) if (c !== sim.me) Object.assign(c, { off: true, again: sim.t + 90 })
+      window.hit = 0
+      const bang = sim.bang.bind(sim)
+      sim.bang = (k, what) => (window.hit++, bang(k, what))
+    })
+    await touch('touchStart', [90, 560])
+    const round = await until(() => D.sim.me.s - D.net.road(D.sim.me.s).from > 3540, 40000)
+    ok(
+      'a thumb that just lies there gets round a hairpin',
+      round && (await has(() => !window.hit && !D.sim.auto)),
+      await S(() => [window.hit, D.sim.me.v]),
+    )
+    await touch('touchEnd')
     await p.setViewportSize({ width: 1200, height: 675 })
   },
   async words() {

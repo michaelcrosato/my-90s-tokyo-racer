@@ -66,6 +66,9 @@ export async function start(canvas, opt = {}) {
   add(cab, sh.cabin, { frustumCulled: false })
   const back = add(rear, sh.cabin, { frustumCulled: false })
   add(arms.geo, sh.limbs, { frustumCulled: false })
+  const turned = new THREE.Matrix4(),
+    lean = new THREE.Euler(),
+    axes = [0, 1, 2].map(() => new THREE.Vector3())
   const sheet = add(papers.geo, sh.paper, { frustumCulled: false }),
     tape = [add(papers.tape.body, sh.cabin, { frustumCulled: false }), add(papers.tape.face, sh.paper, { frustumCulled: false })],
     closed = Object.entries(papers.cover).map(([name, g]) => [name, add(g, sh.paper, { frustumCulled: false })])
@@ -81,13 +84,14 @@ export async function start(canvas, opt = {}) {
   const folk = add(person(), sh.folk, { frustumCulled: false, count: FOLK, visible: false }),
     mob = add(passer(), sh.mob, { frustumCulled: false, count: 2, visible: false })
   let learn = 3
-  const parts = world.chunks.map((g) => add(g, sh.world)),
-    hills = world.hills.map(([g, from, to]) => Object.assign(add(g, sh.world), { from, to }))
+  const parts = world.chunks.map(([g, of]) => Object.assign(add(g, sh.world), { of })),
+    hills = world.hills.map(([g, from, to]) => Object.assign(add(g, sh.world), { from, to })),
+    panorama = add(world.panorama, sh.world)
   // the shutter of the garage, h metres up
   const shutter = add(world.shutter, sh.world, { frustumCulled: false }),
     sky = new Sky(),
     shadows = new Shadows(renderer, sh)
-  for (const m of [...parts, ...hills, shutter]) shadows.add(m.geometry, sh.casting.world, m)
+  for (const m of [...parts, ...hills, panorama, shutter]) shadows.add(m.geometry, sh.casting.world, m)
   for (const [m, slot] of close) shadows.add(m.geometry, sh.casting.cars(slot), m)
   for (const name in far) shadows.add(far[name].geometry, sh.casting.cars(SLOTS[name + 'Far'][0]), far[name])
   shadows.add(folk.geometry, sh.casting.folk, folk)
@@ -168,21 +172,34 @@ export async function start(canvas, opt = {}) {
     clearTimeout(soon)
     soon = setTimeout(size, 140)
   })
-  // nearest first, so that what is hidden costs nothing, and what the haze has swallowed isn't drawn at all
+  // nearest first, so that what is hidden costs nothing, and what the haze has swallowed isn't drawn at all. Whatever is drawn is drawn once for every
+  // exposure, so it matters how many things there are: from the city at night nobody sees the mountains, and from an expressway not much of a street.
   const at = new THREE.Vector3(1e9, 0, 0),
     here = new THREE.Vector3()
+  let sunny = false
   const order = () => {
+    const lit = sim.day > 0.01
     here.set(...net.at(sim.me.s).p)
-    if (here.distanceTo(at) < 25) return
+    if (here.distanceTo(at) < 25 && lit === sunny) return
     at.copy(here)
-    const far = new Map(
-      [...parts, ...hills].map((m, i) => {
-        const { center, radius } = m.geometry.boundingSphere,
-          d = Math.max(0, here.distanceTo(center) - radius)
-        m.visible = i < parts.length ? d < 2600 : d < FAR && d >= m.from && d < m.to
-        return [m, d]
-      }),
-    )
+    sunny = lit
+    const out = Math.min(1, 5 * sim.wild(here.toArray())),
+      whole = lit && here.x > -1000 && here.z > -8000, // (from the city all of the mountains are one thing)
+      reach = {
+        town: 2600,
+        street: net.road(sim.me.s).city ? 2600 : lit ? 1100 : 600,
+        country: 1900 * out + (lit ? 1200 : 300) * (1 - out),
+        hills: whole ? 0 : out || lit ? FAR : 600,
+        bottom: 1e9,
+      },
+      far = new Map([[panorama, 9e7]])
+    panorama.visible = whole
+    ;[...parts, ...hills].forEach((m, i) => {
+      const { center, radius } = m.geometry.boundingSphere,
+        d = Math.max(0, here.distanceTo(center) - radius)
+      m.visible = i < parts.length ? d < reach[m.of] : d < reach.hills && d >= m.from && d < m.to
+      far.set(m, m.of === 'bottom' ? 1e8 : d)
+    })
     scene.children.sort((a, b) => (far.get(a) ?? (a === skyMesh ? 1e9 : -1)) - (far.get(b) ?? (b === skyMesh ? 1e9 : -1)))
   }
   // What o'clock it is, seen from outside: where the sun is, what the sky looks like, and how much of it gets to you.
@@ -230,6 +247,17 @@ export async function start(canvas, opt = {}) {
       // the seats are behind you until you turn round far enough
       back.visible = Math.abs(sim.op.ay) + Math.atan(rec.view(sim.fov)[0]) > 1.2 || Math.abs(sim.op.ap) > 0.3
       for (const [mesh, slot] of close) mesh.visible = dyn[(slot * 8 + 7) * 4] !== NOBODY
+      // and whoever the arms belong to only if some of them is in the picture
+      if (sim.cur) {
+        const [ay, ap, ar, x, y, z] = sim.cur.a,
+          [tx, ty] = rec.view(sim.fov)
+        turned.makeRotationFromEuler(lean.set(ap, -ay, ar, 'YXZ')).extractBasis(...axes)
+        const whole = arms.sits.some(([a, b, c]) => {
+          const [u, v, w] = axes.map((q) => q.x * (a - x) + q.y * (b - y) + q.z * (c - z))
+          return w < 0.15 && Math.abs(u) < 0.2 - 1.15 * tx * w && Math.abs(v) < 0.2 - 1.15 * ty * w
+        })
+        arms.show(whole, rec.H / (1.2 * ty))
+      }
       for (const name in far) far[name].count = sim.plain[name]
       // (people are drawn at the very start as well, far below the road, so that the graphics card knows them before you arrive)
       folk.visible = sim.yard.here || learn > 0
