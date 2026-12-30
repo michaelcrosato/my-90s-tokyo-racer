@@ -19,7 +19,7 @@ import { Can } from './can.js'
 
 export async function start(canvas, opt = {}) {
   const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false }),
-    ready = renderer.init(), // the graphics card takes a moment to answer, and in the meantime the driver gets his hands
+    ready = renderer.init(), // the graphics card takes a moment to answer, and in the meantime the driver gets a pair of hands
     arms = new Arms()
   await ready
   if (!renderer.backend.isWebGPUBackend) throw new Error('no-webgpu')

@@ -351,7 +351,7 @@ export class Arms {
     if (!this.k) this.what = null
     this.late = Math.max(0, this.late - dt / 0.26)
     if (this.what === 'lever' && this.k >= 1) {
-      // the lever only moves once somebody has it in his hand
+      // the lever only moves once there is a hand on it
       if (this.stay < STAY - 0.05) this.gear = gear
       this.stay = Math.max(0, this.stay - dt)
     }

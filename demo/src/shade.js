@@ -682,7 +682,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
     },
     cabin = ours('cabin'),
     paper = ours('paper')
-  // the driver's arms and the wheel in his hands: arms.js says how they lie, limbs.js what that means for every point of them
+  // the driver's arms, and the wheel they hold: arms.js says how they lie, limbs.js what that means for every point of them
   const limbs = base(),
     limb = (what) =>
       limbFn({
