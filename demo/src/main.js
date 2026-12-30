@@ -4,7 +4,7 @@ import { makeAtlas } from './atlas.js'
 import { makeWorld } from './world.js'
 import { makeShading, noiseTexture } from './shade.js'
 import { coupe, sedan, truck } from './cars.js'
-import { cabin, steering, HUB, TILT, RIM } from './cabin.js'
+import { cabin } from './cabin.js'
 import { Arms } from './arms.js'
 import { Panel } from './panel.js'
 import { Papers } from './papers.js'
@@ -33,6 +33,7 @@ export async function start(canvas, opt = {}) {
   dynTex.needsUpdate = true
   const panel = new Panel(),
     papers = new Papers(net),
+    arms = new Arms(),
     sh = makeShading({
       lampTex: world.lampTex,
       cellTex: world.cellTex,
@@ -42,6 +43,7 @@ export async function start(canvas, opt = {}) {
       noiseTex: noiseTexture(),
       panelTex: panel.sheet,
       paperTex: papers.sheet,
+      limbTex: arms.tex,
     }),
     scene = new THREE.Scene(),
     add = (g, m, o = {}) => {
@@ -52,40 +54,14 @@ export async function start(canvas, opt = {}) {
       return q
     }
   // the cabin is drawn first, so it hides what lies behind it before that costs anything
-  const [cab, rear] = cabin(),
-    st = steering(),
-    wheelGeo = st,
-    wheelBase = { p: st.attributes.position.array.slice(), n: st.attributes.normal.array.slice() }
+  const [cab, rear] = cabin()
   add(panel.geo, sh.cabin, { frustumCulled: false })
   add(cab, sh.cabin, { frustumCulled: false })
   const back = add(rear, sh.cabin, { frustumCulled: false })
-  add(wheelGeo, sh.cabin, { frustumCulled: false })
-  const arms = new Arms(HUB, TILT, RIM)
-  add(arms.geo, sh.cabin, { frustumCulled: false })
+  add(arms.geo, sh.limbs, { frustumCulled: false })
   const sheet = add(papers.geo, sh.paper, { frustumCulled: false }),
     tape = [add(papers.tape.body, sh.cabin, { frustumCulled: false }), add(papers.tape.face, sh.paper, { frustumCulled: false })],
     closed = Object.entries(papers.cover).map(([name, g]) => [name, add(g, sh.paper, { frustumCulled: false })])
-  const turnWheel = (a) => {
-    const ca = Math.cos(a),
-      sa = Math.sin(a),
-      ct = Math.cos(TILT),
-      stt = Math.sin(TILT),
-      P = wheelGeo.attributes.position,
-      N = wheelGeo.attributes.normal,
-      f = (src, dst, off) => {
-        for (let i = 0; i < src.length; i += 3) {
-          const x = src[i] * ca - src[i + 1] * sa,
-            y = src[i] * sa + src[i + 1] * ca,
-            z = src[i + 2]
-          dst[i] = x + (off ? HUB[0] : 0)
-          dst[i + 1] = y * ct - z * -stt + (off ? HUB[1] : 0)
-          dst[i + 2] = -y * stt + z * ct + (off ? HUB[2] : 0)
-        }
-      }
-    f(wheelBase.p, P.array, true)
-    f(wheelBase.n, N.array, false)
-    P.needsUpdate = N.needsUpdate = true
-  }
   // the plain models of a kind are drawn together, the detailed ones each by itself, and only while there is somebody for it
   const close = [],
     far = {}
@@ -193,7 +169,6 @@ export async function start(canvas, opt = {}) {
       if (shutter.visible) flicker(sim.t)
       can.step(dt)
       panel.step(dt, sh.u.glow.array)
-      turnWheel(-sim.steer * 0.62)
       const said = papers.step(dt)
       if (said) sim.events.push(said)
       // whatever somebody has taken isn't on the dashboard any more. (At the very start the sheet is drawn too small to be seen, so that
@@ -202,8 +177,13 @@ export async function start(canvas, opt = {}) {
       for (const m of tape) m.visible = papers.tape.seen
       for (const [name, m] of closed) m.visible = papers.gone || papers.kind !== name
       // the tape is in the driver's hand until it is in its slot again, whatever else goes on
-      const { at, twist, near, from, point } = sim.reach || {}
-      arms.step(dt, -sim.steer * 0.62, at, twist, near, from, point, papers.tape.seen ? papers.tape.hand : null)
+      arms.step(dt, -sim.steer * 0.62, {
+        reach: sim.reach,
+        tape: papers.tape.seen ? papers.tape.hand : null,
+        gear: sim.drive.auto ? null : sim.drive.gear,
+        lever: panel.parts.gears.w,
+      })
+      panel.gear(arms.gear)
       sim.bones = papers.gone ? null : arms.bones
       // the seats are behind you until you turn round far enough
       back.visible = Math.abs(sim.op.ay) + Math.atan(rec.view(sim.fov)[0]) > 1.2 || Math.abs(sim.op.ap) > 0.3
@@ -219,7 +199,7 @@ export async function start(canvas, opt = {}) {
       rec.shoot(sim, dt, open)
     },
     show = () => rec.show(canvas.width, canvas.height)
-  const D = { renderer, scene, net, world, sim, rec, sh, panel, papers, roll, rain }
+  const D = { renderer, scene, net, world, sim, rec, sh, panel, papers, arms, roll, rain }
   D.night = new Night(D)
   return Object.assign(D, { advance, shoot, show, size, stamp, clock })
 }

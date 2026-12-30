@@ -68,7 +68,7 @@ for (const t of Object.values(THINGS)) {
 THINGS.key.hold = [KEY[0], KEY[1], KEY[2] + 0.03]
 THINGS.gears.hold = [0.004, 0.712, -0.214]
 THINGS.gears.from = [0.1, 0.06, 0.13]
-THINGS.key.from = [0.1, -0.08, 0.16]
+THINGS.key.from = [-0.055, -0.07, 0.16] // round the left side of the wheel
 // one takes them by the edge
 for (const n of ['book', 'map']) {
   const { p, size } = TRAY[n]
@@ -768,6 +768,11 @@ export class Panel {
       name,
       N.map((v) => -v * a),
     )
+  }
+  // the lever stands in its gate, and in third, fourth or reverse while you change gear yourself; g is null if the gearbox does it
+  gear(g) {
+    const w = g === null ? [0, 0, 0.12] : [g < 0 ? 0.16 : g % 2 ? -0.13 : 0.13, 0, -0.1 - (g < 3 ? -0.05 : g < 5 ? 0 : 0.06)]
+    this.put('gears', w, undefined, 18)
   }
   rock(name, on) {
     this.put(name, [on ? 0.14 : -0.14, 0, 0], undefined, 22)

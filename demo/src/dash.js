@@ -161,15 +161,6 @@ export class Dash {
       button: this.hooks.button('ok'),
       laps: D.sim.laps.board,
     })
-    const a = D.sim.drive
-    // the lever stands in its gate, and in third, fourth or reverse while you change gear yourself
-    const g = a.gear
-    D.panel.put(
-      'gears',
-      a.auto ? [0, 0, 0.12] : [g < 0 ? 0.16 : g % 2 ? -0.13 : 0.13, 0, -0.1 - (g < 3 ? -0.05 : g < 5 ? 0 : 0.06)],
-      undefined,
-      18,
-    )
   }
 
   // how far a dial has been turned, in degrees
@@ -589,7 +580,8 @@ export class Dash {
             ? this.angle(n) * 0.0065
             : 0,
         near: key || this.busy ? 1 : 0,
-        point: 0,
+        // a dial is taken between finger and thumb, a switch is pressed
+        point: q.turn === undefined && !q.from ? 1 : 0,
       }
     } else sim.reach = null
 

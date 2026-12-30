@@ -1,397 +1,472 @@
 import * as THREE from 'three/webgpu'
+import { skin, carry, FINGERS, FORE, UPPER, add, sub, dot, cross, unit, long } from './hands.js'
+import { RIMS, LEVER as KNOB_HOLD, POSES } from './holds.js'
 import { Geo } from './world.js'
-import { range, loft, lerp } from './shapes.js'
+import { wheel, HUB, TILT, RIM, SPOKES, STICK } from './wheel.js'
+import { WIDE, HIGH, KNIT, FAR } from './limbs.js'
+import { Grips } from './gecam/hands.js'
 
-// The driver's arms. Both hands lie on the wheel and go round with it. When something on the dashboard is to be used, the left one
-// goes there: it is what shows you which dial you have, and it turns it. A hand is made once, in four poses, and each corner knows
-// all of them: holding a rim, taking something between finger and thumb, pointing at a place on the map, and holding a cassette out.
+// The driver's arms, and the wheel they turn. The hands hold the rim and go round with it, one after the other takes a new hold when it has
+// carried them too far, and in a car with a gear lever the left one changes gear. When something on the dashboard is to be used, the left
+// one goes there: it is what shows you which dial you have, and it turns it.
 //
-// A hand's own space: x across it, towards the thumb of a left hand; y from the wrist to the finger tips; z out of its back.
-const unit = (a) => {
-    const l = Math.hypot(...a) || 1
-    return a.map((v) => v / l)
+// Nothing of it is moved here, only said: how far each joint is bent goes into a small table, and the graphics card does the rest (limbs.js).
+//
+// Everything is thought for a left arm. The right one is a left arm in a mirror that stands in the middle of the driver.
+const RAD = Math.PI / 180,
+  clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
+  lerp = (a, b, t) => a + (b - a) * t,
+  ease = (x) => {
+    const t = clamp(x, 0, 1)
+    return t * t * (3 - 2 * t)
   },
-  add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k],
-  sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
-  dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
-  cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
-  rad = Math.PI / 180
-const GLOVE = [0.034, 0.024, 0.017],
-  SLEEVE = [0.024, 0.026, 0.035],
-  LEATHER = 54
-
-// rings round a line, each across the way it runs. r: how thick, at each point; flat: how much thinner it is across z
-const along = (P, r, n, flat = 1) => {
-  let up = [0, 0, 1]
-  return P.map((p, i) => {
-    const t = unit(sub(P[Math.min(P.length - 1, i + 1)], P[Math.max(0, i - 1)])),
-      a = unit(cross(up, t)),
-      b = cross(t, a)
-    up = b
-    return range(n, (k) => {
-      const q = k * Math.PI * 2
-      return [0, 1, 2].map((m) => p[m] + a[m] * Math.cos(q) * r[i] + b[m] * Math.sin(q) * r[i] * flat)
-    })
-  })
-}
-// four fingers: where each begins, how long its three bones are, how thick it is
-const FINGERS = [
-    [0.0305, 0.088, [0.043, 0.027, 0.022], 0.0102],
-    [0.0105, 0.093, [0.047, 0.031, 0.023], 0.0106],
-    [-0.0105, 0.09, [0.044, 0.029, 0.022], 0.0102],
-    [-0.0298, 0.083, [0.034, 0.021, 0.019], 0.0092],
+  mix = (a, b, k) => a.map((v, i) => lerp(v, b[i], k)),
+  ct = Math.cos(TILT),
+  st = Math.sin(TILT)
+const HOME = 28, // where the hands rest, in degrees above a quarter to three
+  SHOULDER = [HUB[0] - 0.182, 0.892, 0.17],
+  POLES = [
+    [-0.42, -1, 0.12], // where an elbow hangs: down, and a little outwards. On the right there is a door
+    [-0.24, -1, 0.12],
   ],
-  // how far each joint is bent, in degrees, and how the thumb lies: its direction at the root, and how it bends on
-  POSES = {
-    grip: {
-      bend: [
-        [62, 74, 48],
-        [64, 76, 50],
-        [66, 77, 50],
-        [68, 76, 50],
-      ],
-      splay: [3, 0, -2, -4],
-      thumb: [
-        [0.8, 0.5, -0.33],
-        [0.93, 0.36, -0.1],
-      ],
-    },
-    pinch: {
-      bend: [
-        [30, 38, 22],
-        [44, 48, 28],
-        [54, 56, 34],
-        [62, 60, 38],
-      ],
-      splay: [-4, -1, 2, 4],
-      thumb: [
-        [0.3, 0.84, -0.46],
-        [0.06, 0.93, -0.36],
-      ],
-    },
-    point: {
-      bend: [
-        [10, 14, 8],
-        [74, 88, 50],
-        [80, 90, 50],
-        [84, 88, 50],
-      ],
-      splay: [1, 0, -2, -4],
-      thumb: [
-        [0.62, 0.6, -0.5],
-        [-0.42, 0.72, -0.55],
-      ],
-    },
-    // flat on its fingers, the thumb over its edge
-    hold: {
-      bend: [
-        [5, 8, 7],
-        [4, 8, 7],
-        [5, 9, 8],
-        [7, 12, 9],
-      ],
-      splay: [3, 1, -1, -4],
-      thumb: [
-        [0.3, 0.72, -0.63],
-        [-0.12, 0.98, -0.02],
-      ],
-    },
-  }
-const hand = (pose) => {
-  const g = new Geo(),
-    o = { col: GLOVE, wrap: true },
-    tips = {}
-  // the back and the ball of the hand
-  const S = [
-    // y, half as wide, half as thick, and how far its middle lies to the side
-    [-0.05, 0.0305, 0.0265, 0],
-    [-0.044, 0.0325, 0.0285, 0],
-    [-0.012, 0.0318, 0.0262, 0],
-    [0.0, 0.0292, 0.0212, 0.0],
-    [0.02, 0.0345, 0.0202, 0.003],
-    [0.045, 0.0405, 0.0188, 0.003],
-    [0.07, 0.042, 0.0165, 0.001],
-    [0.088, 0.041, 0.0135, 0],
-    [0.098, 0.037, 0.009, 0],
-    [0.101, 0.02, 0.003, 0],
-  ]
-  loft(
-    g,
-    S.map(([y, w, h, x]) =>
-      range(16, (k) => {
-        const q = k * Math.PI * 2,
-          c = Math.cos(q),
-          s = Math.sin(q)
-        return [x + Math.sign(c) * Math.abs(c) ** 0.8 * w, y - 0.006 * c * c * (y > 0.08 ? 1 : 0), Math.sign(s) * Math.abs(s) ** 0.8 * h]
-      }),
-    ),
-    LEATHER,
-    o,
-  )
-  const digit = (P, r) => {
-    // rounded off at its tip
-    const n = P.length,
-      end = P[n - 1],
-      d = unit(sub(end, P[n - 2])),
-      line = [...P, add(end, d, r[n - 1] * 0.6), add(end, d, r[n - 1] * 0.92), add(end, d, r[n - 1])],
-      thick = [...r, r[n - 1] * 0.8, r[n - 1] * 0.42, r[n - 1] * 0.03]
-    loft(g, along(line, thick, 9), LEATHER, o)
-    return add(end, d, r[n - 1])
-  }
-  FINGERS.forEach(([x, y, bones, r], i) => {
-    let p = [x, y - 0.012, -0.002],
-      a = 0
-    const P = [p],
-      R = [r * 0.98],
-      s = pose.splay[i] * rad
-    bones.forEach((l, k) => {
-      const from = a
-      a += pose.bend[i][k] * rad
-      const len = l + (k ? 0 : 0.012)
-      // each joint is a short curve, not a corner
-      for (let q = 1; q <= 4; q++) {
-        const b = lerp(from, a, Math.min(1, q / 2.2)),
-          d = [Math.sin(s) * Math.cos(b), Math.cos(s) * Math.cos(b), -Math.sin(b)]
-        p = add(p, d, len / 4)
-        P.push(p)
-        R.push(r * (1 - 0.055 * (k + q / 4)) * (q === 4 && k < 2 ? 1.05 : 1))
-      }
-    })
-    tips[i] = digit(P, R)
-  })
-  {
-    let p = [0.019, 0.016, -0.007]
-    const P = [p],
-      R = [0.0155],
-      [a, b] = pose.thumb.map(unit)
-    for (let q = 1; q <= 10; q++) {
-      const w = Math.min(1, Math.max(0, (q - 3) / 5)),
-        d = unit(a.map((v, m) => lerp(v, b[m], w)))
-      p = add(p, d, 0.0088)
-      P.push(p)
-      R.push(lerp(0.0148, 0.0102, q / 10) * (q === 6 ? 1.05 : 1))
-    }
-    tips.thumb = digit(P, R)
-  }
-  return { g, tips }
-}
-const GRIP = hand(POSES.grip),
-  PINCH = hand(POSES.pinch),
-  POINT = hand(POSES.point),
-  HOLD = hand(POSES.hold),
-  // between the tips of the thumb and the first finger
-  BITE = PINCH.tips[0].map((v, i) => (v + PINCH.tips.thumb[i]) / 2)
+  GO = 0.36, // seconds from the wheel to something on the dashboard
+  BACK = 0.42,
+  SHIFT = 0.26, // the same to the gear lever: that has to be quick
+  STAY = 0.3 // and how long it stays there
 
-const RINGS = 18,
-  ROUND = 12
-export class Arms {
-  // hub, tilt: where the wheel is and how it leans; rim: its radius
-  constructor(hub, tilt, rim) {
-    Object.assign(this, { hub, tilt, rim, k: 0, twist: 0, near: 0, finger: 0, flat: 0, bones: null })
-    const g = new Geo()
-    this.from = []
-    for (const s of [-1, 1]) {
-      this.from.push(g.z.length)
-      const { p, n, u, d, c, i, z } = GRIP.g,
-        base = g.z.length
-      g.p.push(...p)
-      g.n.push(...n)
-      g.u.push(...u)
-      g.d.push(...d)
-      g.c.push(...c)
-      g.z.push(...z.map(() => 0.85))
-      g.i.push(...i.map((v) => v + base))
-      // the sleeve: its shape is worked out every time it moves
-      loft(
-        g,
-        range(RINGS - 1, () => range(ROUND, (t) => [t, s, 0])),
-        LEATHER,
-        { col: SLEEVE, wrap: true },
-      )
-      for (let q = g.z.length - RINGS * (ROUND + 1); q < g.z.length; q++) g.z[q] = 0.85
+// ---------------------------------------------------------------- how a hand lies: its wrist, and its three directions
+const quat = ([, X, Y, Z]) => {
+    const m = [X[0], Y[0], Z[0], X[1], Y[1], Z[1], X[2], Y[2], Z[2]],
+      t = m[0] + m[4] + m[8]
+    let q
+    if (t > 0) {
+      const s = 0.5 / Math.sqrt(t + 1)
+      q = [(m[7] - m[5]) * s, (m[2] - m[6]) * s, (m[3] - m[1]) * s, 0.25 / s]
+    } else if (m[0] > m[4] && m[0] > m[8]) {
+      const s = 2 * Math.sqrt(1 + m[0] - m[4] - m[8])
+      q = [0.25 * s, (m[1] + m[3]) / s, (m[2] + m[6]) / s, (m[7] - m[5]) / s]
+    } else if (m[4] > m[8]) {
+      const s = 2 * Math.sqrt(1 + m[4] - m[0] - m[8])
+      q = [(m[1] + m[3]) / s, 0.25 * s, (m[5] + m[7]) / s, (m[2] - m[6]) / s]
+    } else {
+      const s = 2 * Math.sqrt(1 + m[8] - m[0] - m[4])
+      q = [(m[2] + m[6]) / s, (m[5] + m[7]) / s, 0.25 * s, (m[3] - m[1]) / s]
     }
-    this.n = GRIP.g.z.length
-    this.geo = g.build()
-    this.at = null // where the left hand last went
-    this.q = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()]
-    this.m = new THREE.Matrix4()
+    return q
+  },
+  axes = ([x, y, z, w]) => [
+    [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w)],
+    [2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w)],
+    [2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y)],
+  ],
+  slerp = (a, b, k) => {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
+    const s = d < 0 ? -1 : 1
+    d = Math.min(1, d * s)
+    const t = Math.acos(d),
+      [u, v] = t < 1e-4 ? [1 - k, k] : [Math.sin((1 - k) * t) / Math.sin(t), Math.sin(k * t) / Math.sin(t)],
+      q = a.map((x, i) => x * u + b[i] * v * s),
+      l = Math.hypot(...q)
+    return q.map((x) => x / l)
+  },
+  // a place of the hand, in the car
+  at = ([o, X, Y, Z], p) => [0, 1, 2].map((k) => o[k] + X[k] * p[0] + Y[k] * p[1] + Z[k] * p[2]),
+  // the hand that has this place of it there
+  laid = (p, [X, Y, Z], c) => [[0, 1, 2].map((k) => p[k] - X[k] * c[0] - Y[k] * c[1] - Z[k] * c[2]), X, Y, Z],
+  between = (A, B, k, turn = k) => [mix(A[0], B[0], k), ...axes(slerp(quat(A), quat(B), turn))]
+
+// ---------------------------------------------------------------- the rim
+const LEAN = ([x, y, z]) => [x, y * ct + z * st, z * ct - y * st] // from the wheel's space to the car's, for a direction
+// The left hand on it, a degrees above nine o'clock, `lift` metres off it: how it lies, and how it is closed. Between two of the places
+// that have been worked out (tools/holds.mjs) it is between both.
+const onRim = (a, lift = 0) => {
+    let i = 0
+    while (i < RIMS.length - 2 && a > RIMS[i + 1].at) i++
+    const [A, B] = [RIMS[i], RIMS[i + 1]],
+      k = clamp((a - A.at) / (B.at - A.at), 0, 1),
+      [X, Y, Z] = axes(slerp(A.q, B.q, k)),
+      // off it, that is where neither the palm nor the thumb is: outwards and towards the driver
+      off = unit(add(Z, [0.45, 0, 0.9])),
+      F = laid(add([-RIM, 0, 0], off, lift), [X, Y, Z], mix(A.c, B.c, k)),
+      c = Math.cos(a * RAD),
+      s = -Math.sin(a * RAD),
+      put = ([x, y, z]) => LEAN([x * c - y * s, x * s + y * c, z])
+    // How it leaves the rim: the same way. Low down, where it holds the rim like a fork, it can only be pulled out.
+    const fork = ease((-a - 4) / 30),
+      out = mix(off.map((v) => v * 0.035), add(Y.map((v) => v * -0.1), Z, 0.008), fork)
+    return [[add(HUB, put(F[0])), put(F[1]), put(F[2]), put(F[3])], mix(A.pose, B.pose, k), put(out), fork]
   }
-  // a hand on the rim: its wrist and its three axes, with the wheel turned by a
-  onRim(s, a) {
-    const q = Math.PI / 2 - s * 1.12 + a,
-      ct = Math.cos(this.tilt),
-      st = Math.sin(this.tilt),
-      // the wheel's own plane, leaned back
-      w = ([x, y, z]) => [x, y * ct + z * st, -y * st + z * ct],
-      out = w([Math.cos(q), Math.sin(q), 0]),
-      ahead = w([0, 0, -1]),
-      // the back of the hand looks outwards and a little at the driver
-      z = unit(add(out, ahead, -0.35)),
-      y = unit(
-        sub(
-          ahead,
-          z.map((v) => v * dot(ahead, z)),
-        ),
-      ),
-      x = cross(y, z),
-      c = add(this.hub, out, this.rim)
-    return [add(add(c, y, -0.082), z, 0.029), x, y, z]
+
+// ---------------------------------------------------------------- the arm behind a hand
+// Shoulder, elbow and wrist. The elbow hangs where it is comfortable, the forearm turns with the hand as the two bones in it do, and what is
+// left over the wrist has to bend. An arm that is too short leans forward first, with its shoulder.
+const reach = (F, breath = 0, side = 0) => {
+  const [o, X, Y, Z] = F,
+    most = (UPPER + FORE) * 0.985
+  let S = add(SHOULDER, [0, 0.0016, 0.0007], breath),
+    to = sub(o, S),
+    far = long(to)
+  const lean = clamp(far - 0.4, 0, 0.1) * 0.35 + clamp(far - most, 0, 0.12)
+  if (lean > 0) {
+    S = add(S, to, lean / far)
+    to = sub(o, S)
+    far = long(to)
+  }
+  const grow = Math.max(1, far / most),
+    a = UPPER * grow,
+    b = FORE * grow,
+    u = to.map((v) => v / far),
+    x = (a * a - b * b + far * far) / (2 * far),
+    h = Math.sqrt(Math.max(0, a * a - x * x)),
+    hangs = (down) => add(add(S, u, x), unit(add(down, u, -dot(down, u))), h)
+  // It hangs, unless there is the tunnel between the seats, or on the other side the armrest of the door: there it has to be lifted.
+  const low = side ? 0.66 : 0.63,
+    pole = POLES[side]
+  let E = hangs(pole)
+  for (let n = 0, up = 0; n < 4; n++) {
+    const lack = low - (low - 0.5) * ease((E[0] - 0.1) / 0.08) - E[1]
+    if (lack <= 0) break
+    up += lack * 9
+    E = hangs(add(pole, [0, 1, 0], up))
+  }
+  const along = unit(sub(o, E)),
+    up = unit(sub(S, E)),
+    crook = unit(add(up, along, -dot(up, along))),
+    // the wrist: what turns the hand's own length into the forearm's
+    n = cross(Y, along),
+    sin = long(n),
+    bend = Math.atan2(sin, dot(Y, along)),
+    axis = sin > 1e-6 ? n.map((v) => v / sin) : [0, 0, 1],
+    wrist = [dot(axis, X), dot(axis, Y), dot(axis, Z)].map((v) => v * bend),
+    // across the forearm at the wrist, towards the thumb
+    X1 = turned(X, axis, bend),
+    Z1 = cross(X1, along)
+  return { S, E, along, crook, wrist, bend, X1, twist: Math.atan2(dot(crook, Z1), dot(crook, X1)), bent: Math.acos(clamp(-dot(up, along), -1, 1)), grow }
+}
+const turned = (v, u, a) => {
+  const c = Math.cos(a),
+    s = Math.sin(a),
+    d = dot(u, v) * (1 - c),
+    w = cross(u, v)
+  return v.map((x, i) => x * c + w[i] * s + u[i] * d)
+}
+// How uncomfortable a wrist is, 1 where it hurts. It bends far up and down, and hardly to the sides.
+const strain = ({ wrist }) => (wrist[0] / (58 * RAD)) ** 2 + (wrist[2] / (24 * RAD)) ** 2
+
+// Where a hand is thick, for whoever has to know what it bumps into: which finger, which of its joints, and how thick it is there. And where
+// there is no finger: a place of the hand.
+const PROBES = [0, 1, 2, 3].flatMap((i) => [1, 2, 3].map((k) => [i, FINGERS[i].J[k], FINGERS[i].thick[k] + 0.001])).concat(
+    [1, 2, 3].map((k) => [4, FINGERS[4].J[k], FINGERS[4].thick[k] + 0.001]),
+    [0, 1, 2, 3].map((i) => [-1, FINGERS[i].J[0], 0.0125]),
+    [
+      [-1, [0.026, 0.045, -0.009], 0.017],
+      [-1, [-0.025, 0.04, -0.006], 0.016],
+      [-1, [0, 0.004, -0.002], 0.024],
+    ],
+  ),
+  // how far it is from the rim
+  clearOf = ([o, X, Y, Z], places, off) => {
+    let d = 9
+    for (const [p, r] of places) {
+      const x = o[0] + X[0] * p[0] + Y[0] * p[1] + Z[0] * p[2] + PAST[0] * off - HUB[0],
+        y0 = o[1] + X[1] * p[0] + Y[1] * p[1] + Z[1] * p[2] + PAST[1] * off - HUB[1],
+        z0 = o[2] + X[2] * p[0] + Y[2] * p[1] + Z[2] * p[2] + PAST[2] * off - HUB[2],
+        y = y0 * ct - z0 * st,
+        z = y0 * st + z0 * ct
+      d = Math.min(d, Math.hypot(Math.hypot(x, y) - RIM, z) - r - 0.0147)
+    }
+    return d
+  },
+  PAST = unit([-0.82, 0.16, 0.55]) // the way round the left side of the wheel
+// On its way a hand keeps so far off the rim, whatever else it does.
+const past = (F, pose, keep) => {
+  if (keep < -0.03) return 0
+  const places = PROBES.map(([i, p, r]) => [i < 0 ? p : carry(p.slice(), i, 1, 1, 1, pose), r]),
+    // the forearm as well
+    arm = reach(F),
+    back = [0.05, 0.1, 0.15, 0.2].map((l) => [[1, 2, 3].map((k) => -l * dot(arm.along, F[k])), 0.034 + l * 0.09])
+  places.push(...back)
+  let off = 0
+  for (let n = 0; n < 9; n++) {
+    const d = clearOf(F, places, off)
+    if (d >= keep - 0.0002) break
+    off += (keep - d) * 1.25
+  }
+  return off
+}
+
+// A hand that holds something at p gives way until its wrist is comfortable: it turns round what it holds.
+const give = (F, p) => {
+  const more = (v, most) => v - clamp(v, -most, most)
+  for (let n = 0; n < 3; n++) {
+    const { wrist } = reach(F),
+      [o, X, Y, Z] = F,
+      v = [0, 1, 2].map((k) => X[k] * more(wrist[0], 30 * RAD) + Z[k] * more(wrist[2], 12 * RAD)),
+      a = long(v)
+    if (a < 0.002) break
+    const u = v.map((x) => x / a),
+      t = (q) => turned(q, u, a * 0.85)
+    F = [add(p, t(sub(o, p))), t(X), t(Y), t(Z)]
+  }
+  return F
+}
+
+// ---------------------------------------------------------------- other things a hand does
+// The tips of thumb and first finger, and what lies between them, in each pose.
+const tipOf = (pose, i = 0) => {
+    const { J, dir, dirs, thick } = FINGERS[i]
+    return carry(add(J[3], dirs ? dirs[2] : dir, thick[3] * (i ? 0.4 : 0.6)), i, 1, 1, 1, pose)
+  },
+  BITE = mix(tipOf(POSES.pinch), tipOf(POSES.pinch, 4), 0.5),
+  TIP = tipOf(POSES.point),
+  KNUCKLE = [0.026, 0.084, 0],
+  OPEN = POSES.rest.map((v, i) => (i < 16 && i % 4 < 3 ? v * 0.42 : v * 0.7)),
+  // The fingers let go. The thumb stays where it is: it lies along the rim, and would only relax right through it.
+  // flat: 1 if they have to be quite straight.
+  opened = (pose, k, flat = 0) => pose.map((v, i) => (i < 16 ? lerp(v, OPEN[i] * (i % 4 < 3 ? 1 - flat : 1), k) : v)),
+  // the knob, turned with its lever by w (an axis, as long as the angle)
+  knobAt = (w) => {
+    const a = Math.hypot(...w),
+      d = sub(STICK.knob, STICK.foot)
+    return add(STICK.foot, a > 1e-6 ? turned(d, unit(w), a) : d)
+  }
+const onKnob = (() => {
+  // turned about the lever to where the wrist is straight
+  let best = axes(KNOB_HOLD.q),
+    least = 1e9
+  for (let y = -50; y <= 60; y += 5) {
+    const X = axes(KNOB_HOLD.q).map((v) => turned(v, [0, 1, 0], y * RAD)),
+      c = strain(reach(laid(STICK.knob, X, KNOB_HOLD.c))) + (y / 160) ** 2
+    if (c < least) [least, best] = [c, X]
+  }
+  return (w, lift) => laid(knobAt(w), best, add(KNOB_HOLD.c, [0, 0, -lift]))
+})()
+
+const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-5)
+
+export class Arms {
+  constructor() {
+    this.table = new Float32Array(WIDE * HIGH * 4)
+    this.tex = new THREE.DataTexture(this.table, WIDE, HIGH, THREE.RGBAFormat, THREE.FloatType)
+    this.tex.needsUpdate = true
+    this.geo = body()
+    this.grips = new Grips(
+      RIM,
+      HOME,
+      SPOKES.map((a) => a / RAD),
+    )
+    // k: how far the left hand is on its way from the wheel to something else; twist, near, point: as `step` gets them, only smoother
+    Object.assign(this, { k: 0, twist: 0, near: 0, point: 0, late: 0, stay: 0, off: 0, bones: null, gear: null, went: null, turn: 0, t: 0 })
+    this.fidget = { seed: 7, next: 6, side: 0, t: 9 }
+    this.step(0, 0)
   }
   // The left hand at a thing, finger and thumb on it. It comes from the driver's side and from below, or it would hide what it holds.
   atThing(p, twist, off) {
     const y = unit(this.way.map((v) => -v)),
-      top = [0.45, 1, 0.35],
-      up = unit(
-        sub(
-          top,
-          y.map((v) => v * dot(top, y)),
-        ),
-      ),
-      side = cross(y, up),
-      z = up.map((v, i) => v * Math.cos(twist) + side[i] * Math.sin(twist)),
-      x = cross(y, z),
-      tip = BITE.map((v, i) => lerp(v, POINT.tips[0][i], this.finger)),
-      o = [0, 1, 2].map((i) => p[i] - y[i] * off - x[i] * tip[0] - y[i] * tip[1] - z[i] * tip[2])
-    return [o, x, y, z]
+      // Its back looks up. Round the left side of the wheel there is only room for a hand on edge, as one holds a key anyway.
+      top = mix([0.45, 1, 0.35], [-1, 0.42, 0.1], ease(-this.way[0] / 0.05)),
+      up = unit(add(top, y, -dot(top, y))),
+      z = turned(up, y, twist)
+    return give(laid(add(p, y, -off), [cross(y, z), y, z], mix(BITE, TIP, this.point)), p)
   }
-  // goal: null, or where the left hand should be; twist: how far it has turned what it holds; near: 1 touching, 0 just above it;
-  // point: 1 if it only points there; frame: instead of all that, exactly where its wrist is and which way it lies, with a cassette on it
-  step(dt, wheel, goal, twist = 0, near = 0, from = [0.13, -0.055, 0.16], point = 0, frame = null) {
-    const go = goal || frame ? 1 : 0
-    this.way = (this.way || from).map((v, i) => v + (from[i] - v) * Math.min(1, dt * 9))
-    this.k += (go - this.k) * Math.min(1, dt * 7)
-    if (Math.abs(go - this.k) < 0.002) this.k = go
-    if (goal) this.at = this.at && this.k > 0.05 ? this.at.map((v, i) => v + (goal[i] - v) * Math.min(1, dt * 9)) : goal.slice()
-    this.twist += (twist - this.twist) * Math.min(1, dt * 14)
-    this.near += (near - this.near) * Math.min(1, dt * 12)
-    if (goal) this.finger += (point - this.finger) * Math.min(1, dt * 11)
-    if (go) this.flat += ((frame ? 1 : 0) - this.flat) * Math.min(1, dt * 11)
-    // from something it holds to something it touches, or the other way, it takes a moment
-    if (go && !!frame !== !!this.held && this.k > 0.05) Object.assign(this, { was: this.last, late: 1 })
-    this.held = frame || (go ? null : this.held)
-    this.late = Math.max(0, (this.late || 0) - dt / 0.26)
-    const key = [
-      this.k,
-      wheel,
-      this.twist,
-      this.near,
-      this.finger,
-      this.flat,
-      this.late,
-      ...this.way,
-      ...(this.at || []),
-      ...(this.held?.flat() || []),
-    ]
-      .map((v) => v.toFixed(4))
-      .join()
-    if (key === this.key) return
-    this.key = key
-    for (const [i, s] of [-1, 1].entries()) {
-      let F = this.onRim(s, wheel),
-        k = 0
-      if (i === 0 && this.k > 0 && (this.at || this.held)) {
-        k = this.k * this.k * (3 - 2 * this.k)
-        let T = this.held || this.atThing(this.at, this.twist, 0.012 * (1 - this.near))
-        if (this.late && this.was) T = this.between(T, this.was, this.late * this.late * (3 - 2 * this.late), 0)
-        this.last = T
-        F = this.between(F, T, k, Math.sin(Math.PI * k) * 0.05)
+  // One moment later. wheel: how far it is turned, in radians, against the clock.
+  // reach: null, or where the left hand should be: { at, twist: how far it has turned what it holds, near: 1 touching it and 0 just above it,
+  // from: which way it comes, point: 1 if it only points there }; tape: instead of that, exactly where its wrist is and which way it lies,
+  // with a cassette on it; gear: the one the gearbox is in, or null when it changes by itself; lever: how the gear lever leans now.
+  step(dt, wheel, { reach: goal = null, tape = null, gear = null, lever = [0, 0, 0] } = {}) {
+    this.t += dt
+    // hands and eyes don't see a rim turn faster than this
+    this.turn += clamp(wheel - this.turn, -13 * dt, 13 * dt)
+    if (!dt) this.turn = wheel
+    // ---- does a gear have to be changed?
+    if (gear === null) this.gear = this.went = null
+    else {
+      if (this.went !== null && gear !== this.went) this.stay = STAY
+      else if (this.went === null) this.gear = gear
+      this.went = gear
+    }
+    const thing = tape ? 'tape' : goal ? 'thing' : null,
+      want = thing || (this.stay > 0 ? 'lever' : null)
+    // whoever has something else in that hand changes gear without anybody looking
+    if (thing) {
+      this.stay = 0
+      if (gear !== null) this.gear = gear
+    }
+    if (want && this.what && want !== this.what && this.k > 0.05) Object.assign(this, { was: this.last, late: 1 })
+    if (want) this.what = want
+    this.k = clamp(this.k + (want ? dt / (this.what === 'lever' ? SHIFT : GO) : -dt / (this.what === 'lever' ? SHIFT * 1.25 : BACK)), 0, 1)
+    if (!this.k) this.what = null
+    this.late = Math.max(0, this.late - dt / 0.26)
+    if (this.what === 'lever' && this.k >= 1) {
+      // the lever only moves once somebody has it in his hand
+      if (this.stay < STAY - 0.05) this.gear = gear
+      this.stay = Math.max(0, this.stay - dt)
+    }
+    // ---- what is reached for moves on smoothly
+    if (goal) {
+      const { at: p, twist = 0, near = 0, from = [0.13, -0.055, 0.16], point = 0 } = goal,
+        fresh = !this.at || this.k < 0.05,
+        go = (v, to, q) => (fresh ? to : v + (to - v) * Math.min(1, dt * q))
+      this.way = (fresh ? from : this.way).map((v, i) => go(v, from[i], 9))
+      this.at = (fresh ? p : this.at).map((v, i) => go(v, p[i], 9))
+      this.twist = go(this.twist, twist, 14)
+      this.near = go(this.near, near, 12)
+      this.point = go(this.point, point, 11)
+    }
+    if (tape) this.held = tape
+    // ---- the hands on the rim
+    this.idle(dt)
+    this.grips.step(this.turn, dt, [this.k, 0])
+    const T = this.table,
+      old = T.slice(),
+      breath = Math.sin(this.t * 1.55)
+    for (const side of [0, 1]) {
+      const { a, loose, lift, passing } = this.grips.where(side),
+        tap = this.fidget.side === side ? this.fidget : null
+      let [F, pose, out, fork] = onRim(a, lift)
+      pose = opened(pose, Math.max(loose, passing * 0.92))
+      if (tap && !loose) this.taps(pose, tap)
+      let k = 0
+      if (!side && !this.k) {
+        this.off *= Math.max(0, 1 - dt * 30)
+        F[0] = add(F[0], PAST, this.off)
       }
-      this.put(i, s, F, k)
-    }
-    this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = true
-  }
-  // from one place of a hand to another, k of the way
-  between(A, B, k, lift) {
-    const turn = ([, x, y, z], q) => q.setFromRotationMatrix(this.m.makeBasis(...[x, y, z].map((v) => new THREE.Vector3(...v)))),
-      [a, b, c] = this.q
-    turn(A, a)
-    turn(B, b)
-    c.slerpQuaternions(a, b, k)
-    const e = this.m.makeRotationFromQuaternion(c).elements
-    return [A[0].map((v, m) => lerp(v, B[0][m], k) + [0, 0.35, 1][m] * lift), [e[0], e[1], e[2]], [e[4], e[5], e[6]], [e[8], e[9], e[10]]]
-  }
-  put(i, s, [o, x, y, z], k) {
-    const P = this.geo.attributes.position.array,
-      N = this.geo.attributes.normal.array,
-      A = GRIP.g,
-      B = PINCH.g,
-      C = POINT.g,
-      H = HOLD.g,
-      f = this.finger,
-      l = this.flat,
-      // what it is on its way to
-      to2 = (q, v) => {
-        const a = B[q][v] + (C[q][v] - B[q][v]) * f
-        return a + (H[q][v] - a) * l
-      },
-      m = -s // the right hand is the left one in a mirror
-    let w = this.from[i] * 3
-    for (let v = 0; v < this.n * 3; v += 3, w += 3) {
-      const a = (A.p[v] + (to2('p', v) - A.p[v]) * k) * m,
-        b = A.p[v + 1] + (to2('p', v + 1) - A.p[v + 1]) * k,
-        c = A.p[v + 2] + (to2('p', v + 2) - A.p[v + 2]) * k,
-        d = (A.n[v] + (to2('n', v) - A.n[v]) * k) * m,
-        e = A.n[v + 1] + (to2('n', v + 1) - A.n[v + 1]) * k,
-        h = A.n[v + 2] + (to2('n', v + 2) - A.n[v + 2]) * k
-      for (let q = 0; q < 3; q++) {
-        P[w + q] = o[q] + x[q] * a + y[q] * b + z[q] * c
-        N[w + q] = x[q] * d + y[q] * e + z[q] * h
+      if (!side && this.k > 0) {
+        // The fingers open before the hand leaves the rim. It goes towards the driver and round the outside, and closes once it is there.
+        k = this.k
+        const [to, end] = this.target(lever),
+          off = [add(F[0], out, ease((k - 0.06) / (0.24 + 0.2 * fork))), F[1], F[2], F[3]],
+          s = ease((k - 0.1 - 0.12 * fork) / (0.9 - 0.12 * fork)),
+          bow = 6.75 * s * (1 - s) ** 2 * 0.055
+        F = k < 1 ? between(off, to, s, ease((k - 0.2) / 0.7)) : to
+        if (k < 1) F[0] = add(F[0], [-0.25, 0.35, 0.9], bow)
+        const thumb = ease((k - 0.25) / 0.55),
+          rest = ease((k - 0.55) / 0.42)
+        pose = opened(pose, ease(k / 0.22), 0.95 * fork).map((v, i) => lerp(v, end[i], i < 16 ? rest : thumb))
+        // and it keeps off the rim, without starting
+        this.off += (past(F, pose, 0.005 - 0.04 * (1 - ease(k / 0.3)) - 0.04 * ease((k - 0.86) / 0.14)) - this.off) * Math.min(1, dt * 45)
+        F[0] = add(F[0], PAST, this.off)
+        this.last = [F, pose]
+      }
+      const arm = reach(F, breath * (side ? 1 : 0.9), side)
+      this.write(side, F, pose, arm)
+      const holds = (1 - ease(k / 0.2)) * (1 - 0.8 * Math.max(loose, passing))
+      T.set([side ? a * RAD : Math.PI - a * RAD, holds, 0, 0], (4 * WIDE + 1 + side) * 4)
+      if (side) this.right = { F, arm }
+      else {
+        this.left = { F, arm }
+        // what throws a shadow on the paper: from the tip of the finger to the knuckle, the wrist and the elbow, and how thick it is there
+        this.bones =
+          k > 0.4 && this.what === 'thing'
+            ? [
+                [...at(F, tipOf(pose)), 0.0075],
+                [...at(F, KNUCKLE), 0.0115],
+                [...at(F, [0, -0.02, 0]), 0.034],
+                [...arm.E, 0.05],
+              ]
+            : null
       }
     }
-    // shoulder, elbow, wrist: the elbow hangs down and outwards
-    const S = [0.37 + s * 0.182, 0.892, 0.17],
-      W = add(o, y, -0.03),
-      l1 = 0.285,
-      l2 = 0.255,
-      to = sub(W, S),
-      far = Math.hypot(...to),
-      u = unit(to),
-      long = Math.max(1, (far / (l1 + l2)) * 1.002),
-      a1 = ((l1 * long) ** 2 - (l2 * long) ** 2 + far * far) / (2 * far),
-      h = Math.sqrt(Math.max(0, (l1 * long) ** 2 - a1 * a1)),
-      pole = [s * 0.62, -1, 0.25],
-      side = unit(
-        sub(
-          pole,
-          u.map((v) => v * dot(pole, u)),
-        ),
-      ),
-      E = add(add(S, u, a1), side, h),
-      line = range(RINGS - 1, (t) => {
-        // one curve through the elbow
-        const q = t * 2,
-          a = q < 1 ? [S, E, q] : [E, W, q - 1],
-          p = a[0].map((v, c) => lerp(v, a[1][c], a[2])),
-          round = Math.exp(-(((t - 0.5) / 0.13) ** 2)) * 0.32
-        return p.map((v, c) => lerp(v, (S[c] + W[c]) / 2 + (E[c] - (S[c] + W[c]) / 2) * 0.82, round))
-      }),
-      R = range(RINGS - 1, (t, j) => {
-        const fold = 1 + 0.045 * Math.sin(t * 46 + s) * Math.exp(-(((t - 0.52) / 0.2) ** 2)) + 0.02 * Math.sin(t * 90)
-        return (t < 0.5 ? lerp(0.066, 0.052, t * 2) : lerp(0.052, 0.0335, (t - 0.5) * 2)) * fold * (j === RINGS - 1 ? 0.95 : 1)
-      }),
-      rings = along(line, R, ROUND)
-    // what throws a shadow on the paper: from the tip of the finger to the knuckle, the wrist and the elbow, and how thick it is there
-    if (i === 0) {
-      const at = (q) => [0, 1, 2].map((c) => o[c] + x[c] * q[0] + y[c] * q[1] + z[c] * q[2])
-      this.bones =
-        k > 0.4 && l < 0.5
-          ? [
-              [...at(POINT.tips[0]), 0.0075],
-              [...at([0.026, 0.082, 0]), 0.0115],
-              [...at([0, -0.02, 0]), 0.034],
-              [...E, 0.05],
-            ]
-          : null
-    }
-    w = (this.from[i] + this.n) * 3
-    rings.forEach((ring, j) =>
-      ring.forEach((p) => {
-        for (let q = 0; q < 3; q++) {
-          P[w + q] = p[q]
-          N[w + q] = (p[q] - line[j][q]) / R[j]
-        }
-        w += 3
-      }),
-    )
+    T[4 * WIDE * 4] = this.turn
+    if (!same(old, T)) this.tex.needsUpdate = true
   }
+  // where the left hand is on its way to, and how it is closed there
+  target(lever) {
+    let F, pose
+    if (this.what === 'tape') [F, pose] = [this.held, POSES.hold]
+    else if (this.what === 'lever') [F, pose] = [onKnob(lever, 0.012 * (1 - ease((this.k - 0.8) / 0.2))), KNOB_HOLD.pose]
+    else {
+      const knob = long(sub(this.at, STICK.knob)) < 0.03
+      F = knob ? onKnob(lever, 0.012 * (1 - this.near)) : this.atThing(this.at, this.twist, 0.012 * (1 - this.near))
+      pose = knob ? KNOB_HOLD.pose : mix(POSES.pinch, POSES.point, this.point)
+    }
+    if (this.late && this.was) {
+      const k = ease(this.late)
+      F = between(F, this.was[0], k)
+      pose = mix(pose, this.was[1], k)
+    }
+    return [F, pose]
+  }
+  // Nobody holds on to a wheel without moving at all. Every now and then, on a straight, a finger taps on it or a hand takes a new hold.
+  idle(dt) {
+    const f = this.fidget,
+      calm = Math.abs(this.turn) < 0.2 && Math.abs(this.grips.speed) < 25
+    f.t += dt
+    if ((f.next -= calm ? dt : 0) > 0) return
+    const dice = () => (f.seed = (f.seed * 16807) % 2147483647) / 2147483647
+    f.next = 7 + 15 * dice()
+    f.side = dice() < 0.5 ? 0 : 1
+    if (dice() < 0.5) Object.assign(f, { t: 0, kind: dice() < 0.6 ? 'taps' : 'wave' })
+    else if (this.grips.one.every((o) => o.u >= 1) && !this.k) this.grips.move(f.side, HOME + (dice() - 0.5) * 16, this.turn, 0.5)
+  }
+  taps(pose, { t, kind }) {
+    const up = (i, a) => {
+      pose[i * 4] -= 0.3 * a
+      pose[i * 4 + 1] -= 0.55 * a
+      pose[i * 4 + 2] -= 0.25 * a
+    }
+    if (kind === 'taps' && t < 1.1) for (let n = 0; n < 3; n++) up(0, ease((t - n * 0.34) / 0.12) * (1 - ease((t - n * 0.34 - 0.13) / 0.09)))
+    if (kind === 'wave' && t < 1.4) for (let i = 0; i < 4; i++) up(3 - i, 0.8 * ease((t - i * 0.12) / 0.18) * (1 - ease((t - i * 0.12 - 0.3) / 0.25)))
+  }
+  write(side, [o, X, Y, Z], pose, arm) {
+    const T = this.table,
+      put = (c, r, v, w = 0) => T.set([v[0], v[1], v[2], w], ((side * 2 + r) * WIDE + c) * 4)
+    put(0, 0, o)
+    put(1, 0, X)
+    put(2, 0, Y)
+    put(3, 0, Z)
+    for (let i = 0; i < 4; i++) T.set(pose.slice(i * 4, i * 4 + 4), (side * 2 * WIDE + 4 + i) * 4)
+    put(0, 1, pose.slice(16, 19), pose[19])
+    put(1, 1, [pose[20], 0, 0])
+    put(2, 1, arm.wrist)
+    put(3, 1, arm.along, arm.twist)
+    put(4, 1, arm.crook, arm.bent)
+    // the further it reaches the more of the wrist looks out of the sleeve
+    put(5, 1, arm.X1, 0.027 + 0.02 * ease((1.5 - arm.bent) / 1.3))
+  }
+}
+
+// ---------------------------------------------------------------- all of it as one body
+function body() {
+  const g = wheel(new Geo()),
+    m = skin(),
+    n = g.z.length,
+    W = new Array(n * 4).fill(0),
+    B = new Array(n * 4).fill(0)
+  for (const side of [0, 1]) {
+    const from = g.z.length
+    for (let i = 0; i < m.count; i++) {
+      const p = [m.P[i * 3], m.P[i * 3 + 1], m.P[i * 3 + 2]]
+      g.p.push(...p)
+      g.c.push(...p)
+      g.n.push(m.N[i * 3], m.N[i * 3 + 1], m.N[i * 3 + 2])
+      g.u.push(0, 0)
+      g.d.push(80, 1 + side, m.who[i], 0)
+      g.z.push(m.A[i])
+    }
+    for (const v of m.W) W.push(v)
+    for (const v of m.B) B.push(v)
+    for (const v of m.I) g.i.push(v + from)
+  }
+  // The sleeves: how far along and how far round is all a point of them knows. Finer where the cloth has much to do.
+  const rows = [-0.007, -0.003, 0, 0.0012, 0.003]
+  for (let q = 0.008; q < KNIT - 0.003; q += 0.006) rows.push(q)
+  rows.push(KNIT - 0.0015, KNIT)
+  for (let e = 0.0015; KNIT + e < FAR; e += e < 0.008 ? 0.0016 : e < 0.09 ? 0.0036 : e < 0.13 ? 0.006 : e < 0.31 ? 0.0052 : e < 0.46 ? 0.0085 : 0.006) rows.push(KNIT + e)
+  rows.push(FAR)
+  const ROUND = 56
+  for (const side of [0, 1])
+    rows.forEach((q, i) => {
+      for (let j = 0; j <= ROUND; j++) {
+        const v = (j / ROUND) * Math.PI * 2,
+          k = g.vert([0, 0, 0], [0, 1, 0], [q, v], [q < KNIT ? 83 : 82, 3 + side, 0, 0], [q, v, 0], 1)
+        W.push(0, 0, 0, 0)
+        B.push(0, 0, 0, 0)
+        if (i && j) g.i.push(k - ROUND - 2, k - ROUND - 1, k, k - ROUND - 2, k, k - 1)
+      }
+    })
+  const geo = g.build()
+  geo.setAttribute('bone', new THREE.Float32BufferAttribute(W, 4))
+  geo.setAttribute('kin', new THREE.Float32BufferAttribute(B, 4))
+  return geo
 }

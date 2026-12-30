@@ -3,10 +3,8 @@ import { uvOf } from './atlas.js'
 import { M, lerp, range, curve, loft, box, block, ball, tube, pipe, turned, settle } from './shapes.js'
 import { surroundings } from './cars.js'
 import { console_ } from './panel.js'
+import { HUB } from './wheel.js'
 
-export const HUB = [0.37, 0.835, -0.3],
-  TILT = 0.42,
-  RIM = 0.178
 export function cabin() {
   const g = new Geo(),
     prof = [
@@ -364,25 +362,4 @@ const driver = (g, x) => {
     HEAD,
     { wrap: true, ...hair },
   )
-}
-
-// the wheel, built round the hub so that it can turn. The hands on it are in arms.js.
-export function steering() {
-  const g = new Geo(),
-    r = RIM,
-    R = []
-  for (let i = 0; i <= 40; i++) {
-    const a = (i / 40) * Math.PI * 2,
-      ring = []
-    for (let j = 0; j <= 8; j++) {
-      const b = (j / 8) * Math.PI * 2,
-        q = r + 0.0145 * Math.cos(b)
-      ring.push([Math.cos(a) * q, Math.sin(a) * q, 0.0145 * Math.sin(b)])
-    }
-    R.push(ring)
-  }
-  loft(g, R, 53, { wrap: true })
-  for (const a of [0.12, Math.PI - 0.12, -Math.PI / 2]) tube(g, [0, 0, -0.03], [Math.cos(a) * r, Math.sin(a) * r, 0], 0.017, 0.012, 37)
-  tube(g, [0, 0, -0.08], [0, 0, 0.012], 0.05, 0.046, 53)
-  return g.build()
 }
