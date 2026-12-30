@@ -191,9 +191,12 @@ export async function start(canvas, opt = {}) {
     const at = sim.net.road(sim.me.s) === net.garage ? sim.weather.door : -1
     if (sky.turn(sim.clock, sim.weather.lid) || at !== door || learn > 0) shadows.light(sky, (door = at))
     // Eyes get used to the light, quickly when it gets brighter and slowly when it gets darker. In a tunnel there is only what the lamps give.
-    const out = 0.7 * sky.bright * Math.abs(door),
+    // (whoever reads something in the shade of the car looks at that, and not at the sky)
+    const out = 0.7 * sky.bright * Math.abs(door) * (1 - 0.8 * sim.page),
       under = Math.min(0, net.roof(sim.me.s)),
-      want = Math.log(1 + (under && door < 0 ? 1.5 + out * Math.exp(under / 8.5) : out) / 4.7)
+      // (and in the middle of town at night it is a good deal lighter than out on the expressway)
+      town = 13 * sim.city.glow,
+      want = Math.log(1 + (under && door < 0 ? 1.5 + out * Math.exp(under / 8.5) : out + town) / 4.7)
     seen += (want - seen) * (rec.fresh ? 1 : 1 - Math.exp(-dt / (want > seen ? 0.35 : 1.1)))
     rec.u.eyes.value.set(0.075 / Math.exp(seen) / sh.u.eaway.value.w, 5 * (1 - Math.exp(-seen / 3)))
   }

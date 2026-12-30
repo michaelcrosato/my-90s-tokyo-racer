@@ -1,5 +1,8 @@
+import { own, car, stamps } from './booklet.js'
+
 // What is printed in the book that came with the car: what every button does, on whatever you have in your hands, and a few things
-// worth knowing. They are set on pages, as large as they fit; papers.js holds the book up.
+// worth knowing. They are set on pages, as large as they fit; papers.js holds the book up. At the end of it somebody keeps a record of the car
+// itself (booklet.js).
 const SANS =
     '"Helvetica Neue", Helvetica, "Noto Sans", "Noto Sans SC", "Noto Sans Devanagari", "Noto Sans Bengali", "Noto Sans Arabic", Arial, sans-serif',
   JP = 'JPSigns, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", sans-serif',
@@ -8,8 +11,8 @@ const SANS =
   PAPER = '#efeadb'
 
 // All its pages, one after the other. hands: pad, keys or touch; label: what a button is called there; t: the lines; tall: if only one
-// of them is open at a time.
-export function contents(hands, label, t, tall) {
+// of them is open at a time; book: what the last pages are about (book.js).
+export function contents(hands, label, t, tall, book) {
   const pad = hands === 'pad',
     rows = [
       ['steer', 'steer'],
@@ -53,8 +56,11 @@ export function contents(hands, label, t, tall) {
           { title: how, rows: rows.slice(0, half) },
           { title: how, rows: rows.slice(half) },
         ]),
-    { title: more, notes: say('self', 'fork', 'maps', 'rain') },
-    { title: more, notes: say('park', 'circuit', 'index') },
+    { title: more, notes: say('self', 'fork', 'maps', 'index') },
+    { title: more, notes: say('clock', 'quick', 'rain') },
+    { title: more, notes: say('park', 'circuit') },
+    { title: more, notes: say('country', 'town') },
+    ...(book ? own(book, t) : []),
   ]
 }
 
@@ -75,7 +81,9 @@ const wrap = (g, text, room, lang) => {
 
 // Sets one page. x, y: its upper left corner; w, h: its size. page: { title, rows: [[buttons, what they do]], notes: [sentences], phone:
 // how much of the page a drawing of one takes }
-function page(g, x, y, w, h, { title, rows, notes, phone }, { lang, dir }) {
+function page(g, x, y, w, h, it, o) {
+  const { title, rows, notes, phone } = it,
+    { lang, dir } = o
   const rtl = dir === 'rtl',
     line = (s, at, y, size, col, weight = 600, side = 'start') => {
       g.font = `${weight} ${size}px ${SANS}`
@@ -91,6 +99,8 @@ function page(g, x, y, w, h, { title, rows, notes, phone }, { lang, dir }) {
   line(title, rtl ? x + w : x, y + 58, size, BLUE, 700)
   g.fillStyle = BLUE
   g.fillRect(x, y + 80, w, 7)
+  if (it.car) return car(g, x, y, w, h, it.car, o)
+  if (it.stamps) return stamps(g, x, y, w, h, it, o, wrap)
   const all = y + h - (y + 112),
     top = y + 112 + (phone && notes ? all * phone : 0),
     room = y + h - top

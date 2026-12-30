@@ -106,7 +106,8 @@ export class City extends Stop {
     this.fresh()
   }
   fresh() {
-    this.rest = this.gaze = this.deal = null
+    this.rest = this.gaze = this.deal = this.busy = null
+    this.sim.sheet = null
     this.leaving = this.off = false
     this.calm = this.quick = this.lamp = 0
     this.t = 0
@@ -135,6 +136,15 @@ export class City extends Stop {
   on(c, more = 0) {
     if (this.sim.net.road(c.s) !== this.road || c.d > -5.4) return false
     return !!this.shop(this.at(c), more < 0 ? 2 : 9)
+  }
+  // how much light the shops and the signs throw into the street where you are: from 0 to 1
+  get glow() {
+    const { me, net, dark, awake } = this.sim,
+      s = me.s - this.road.from
+    if (net.road(me.s) !== this.road) return 0
+    const [a, b] = this.road.pair,
+      in_ = clamp((s - a + 40) / 120, 0, 1) * clamp((b + 40 - s) / 120, 0, 1)
+    return in_ * dark * (0.3 + 0.7 * awake) * (0.62 + 0.38 * Math.exp(-(((s - this.C.cross) / 90) ** 2)))
   }
   get movers() {
     const { me, friend, cars } = this.sim
@@ -302,12 +312,14 @@ export class City extends Stop {
       q = this.deal
     if (!q) {
       const shop = this.shop(this.at(sim.me), 9)
-      if (!this.rest || this.rest.start || this.rest.t < 0.9 || this.served || !shop || sim.auto || sim.loner || sim.stock) return
+      if (!this.rest || this.rest.start || this.rest.t < 0.6 || this.served || !shop || sim.auto || sim.loner || sim.stock) return
       const f = this.folk.find((o) => o.serves === shop.name),
         [x, y] = this.side(f)
       this.served = true
+      sim.visited?.(shop.name)
       this.deal = { shop: shop.name, f, step: 'comes', t: 0 }
       f.bits |= HAS.board
+      f.pace = 2.7 // (they run; that is part of the service)
       f.bits &= ~HAS.smoke
       // round the front of the car, if need be
       const way =
@@ -329,7 +341,7 @@ export class City extends Stop {
     if (q.step !== 'comes' && q.step !== 'goes')
       f.face += Math.atan2(Math.sin(psi - Q - f.face), Math.cos(psi - Q - f.face)) * (1 - Math.exp(-6 * dt))
     if (!this.rest && q.step !== 'goes') return this.thanks(q)
-    if (q.step === 'offers' && q.t > 0.5) {
+    if (q.step === 'offers' && q.t > 0.7) {
       Object.assign(q, { step: 'sheet', t: 0 })
       f.bits &= ~HAS.board
       f.do = 'stand'
@@ -338,13 +350,10 @@ export class City extends Stop {
     }
     // on with it: the tape is wound on until everything is done
     if (q.step === 'works') {
-      this.busy = q.t < q.long ? q.mins * 60 : 0
-      if (q.n > 0 && q.t > (q.long * (q.done + 1)) / (q.n + 1)) {
-        sim.events.push(q.sounds[q.done % q.sounds.length])
-        q.done++
-        if (q.done >= q.n) q.n = 0
-      }
-      if (!this.busy && !this.quick) {
+      const b = this.busy
+      if (b && b.t > (b.long * (q.done + 0.6)) / q.n && q.done < q.n) sim.events.push(q.sounds[q.done++ % q.sounds.length])
+      if (b && b.t >= b.long) this.busy = null
+      if (!this.busy && this.quick < 0.05) {
         q.then?.()
         this.thanks(q, true)
       }
@@ -355,12 +364,12 @@ export class City extends Stop {
     const q = this.deal
     if (!q || q.step !== 'sheet') return
     if (!o) return this.thanks(q)
-    // (nothing is wound on while others are watching the same clock)
-    Object.assign(q, o, { step: 'works', t: 0, done: 0, long: 2.6 + 0.9 * o.n })
+    Object.assign(q, o, { step: 'works', t: 0, done: 0 })
+    this.busy = { t: 0, long: 1.8 + 0.8 * o.n, mins: o.mins }
   }
   thanks(q, done = false) {
     const { f } = q
-    this.busy = 0
+    this.busy = null
     this.sim.sheet = null
     if (done) this.sim.events.push('bell')
     q.step = 'goes'
@@ -376,6 +385,7 @@ export class City extends Stop {
     const { f } = q
     this.deal = null
     f.do = f.home.way
+    f.pace = 1.5
     this.walk(f, [...this.back, [f.home.at, f.home.d]], () => (f.face = (f.home.face * Math.PI) / 180))
   }
 
@@ -477,7 +487,8 @@ export class City extends Stop {
     if (this.waits > 6) this.mark('scramble', 0.8)
     for (let i = 0; i < 4; i++) {
       const past = this.at(me) - this.C.lights[i] + this.line(i, 1)
-      if (this.street && past > 0 && past < 6 && this.was?.[i] <= 0 && this.phase(i)[0] > 1 && me.v > 4) this.mark('signal', clamp(me.v / 25, 0.2, 1))
+      if (this.street && past > 0 && past < 6 && this.was?.[i] <= 0 && this.phase(i)[0] > 1 && me.v > 4)
+        this.mark('signal', clamp(me.v / 25, 0.2, 1))
       ;(this.was ||= [])[i] = past
     }
     // whoever has fallen asleep at the wheel is driven on

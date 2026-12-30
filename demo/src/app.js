@@ -8,6 +8,7 @@ import { joining, Together, Alone } from './together.js'
 import { Attract, NAMES, WAIT } from './attract.js'
 import { PLACES } from './chart.js'
 import { contents } from './manual.js'
+import { Book } from './book.js'
 
 const $ = (s) => document.querySelector(s),
   q = new URLSearchParams(location.hash.slice(1)),
@@ -15,6 +16,7 @@ const $ = (s) => document.querySelector(s),
   coarse = matchMedia('(pointer: coarse)').matches,
   hub = () => globalThis.AIHubSettings // the volumes of 52in1, when the game is played there
 const LEVELS = [2, 3, 4, 6, 8, 12, 16] // exposures per picture
+const book = new Book() // what belongs to the car, and not to a tape
 let D,
   dash,
   hands,
@@ -72,7 +74,7 @@ const loud = () => {
     car: (s.sound / 7) ** 1.2 * (hub()?.effects ?? 1),
     music: (s.music / 6) ** 1.4 * (hub()?.music ?? 1),
     wind: D.night.state === 'wind' ? D.rec.search || 0.4 : Math.max(0.8 * D.sim.yard.quick, demo?.on ? D.rec.search : 0),
-    held: D.night.state === 'held' && !D.night.live,
+    held: D.night.state === 'held' && !D.night.live && !D.night.easy,
   }
 }
 const mute = () => {
@@ -162,7 +164,9 @@ function renew() {
 }
 // The tape stays in the camera. Whoever comes back tomorrow finds it, and the road, where they left them.
 const leave = () => {
-  if (others || demo?.on || !D || (!D.night.driving && D.night.state !== 'held')) return
+  if (others || demo?.on || !D) return
+  book.keep()
+  if (!D.night.driving && D.night.state !== 'held') return
   if (D.sim.tape.m < 200) return
   store(LEFT, {
     tape: D.sim.tape.pack(),
@@ -296,6 +300,10 @@ function picture(now, el) {
       gone = D.night.step(dt)
       dash.step(dt)
       others?.step(dt)
+      // the car has come a little further, if it is yours and you drive it
+      const { sim, night } = D
+      if (!sim.stock && night.state === 'drive' && !sim.auto && !sim.yard.rest)
+        book.roll(Math.max(0, sim.me.v) * dt, sim.gas || 0, sim.weather.rain > 0.1)
     })
     acc -= T
     steps++
@@ -381,7 +389,15 @@ function loop(now) {
     tapes,
     renew,
     travel,
-    manual: (tall) => contents(hands.last, (a) => hands.label(a), t, tall),
+    manual: (tall) => contents(hands.last, (a) => hands.label(a), t, tall, book),
+    book,
+    // they are done with it
+    fit: (changes, shop) => {
+      book.fit(changes)
+      if (changes.jobs.includes('coffee')) D.sim.lot.can = 1
+      book.dress(D.sim)
+      D.sim.tape.mark('work', 0.8, { what: shop })
+    },
     words: fillPage,
     shiver: () => hands.rumble(0.7, 0.5, 160),
     start: key,
@@ -412,6 +428,9 @@ function loop(now) {
     },
   })
   dash.apply()
+  D.book = book
+  D.sim.tape.heard = (m) => !D.sim.stock && !D.sim.auto && book.moment(m) && D.sim.events.push('stamp')
+  D.sim.visited = (shop) => book.visit(shop, D.sim.t + D.sim.hour)
   demo = D.demo = new Attract(D, {
     others: () => !!others,
     changed: () => hands.clear(),
@@ -455,6 +474,8 @@ function loop(now) {
   } else if (q.has('play')) others = D.others = new Alone(D, q.get('play'))
   else if (q.has('hold') || q.has('road')) D.night.road()
   else D.night.park(back())
+  // (whoever is compared with others drives what they drive)
+  book.dress(D.sim, !!others)
   D.advance(1 / 60, (dt) => {
     D.night.step(dt)
     dash.step(dt)

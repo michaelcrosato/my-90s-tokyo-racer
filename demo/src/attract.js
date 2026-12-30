@@ -313,6 +313,7 @@ export class Attract {
     Object.assign(S.weather, k.weather)
     Object.assign(S.mood, { beside: false, cruise: 0, until: 0, part: false })
     S.lot.can = k.can
+    this.D.book?.dress(S)
     dash.guest = false
     dash.set = k.set
     rec.search = 0
@@ -342,6 +343,7 @@ export class Attract {
         from: night.state === 'garage' ? night.from : { S: S.me.s, clock: S.t + S.hour },
       }
       S.tape = new Tape(S)
+      this.D.book?.dress(S, true) // (and it is the car as it was when these were filmed)
       this.on = true
       dash.guest = true // nothing is kept of what it does to the dashboard
       this.told.changed()

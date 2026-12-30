@@ -248,6 +248,7 @@ export class Tape {
     m.id = KINDS[m.kind][3](m)
     this.marks.push(m)
     m.no = this.marks.length
+    this.heard?.(m) // (some of them earn a stamp in the car's booklet: book.js)
     // not every one of them flashes: that would be a score
     if (this.t - (this.flashed ?? -99) > 18 || m.v > 1.15) {
       this.flash = { no: m.no, until: this.sim.t + 3.2, from: this.sim.t }

@@ -34,6 +34,8 @@ export const TRAY = {
   map: { p: [-0.189, 0.849, -0.404], n: [0.09, 0.46, 0.883], size: [0.1, 0.195, 0.013] },
   // (the card of the tape comes out of the slot with it, folded, lying on it)
   card: { p: at(0.03, 0.13, -0.03), n: D.map((v) => -v), size: [0.075, 0.053, 0.001] },
+  // (and an order sheet comes in through the window, from whoever stands there: city.js)
+  order: { p: [0.72, 1.02, -0.2], n: [-0.62, 0.42, 0.66], size: [0.3, 0.2125, 0.004] },
 }
 // The slot the tape is in: a place on the line it comes out along, and which way its long side, the upper edge of its label and the
 // label look while it is in there.

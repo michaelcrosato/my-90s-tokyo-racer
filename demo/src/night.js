@@ -21,6 +21,7 @@ export class Night {
     this.state = 'drive' // garage, start, wind, drive, held
     this.t = 0
     this.from = null // where the drive begins, and what the camcorder's clock says then
+    this.easy = false
     this.live = this.firm = false // a night with others goes on while you look at the dashboard; and in some there is no time to
     this.cut = false // no winding on: straight from the garage to the road
     this.said = () => {} // somebody may want to know
@@ -216,7 +217,8 @@ export class Night {
     const quick = soft(lot.quick),
       n = 1 + Math.round((FAST - 1) * quick),
       up = W.glass.up,
-      more = lot.busy ? (dt * lot.busy) / 2.4 : dt * HOURS * quick * quick
+      more = lot.busy ? (dt * 60 * lot.busy.mins) / lot.busy.long : dt * HOURS * quick * quick
+    if (lot.busy) lot.busy.t += dt
     let first = null
     for (let i = 0; i < n; i++) {
       S.step(dt)
@@ -226,7 +228,7 @@ export class Night {
     W.glass.was = up
     S.hour += more
     W.late += more
-    S.events = S.events.filter((e) => e === 'wind')
+    if (!lot.busy) S.events = S.events.filter((e) => e === 'wind')
     rec.search = 0.3 * quick
     if (!lot.quick) S.events.push('play')
     return dt * n
@@ -246,12 +248,17 @@ export class Night {
   }
 
   // ---------------------------------------------------------------- held
-  hold(on = this.state === 'drive') {
+  // easy: only your hands are busy. The car stands, and the world outside goes on.
+  hold(on = this.state === 'drive', easy = false) {
     if (on === (this.state === 'held') || (on && (this.state !== 'drive' || this.firm))) return
-    const { sim: S, rec } = this.D
-    S.jolt = Math.max(S.jolt, on ? 0.35 : 0.6)
-    rec.still = on && !this.live ? 1 : 0
-    S.events.push(on ? 'held' : 'play')
+    const { sim: S, rec } = this.D,
+      soft = easy || this.easy
+    this.easy = on && easy
+    rec.still = on && !this.live && !easy ? 1 : 0
+    if (!soft) {
+      S.jolt = Math.max(S.jolt, on ? 0.35 : 0.6)
+      S.events.push(on ? 'held' : 'play')
+    }
     this.set(on ? 'held' : 'drive')
   }
 
@@ -271,6 +278,11 @@ export class Night {
       // with others about, nothing can be held: the car looks after itself while you look for a switch
       S.auto = true
       S.idle = 99
+      S.step(dt)
+    } else if (this.state === 'held' && this.easy) {
+      Object.assign(S.input, { steer: 0, gas: 0, brake: 0, shift: 0 })
+      S.auto = false
+      S.idle = 0
       S.step(dt)
     } else {
       S.still(dt)

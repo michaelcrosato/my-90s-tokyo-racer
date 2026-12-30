@@ -296,10 +296,7 @@ export class Drive {
     on.forEach((t, i) => {
       const front = i < 2,
         out = i % 2 ? -1 : 1 // in a right-hand bend the left wheels carry more
-      t.load = Math.max(
-        0,
-        t.still + out * over * (front ? stiff : 1 - stiff) + (front ? -fore : fore) - 0.5 * lift[front ? 0 : 1] * v2,
-      )
+      t.load = Math.max(0, t.still + out * over * (front ? stiff : 1 - stiff) + (front ? -fore : fore) - 0.5 * lift[front ? 0 : 1] * v2)
     })
     // the engine
     const shut = this.shifting <= 0,

@@ -4,13 +4,14 @@ import { lerp, range, box } from './shapes.js'
 import { chart, worn } from './chart.js'
 import { pages } from './manual.js'
 import { card, sides, shell } from './card.js'
+import { sheet as order } from './order.js'
 import { Cassette } from './cassette.js'
 import { NAMES, TRAY } from './panel.js'
 
 // The papers in the car: a road map, the book that came with it, and the card that belongs to the tape. The first two stand side by side
 // on the dashboard until somebody takes one. The map unfolds, the book opens, and both are held up under the lamp in the roof, where the
 // one with the camera can read them too. The card comes with the tape when that is taken out (cassette.js). What is printed on them is
-// drawn when it is needed (chart.js, manual.js, card.js). The places on the map and the corners of the pages can be touched: dash.js
+// drawn when it is needed (chart.js, manual.js, card.js). In town somebody hands in an order sheet on a clipboard (order.js). The places on the map and the corners of the pages can be touched: dash.js
 // moves the driver's finger from one to the next.
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   soft = (x) => {
@@ -46,6 +47,10 @@ const SHEET = [1536, 1536],
       wide: { size: [0.15, 0.10625], folds: [2, 1], px: [1536, 1088] },
       tall: { size: [0.08, 0.113], folds: [1, 1], px: [860, 1214] },
     },
+    order: {
+      wide: { size: [0.3, 0.2125], folds: [1, 1], px: [1536, 1088] },
+      tall: { size: [0.17, 0.24], folds: [1, 1], px: [860, 1214] },
+    },
   },
   // Where it is held: its middle, and where the camera leans to read it.
   HELD = {
@@ -56,6 +61,10 @@ const SHEET = [1536, 1536],
     book: {
       wide: { at: [-0.09, 0.935, -0.17], eye: [-0.06, 1.15, 0.08] },
       tall: { at: [-0.11, 0.935, -0.17], eye: [-0.1, 1.15, 0.1] },
+    },
+    order: {
+      wide: { at: [-0.05, 0.94, -0.17], eye: [-0.03, 1.15, 0.08] },
+      tall: { at: [-0.08, 0.94, -0.17], eye: [-0.07, 1.15, 0.1] },
     },
     // (it is a small thing, so it is held close to the lens)
     card: {
@@ -142,6 +151,7 @@ export class Papers {
       this.spots = chart(g, { net: this.net, tall, ...o })
       worn(g, ...px, ...folds)
     } else if (what === 'book') this.spots = pages(g, px, { tall, ...o })
+    else if (what === 'order') this.spots = order(g, px, { tall, ...o })
     else {
       this.spots = card(g, px, o.words, { tall, ...o })
       const [x, y, w, h] = tall ? LABEL.tall : LABEL.wide
@@ -180,7 +190,7 @@ export class Papers {
         ),
       ),
       y0 = cross(z, x0),
-      a = { map: 0.02, book: -0.026, card: -0.018 }[this.kind],
+      a = { map: 0.02, book: -0.026, card: -0.018, order: 0.014 }[this.kind],
       x = add(
         x0.map((v) => v * Math.cos(a)),
         y0,
@@ -214,6 +224,8 @@ export class Papers {
         l = Math.abs(t)
       return [Math.sign(col - 0.5) * l * Math.cos(turn), (0.5 - b) * h, l * Math.sin(turn) + 0.0012 * Math.sin((l / w) * 2 * Math.PI)]
     }
+    // a board doesn't bend, and the sheet on it hardly
+    if (this.kind === 'order') return [(a - 0.5) * w, (0.5 - b) * h, 0.0012 * Math.sin(a * Math.PI) * Math.sin(b * 2.6)]
     if (n === 1) return [(a - 0.5) * w, (0.5 - b) * h, 0.012 * Math.sin(a * Math.PI) * p - 0.01 * (1 - p)]
     // a book: the pages rise out of the middle and lie down towards their edges
     const s = col ? 1 : -1,
@@ -254,7 +266,7 @@ export class Papers {
     const { at, eye } = this.held,
       [w, h] = this.form.size,
       wide = clamp((a - 1.4) / 0.25, 0, 1),
-      room = lerp(a < 1 ? 0.7 : this.kind === 'card' ? 0.69 : 0.74, 0.95, wide), // how much of the height it may have
+      room = lerp(a < 1 ? 0.7 : /card|order/.test(this.kind) ? 0.69 : 0.74, 0.95, wide), // how much of the height it may have
       // what one sees through that lens in the middle of each edge
       sees = (fov) => [rec.ray(1, 0.5, fov)[0], rec.ray(0.5, 0, fov)[1]],
       q = sub(at, eye)

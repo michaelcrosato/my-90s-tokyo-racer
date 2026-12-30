@@ -33,6 +33,7 @@ export class Stop {
     this.from = road.from + from
     this.rest = null // your car stands, and its engine is off: { t, start }
     this.quick = 0 // the tape is wound on while you stand here, from 0 to 1
+    this.busy = null // somebody works on your car: { t, long: seconds it is wound on for, mins: how long that is out there }
     this.ear = { crowd: 0, hum: 0, idle: 0, revs: 900 } // what there is to hear, and how close it is
     this.folk = this.cars = []
     this.lanes = [-2.1, 2.1] // where the road is on which one leaves
@@ -86,7 +87,7 @@ export class Stop {
     D.gas = D.foot = 0
     // Somebody wants to go on. (Whoever has just stopped with a foot on the brake has to take it off first.)
     if (S.auto || (I.gas < 0.05 && I.brake < 0.05)) q.free = true
-    if (!q.start && ((q.free && !S.auto && (I.gas > 0.15 || I.brake > 0.4)) || this.leaving)) {
+    if (!q.start && !this.busy && ((q.free && !S.auto && (I.gas > 0.15 || I.brake > 0.4)) || this.leaving)) {
       q.start = 1e-6
       S.events.push('starter')
     }
@@ -244,6 +245,7 @@ export class Stop {
         bits: (o.has || []).reduce((n, x) => n + HAS[x], 0),
         path: null,
         then: null,
+        pace: 0,
         off: false,
         leaves: false,
         phase: 0,
@@ -267,11 +269,11 @@ export class Stop {
         a = at - f.at,
         b = d - f.d,
         far = Math.hypot(a, b),
-        go = Math.min(far, 1.38 * dt)
+        go = Math.min(far, (f.pace || 1.38) * dt)
       f.face += turn(Math.atan2(b, a) - f.face) * (1 - Math.exp(-7 * dt))
       f.at += (a / (far || 1)) * go
       f.d += (b / (far || 1)) * go
-      f.phase += (go / 0.74) * Math.PI
+      f.phase += (go / (0.74 + 0.16 * Math.max(0, (f.pace || 1.38) - 1.38))) * Math.PI
       if (far < 0.08) {
         f.path.shift()
         if (!f.path.length) {

@@ -242,7 +242,7 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       0,
       N,
     )
-    if (!o.bare)
+    if (!o.bare) {
       g.quad(
         up(A[0], base),
         up(A[1], base),
@@ -254,6 +254,19 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         0,
         N,
       )
+      // and what falls out of its windows on to the pavement, as long as it is open
+      lamp(
+        r,
+        (s0 + s1) / 2,
+        d - side * 0.9,
+        2.3,
+        34 * len ** 0.8,
+        len * 0.42,
+        true,
+        seed > 0.55 ? [1, 0.84, 0.66] : [0.95, 1, 0.94],
+        0,
+      ).deep = -3
+    }
     // its sides and its back, for those who come round the corner
     for (const [p, q, nn] of [
       [A[0], B[0], f.t.map((v) => -v)],

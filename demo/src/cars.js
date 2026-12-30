@@ -429,7 +429,7 @@ const inside = (g, o) => {
   block(g, [0, o.mirror[0], o.mirror[1]], [0.105, 0.03, 0.012], 0.011, M.CLOTH, dark)
 }
 // a wing in one piece: up from the deck, over, and down again. y is the deck, h how high it stands, w half its width.
-const wing = (g, z, y, h, w, chord, col) => {
+const wing = (g, z, y, h, w, chord, col, only = 0) => {
   const sec = [
       [-0.5, 0],
       [-0.42, 0.055],
@@ -465,7 +465,7 @@ const wing = (g, z, y, h, w, chord, col) => {
       ])
     }),
     M.PAINT,
-    { wrap: true, col },
+    { wrap: true, col, only },
   )
 }
 const mirrors = (g, x, y, z, h = [0.092, 0.058, 0.05], col) => {
@@ -740,7 +740,19 @@ export function coupe(fine) {
     M.WELL,
     { along: 'z', n: 16 },
   )
-  wing(g, 2.0, 0.905, 0.135, 0.72, 0.185)
+  // the one it came with, and two that somebody in town puts on instead of it (parts.js): a bigger one of the same kind, and one that looks as if
+  // it had been taken off a racing car, on two stands
+  wing(g, 2.0, 0.905, 0.135, 0.72, 0.185, undefined, -1)
+  wing(g, 2.03, 0.905, 0.215, 0.745, 0.235, undefined, 5)
+  {
+    const o = { only: 6, e: fine ? 2 : 1, col: [0.03, 0.03, 0.034] }
+    block(g, [0, 1.225, 2.11], [0.8, 0.011, 0.15], 0.008, M.PAINT, { ...o, lean: 0.012 })
+    block(g, [0, 1.249, 2.255], [0.8, 0.013, 0.004], 0.003, M.PAINT, o)
+    for (const s of [-1, 1]) {
+      block(g, [s * 0.805, 1.205, 2.105], [0.006, 0.075, 0.175], 0.005, M.PAINT, o)
+      block(g, [s * 0.4, 1.06, 2.06], [0.007, 0.165, 0.055], 0.006, M.BLACK, o)
+    }
+  }
   block(g, [0, 0.965, 1.5], [0.17, 0.017, 0.02], 0.008, M.STOP)
 
   // the nose

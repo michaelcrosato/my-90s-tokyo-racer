@@ -9,7 +9,21 @@ import { CAR, Drive } from './drive.js'
 // has to have done first, as stamps in the booklet (book.js). Both are asked for in one place, `may` in book.js.
 //
 // does: kg is added, lift and drag as well; late and red are turns a minute that are added; the rest are shares.
-export const SLOTS = ['tyres', 'wheels', 'springs', 'brakes', 'pipe', 'turbo', 'cooler', 'brain', 'gears', 'diff', 'weight', 'wing', 'paint']
+export const SLOTS = [
+  'tyres',
+  'wheels',
+  'springs',
+  'brakes',
+  'pipe',
+  'turbo',
+  'cooler',
+  'brain',
+  'gears',
+  'diff',
+  'weight',
+  'wing',
+  'paint',
+]
 const part = (id, name, does = {}, more = {}) => ({ id, slot: id.split('.')[0], name, does, price: null, needs: null, ...more }),
   paint = (id, name, col, flake = 1) => part('paint.' + id, name, {}, { col, flake })
 export const PARTS = [
@@ -31,11 +45,11 @@ export const PARTS = [
   part('brakes.four', 'Tomare Big Four', { brake: 1.28, kg: -3 }),
   // ---- the engine
   part('pipe.old', 'ORIGINAL'),
-  part('pipe.sport', 'Raimei Sport', { breath: 1.04, boost: 1.04, lag: 0.94, kg: -4 }, { voice: { mute: 0.72, spl: 3 } }),
-  part('pipe.titan', 'Raimei Titan', { breath: 1.07, boost: 1.08, lag: 0.9, kg: -11 }, { voice: { mute: 0.42, spl: 7 } }),
+  part('pipe.sport', 'Raimei Sport', { breath: 1.04, boost: 1.04, lag: 0.94, kg: -4 }, { voice: { mute: 1.35, open: 0.12, spl: 2 } }),
+  part('pipe.titan', 'Raimei Titan', { breath: 1.07, boost: 1.08, lag: 0.9, kg: -11 }, { voice: { mute: 2.1, open: 0.17, spl: 4.5 } }),
   part('turbo.old', 'ORIGINAL'),
-  part('turbo.six', 'Taifu TF-06', { boost: 1.32, late: 450, lag: 1.2 }, { voice: { lag: 1.2, valve: 1.3 } }),
-  part('turbo.eight', 'Taifu TF-08', { boost: 1.85, late: 1150, lag: 1.8 }, { voice: { lag: 1.8, valve: 1.8 } }), // nothing, nothing, nothing, and then all of it
+  part('turbo.six', 'Taifu TF-06', { boost: 1.32, late: 450, lag: 1.2 }, { voice: { lag: 1.2 } }),
+  part('turbo.eight', 'Taifu TF-08', { boost: 1.85, late: 1150, lag: 1.8 }, { voice: { lag: 1.8, valve: 'hiss' } }), // nothing, nothing, nothing, and then all of it
   part('cooler.old', 'ORIGINAL'),
   part('cooler.front', 'Hyoga Front', { boost: 1.07, lag: 1.04, kg: 5 }),
   part('brain.old', 'ORIGINAL'),
@@ -69,13 +83,35 @@ export const find = (id) => BY[id] || null
 export const choices = (slot) => PARTS.filter((p) => p.slot === slot)
 // how it left the factory
 export const STOCK = Object.fromEntries(SLOTS.map((s) => [s, choices(s)[0].id]))
-// which garage does what. Two of them have nothing to screw on, but something to do (book.js, `jobs`).
+// Some things are done and not screwed on. `what` is what is different afterwards (book.js).
+export const JOBS = [
+  { id: 'fill', shop: 'gas', mins: 4, sound: 'bell', price: null, needs: null },
+  { id: 'wash', shop: 'gas', mins: 11, sound: 'wash', price: null, needs: null },
+  { id: 'coffee', shop: 'store', mins: 2, sound: 'drop', price: null, needs: null },
+  { id: 'charm', shop: 'store', mins: 1, sound: 'bell', price: null, needs: null },
+]
+// Who does what, how many minutes that takes for each kind of part, and what one hears of it.
 export const SHOPS = {
-  gas: ['care'],
+  gas: [],
   tyres: ['tyres', 'wheels', 'springs', 'brakes'],
   tune: ['pipe', 'turbo', 'cooler', 'brain', 'gears', 'diff'],
   body: ['paint', 'wing', 'weight'],
-  store: ['snack'],
+  store: [],
+}
+export const WORK = {
+  tyres: [35, 'gun'],
+  wheels: [30, 'gun'],
+  springs: [150, 'ratchet'],
+  brakes: [70, 'ratchet'],
+  pipe: [60, 'ratchet'],
+  turbo: [260, 'ratchet'],
+  cooler: [110, 'ratchet'],
+  brain: [40, 'signal'],
+  gears: [280, 'ratchet'],
+  diff: [190, 'gun'],
+  weight: [90, 'ratchet'],
+  wing: [45, 'ratchet'],
+  paint: [620, 'wash'],
 }
 
 // The car those parts make, as the driving model wants it.
@@ -131,8 +167,17 @@ export function measure(car) {
   // on the road: flat out to a hundred, with a foot that feels the wheels spin
   d.roll_at(0)
   let t = 0
-  for (; t < 20 && d.u < 100 / 3.6; t += T) d.step(T, { gas: clamp(2.2 - Math.max(d.on[2].slip, d.on[3].slip), 0.3, 1), brake: 0, steer: 0 }, FLAT)
+  for (; t < 20 && d.u < 100 / 3.6; t += T)
+    d.step(T, { gas: clamp(2.2 - Math.max(d.on[2].slip, d.on[3].slip), 0.3, 1), brake: 0, steer: 0 }, FLAT)
   out.zero = t
+  // and flat out for four hundred metres, as they do it between two traffic lights in the docks
+  d.roll_at(0)
+  let run = 0
+  for (t = 0; t < 30 && run < 400; t += T) {
+    d.step(T, { gas: clamp(2.2 - Math.max(d.on[2].slip, d.on[3].slip), 0.3, 1), brake: 0, steer: 0 }, FLAT)
+    run += d.u * T
+  }
+  out.quarter = t
   // and from there to a stop
   d.roll_at(100 / 3.6)
   let far = 0
@@ -163,5 +208,17 @@ export function measure(car) {
 }
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
-// what one hears of it (audio.js)
-export const voice = (fitted) => Object.assign({}, ...SLOTS.map((s) => (BY[fitted[s]] || BY[STOCK[s]]).voice || {}))
+// What one hears of it (audio.js; the car it comes from is in gecam/engines.js): how much the exhaust holds back, how loud it is, how long the turbo
+// takes, and what its valve sounds like.
+export const voice = (fitted) => {
+  const on = SLOTS.map((s) => (BY[fitted[s]] || BY[STOCK[s]]).voice || {}),
+    o = {}
+  for (const v of on) {
+    if (v.mute) o.mute = 780 * v.mute
+    if (v.open) o.open = v.open
+    if (v.spl) o.spl = 109 + v.spl
+    if (v.lag) o.lag = 0.55 * v.lag
+    if (v.valve) o.valve = v.valve
+  }
+  return o
+}

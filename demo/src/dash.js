@@ -5,6 +5,9 @@ import { SIGNS, tell } from './tape.js'
 import { blocky } from './osd.js'
 import { START as FIRST, DAY } from './sky.js'
 import { EARLY } from './night.js'
+import { Order } from './order.js'
+import { find, SLOTS } from './parts.js'
+import { STAMPS } from './book.js'
 
 // The dashboard is the menu. What the lamp points at is what your hand is on, and it does what it says: a dial turns, a switch
 // rocks, the key drives off. It can be reached with a stick, with keys, with a mouse or with a finger, in the garage and whenever
@@ -14,6 +17,8 @@ import { EARLY } from './night.js'
 // hand is on them: on the map the finger goes from place to place, and in the book the pages turn. The tape is the third of that kind.
 // Taken out of its slot it is in the driver's hand, and next to it is its card. There is one way through all of them: the earlier tapes
 // lie before tonight's, side by side of their cards, and after it comes a new one. The button that puts it in puts in what is in the hand.
+//
+// And in town somebody hands a sheet in through the window (city.js). It is held up as soon as it is there, and handed back when it is filled in.
 const KEPT = 'night-tape.set',
   START = {
     cam: 'tape',
@@ -46,13 +51,19 @@ const PLACE = Object.fromEntries(
     return [n, { key: [0.19, 0.075], gears: [0, 0.35], book: [-0.3, 0.09], map: [-0.18, 0.09] }[n] || [q.u, q.v]]
   }),
 )
+// the last two pages of the book, for whoever has them read out
+const kept = (b) => [
+    t('car.km', { km: Math.round(b.km) }) + '.',
+    ...SLOTS.map((s) => `${t('part.' + s)}: ${b.fitted[s].endsWith('.old') ? t('part.original') : find(b.fitted[s]).name}.`),
+  ],
+  seen = (b) => STAMPS.filter((n) => b.stamps[n] !== undefined).map((n) => t('stamp.' + n) + '.')
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   // where the hand goes while somebody reads, or it would hide half of it
   LAP = { rest: true } // on the driver's leg (arms.js)
 
 export class Dash {
   // hooks: what somebody else has to do, or knows: { tapes, renew, full, start, words, shiver, travel, manual, isFull, noFull, shared,
-  // hands, button, inside }
+  // hands, button, inside, book, fit }
   constructor(D, hooks) {
     this.D = D
     this.hooks = hooks
@@ -199,6 +210,14 @@ export class Dash {
   // ---------------------------------------------------------------- the hand on it
   focus(name, near = true) {
     if (this.wait) return
+    if (this.sheet === 'order') {
+      // (a pointer over one of its lines)
+      const row = name === 'hand' ? this.order.last : +/^row(\d+)/.exec(name)?.[1]
+      if (!(row >= 0) || row === this.order.row) return
+      this.order.row = row
+      this.D.sim.events.push('slide')
+      return this.read()
+    }
     if (this.sheet) {
       if (this.sheet !== 'map' || this.going || name === this.place || !this.places[name]) return
       this.place = name
@@ -223,6 +242,12 @@ export class Dash {
   }
   // to whatever lies next in that direction
   move(x, y) {
+    if (this.sheet === 'order') {
+      if (x) return this.turn(x)
+      if (!this.order.move(y)) return
+      this.D.sim.events.push('slide')
+      return this.read()
+    }
     if (this.sheet === 'book') return void (x && this.turn(x))
     if (this.sheet === 'card') return void (x ? this.turn(x) : this.other(this.reel + y))
     const all = this.sheet ? this.places : Object.fromEntries(NAMES.filter((n) => !this.dead(n)).map((n) => [n, PLACE[n]])),
@@ -254,14 +279,16 @@ export class Dash {
     if (this.dead(what)) return
     this.soon = 0
     this.wait = null
-    if (drove) night.hold(true)
+    if (what === 'order' && !sim.sheet) return
+    if (drove) night.hold(true, what === 'order')
     if (!this.open) return
+    if (what === 'order') this.order = new Order(sim.sheet, this.hooks.book)
     if (what === 'card') {
       const { list, now } = this.hooks.tapes()
       Object.assign(this, { tapes: list, reel: now, tonight: now })
     }
-    this.at = what === 'card' ? 'eject' : what
-    this.moved = true
+    this.at = what === 'card' ? 'eject' : what === 'order' ? 'key' : what
+    this.moved = what !== 'order'
     this.look = 'near'
     this.sheet = what
     this.drove = drove
@@ -271,13 +298,16 @@ export class Dash {
     this.place = sim.net.road(this.here).name
     if (!papers.spots.some((s) => s.name === this.place)) this.place = papers.spots[0]?.name
     papers.show()
-    sim.events.push(what === 'card' ? 'page' : 'unfold')
+    sim.events.push(what === 'card' || what === 'order' ? 'page' : 'unfold')
   }
   // Puts it back where it was. Says whether there was anything to put back.
   stow(on = this.drove) {
     if (!this.sheet) return false
     const card = this.sheet === 'card'
-    this.D.sim.events.push(card ? 'page' : 'fold')
+    this.D.sim.events.push(card || this.sheet === 'order' ? 'page' : 'fold')
+    // (handed back as it was)
+    if (this.sheet === 'order' && this.order) this.D.sim.city.order(null)
+    this.order = null
     this.sheet = null
     this.going = 0
     this.D.papers.hide()
@@ -287,6 +317,18 @@ export class Dash {
       else this.D.night.hold(false)
     }
     return true
+  }
+  // The order sheet goes back to whoever stands at the window, and they begin. If something on it can't be had, it stays where it is.
+  hand_over() {
+    const q = this.order,
+      { sim } = this.D
+    if (q.empty) return this.stow()
+    if (q.missing.length) return sim.events.push('tick')
+    const { changes, shop } = q,
+      { mins, n, sounds } = q.work
+    this.order = null
+    sim.city.order({ mins, n, sounds, then: () => this.hooks.fit(changes, shop) })
+    this.stow()
   }
   // The hand pushes the tape into its slot. What it is put in for happens when it is in: the night goes on, or a new one begins.
   shut(then) {
@@ -380,13 +422,22 @@ export class Dash {
         lang,
         dir,
       })
+    } else if (this.sheet === 'order') {
+      const time = new Intl.DateTimeFormat(lang, { hour: 'numeric', minute: '2-digit' })
+      papers.print('order', tall, rec, {
+        order: this.order,
+        t,
+        lang,
+        dir,
+        when: (mins) => time.format(new Date(this.D.clock().getTime() + mins * 60000)),
+      })
     } else if (this.sheet === 'map')
       papers.print('map', tall, rec, { here: this.here, name: (n) => t('road.' + n), signs: SIGNS, been: [...new Set(sim.tape.roads)] })
     else {
       const sheets = (this.sheets = this.hooks.manual(tall))
       this.pages = Math.ceil(sheets.length / (tall ? 1 : 2))
       this.leaf = clamp(this.leaf, 0, this.pages - 1)
-      papers.print('book', tall, rec, { sheets, at: this.leaf, lang, dir })
+      papers.print('book', tall, rec, { sheets, at: this.leaf, t, lang, dir })
     }
   }
   // on to the next page, or back to the one before, whichever way one reads
@@ -397,6 +448,11 @@ export class Dash {
   turn(by, round = false, name = this.at) {
     if (this.wait) return
     const own = name === this.at // and not a switch somewhere else that has a button of its own
+    if (this.sheet === 'order' && own) {
+      if (!this.order.turn(dir === 'rtl' ? -by : by)) return
+      this.D.sim.events.push('tap')
+      return this.read()
+    }
     if (this.sheet === 'map' && own) {
       const all = this.D.papers.spots.map((s) => s.name)
       return this.focus(all[(all.indexOf(this.place) + by + all.length) % all.length])
@@ -453,6 +509,12 @@ export class Dash {
     const s = this.set,
       { night, sim } = this.D
     if (!name && this.hurry()) return
+    if (this.sheet === 'order' && (!name || /^(hand|row)/.test(name))) {
+      if (name) this.focus(name)
+      if (this.order.spot === 'hand') return this.hand_over()
+      // (a tick is a tick, wherever one taps on it; a choice has a side to it)
+      return this.turn(name?.endsWith('less') !== (dir === 'rtl' && /less|more/.test(name || '')) ? -1 : 1)
+    }
     if (this.sheet === 'map' && (!name || this.places[name])) {
       // the finger taps on it, and that is where the tape is wound on to
       if (this.going) return
@@ -568,8 +630,29 @@ export class Dash {
       if (night.state === 'garage') this.hooks.start()
     }
     if (this.sheet && papers.tall !== rec.aspect < 1) this.read()
+    // somebody holds a sheet out to you
+    if (!sim.sheet) this.offered = null
+    else if (this.offered !== sim.sheet && night.state === 'drive' && !this.sheet && !sim.auto) {
+      this.offered = sim.sheet
+      this.take('order')
+    }
     sim.page += ((this.sheet ? 1 : 0) - sim.page) * Math.min(1, dt * 6)
-    const to = this.sheet === 'map' && papers.spots.find((s) => s.name === this.place)
+    const to = this.sheet === 'map' && papers.spots.find((s) => s.name === this.place),
+      line = this.sheet === 'order' && this.order && papers.spots.find((s) => s.name.startsWith(this.order.spot))
+    if (line) {
+      // the finger comes from the right and lies at the edge of the paper, next to the line it is about: it hides nothing there
+      const F = papers.frame
+      sim.reach =
+        papers.p > 0.35 && this.hooks.hands() !== 'touch'
+          ? {
+              at: papers.spot(0.982, line.v + 0.012, 0.006),
+              from: [0, 1, 2].map((i) => F.x[i] * 0.86 - F.y[i] * 0.34 + F.z[i] * 0.3),
+              twist: 0,
+              near: this.busy ? 1 : 0.5,
+              point: 1,
+            }
+          : LAP
+    }
     if (to) {
       const F = papers.frame,
         right = clamp((to.u - 0.66) / 0.18, 0, 1), // at the right edge it comes from below, or nobody would see it
@@ -595,7 +678,8 @@ export class Dash {
               point: 1,
             }
           : LAP
-    } else if (this.sheet) sim.reach = LAP
+    } else if (line) void 0
+    else if (this.sheet) sim.reach = LAP
     else if (out || key) {
       const n = key ? 'key' : this.at,
         q = THINGS[n]
@@ -660,7 +744,8 @@ export class Dash {
     // a white card right in front of the lens closes it, and then the hand behind it is sharp as well
     sim.lens = this.sheet === 'card' ? 0.0011 * (papers.seen.foc / 0.236) ** 1.5 : 0.003
     // the bar of a tape that is held still would lie across the last line of whatever one reads
-    if (night.state === 'held' && !night.live) rec.still += ((this.sheet || this.wait ? 0 : 1) - rec.still) * Math.min(1, dt * 9)
+    if (night.state === 'held' && !night.live && !night.easy)
+      rec.still += ((this.sheet || this.wait ? 0 : 1) - rec.still) * Math.min(1, dt * 9)
     // Leaning back far enough to have the night and the dashboard in one picture. One that stands upright is narrow: there it has to
     // be from the car's papers to the key, and less of the wheel.
     const thin = clamp((1.05 - rec.aspect) / 0.5, 0, 1),
@@ -695,11 +780,24 @@ export class Dash {
         .map((q) => (/[.!?。।]$/.test(q) ? q : q + '.'))
         .join(' ')
     }
+    if (this.sheet === 'order' && this.order) {
+      const q = this.order,
+        r = q.rows[q.row],
+        id = r?.list[r.at]
+      if (!r) return t(q.empty ? 'order.none' : 'order.hand') + '.'
+      if (r.job) return `${t('job.' + r.job)}: ${t(r.at ? 'set.on' : 'set.off')}.`
+      return `${t('part.' + r.slot)}: ${id.endsWith('.old') ? t('part.original') : find(id).name}. ${r.slot === 'paint' ? '' : t('say.' + id)}`
+    }
     if (this.sheet !== 'book') return ''
     const n = Math.ceil(this.sheets.length / this.pages)
     return this.sheets
       .slice(this.leaf * n, (this.leaf + 1) * n)
-      .flatMap((p) => [p.title + '.', ...(p.rows || []).map(([keys, does]) => `${keys.join(' ')}: ${does}.`), ...(p.notes || [])])
+      .flatMap((p) => [
+        p.title + '.',
+        ...(p.car ? kept(p.car) : p.stamps ? seen(p.stamps) : []),
+        ...(p.rows || []).map(([keys, does]) => `${keys.join(' ')}: ${does}.`),
+        ...(p.notes || []),
+      ])
       .join(' ')
   }
   // what the deck writes about it: the name of the thing, where it stands, and which button does it
@@ -719,6 +817,14 @@ export class Dash {
       return touch
         ? ['map.touch', 'map.touch.back'].map((id) => ({ text: t(id) }))
         : [{ text: t('road.' + this.place) }, ...['map.go', 'map.pick', 'map.back'].map((id) => ({ text: t(id) }))]
+    if (this.sheet === 'order')
+      return (
+        touch
+          ? ['order.touch', 'order.touch.back']
+          : ['order.pick', this.order?.spot === 'hand' && !this.order.empty ? 'order.go' : null, 'order.back']
+      )
+        .filter(Boolean)
+        .map((id) => ({ text: t(id) }))
     if (this.sheet === 'card') {
       const { no, card } = this.tapes[this.reel],
         what = this.reel === this.tonight ? 'in' : card ? 'on' : 'new',
