@@ -135,7 +135,8 @@ const sheet = (n) => {
   const [u0, v0, u1, v1] = uvOf(n, 0)
   return { u0: u0.toFixed(6), v0: v0.toFixed(6), du: (u1 - u0).toFixed(6), dv: (v1 - v0).toFixed(6) }
 }
-const SIXTY = sheet('n60')
+const SIXTY = sheet('n60'),
+  PLATES = 16 * (uvOf('p3', 0)[1] - uvOf('p0', 0)[1]) // which plate a car has is said in sixteenths: this makes of them one row of plates further down
 
 // Every material is one case of a switch. Things of a kind share a switch, and each kind is compiled with its own only.
 const WORLD = /* wgsl */ `
@@ -291,9 +292,70 @@ const WORLD = /* wgsl */ `
     case 66: { // cedars, black against what light there is. uv: metres across and up; dat.z: a number of its own, dat.w: how high
       let px = max(dist * road.w, 0.01); let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.11, 0.045) + dat.z * 7.0, log2(max(px * 28.0, 1.0))); let n2 = textureSampleLevel(noi, noiS, uv * vec2f(0.021, 0.0) + dat.z * 3.0, 0.0); let cell = uv.x / 4.1 + dat.z + 0.5 * (n2.y - 0.5); let id = floor(cell); let f = abs(fract(cell) - 0.5) * 2.0; let top = dat.w * (0.55 + 0.42 * h11(id * 3.7 + dat.z * 41.0));
       let up = uv.y / top; let half = (1.30 * (1.0 - pow(max(up, 0.0), 1.35)) + 0.75 * (n1.x - 0.5) * (1.1 - up)) * step(up, 1.0); let edge = min(1.0, min(uv.x, 0.0) + 1.0); let k = clamp((half - f) * 4.0 + 0.5 + 1.1 * (n1.y - 0.5), 0.0, 1.0) * edge * (0.86 + 0.14 * step(up, 0.7)); if (pick > k) { discard; return vec4f(0.0); }
-      alb = vec3f(0.026, 0.036, 0.018) * (0.45 + 0.9 * n1.z); N = normalize(N + vec3f(n1.x - 0.5, 0.55, n1.y - 0.5)); rough = 0.95; f0 = 0.02; ret = 0.004; lift = 1.9; leaf = 1.0; break; }
+      alb = vec3f(0.026, 0.036, 0.018) * (0.45 + 0.9 * n1.z); if (beam.w > 0.0) { // by day one sees the storeys of its branches: light on top, dark below and towards the trunk
+          let g = fract(cell) * 2.0 - 1.0; let own0 = h11(id * 5.1 + dat.z * 23.0); let n3 = textureSampleLevel(noi, noiS, uv * vec2f(0.31, 0.16) + dat.z * 11.0, log2(max(px * 80.0, 1.0))); let lay = fract(uv.y * 0.95 + 1.5 * f + 1.9 * n1.x + 0.9 * n3.y + dat.z * 5.0 + own0 * 3.0); let own = h11(id * 2.3 + dat.z * 17.0); skin = mix(vec3f(0.026, 0.040, 0.016), vec3f(0.052, 0.062, 0.024), own) * (0.38 + 0.95 * lay * (0.5 + 0.7 * n3.x)) * (0.62 + 0.55 * f) * (0.70 + 0.45 * up);
+          let T = normalize(cross(vec3f(0.0, 1.0, 0.0), Nin)); N = normalize(T * g * 0.9 + vec3f(0.0, 0.40 + 0.35 * (lay - 0.5), 0.0) + normalize(vec3f(V.x, 0.0, V.z)) * 0.55); leaf = 0.35; } else { N = normalize(N + vec3f(n1.x - 0.5, 0.55, n1.y - 0.5)); }
+      rough = 0.95; f0 = 0.02; ret = 0.004; lift = 1.9; break; }
     case 67: { // a fence of wire
       let px = max(dist * road.w, 0.002); let a = uv.x * 0.7071 + uv.y * 0.7071; let b = uv.x * 0.7071 - uv.y * 0.7071; let k = max(cover(abs(fract(a / 0.055) - 0.5) * 0.055, 0.0021, px), cover(abs(fract(b / 0.055) - 0.5) * 0.055, 0.0021, px)); if (pick > min(0.5, k)) { discard; return vec4f(0.0); } alb = vec3f(0.16); rough = 0.5; f0 = 0.1; ret = 0.01; break; }
+    // ---- out of town
+    case 80: { // The ground. dat.z: how much of it is woods, dat.w: how much rice fields. Steep, it is rock; close to the water, sand.
+      let p = P.xz; let n1 = textureSampleLevel(noi, noiS, p * 0.13, lodD); let p2 = vec2f(p.x * 0.80 - p.y * 0.60, p.x * 0.60 + p.y * 0.80); let n2 = textureSampleLevel(noi, noiS, p * 0.0047 + 0.3, 0.0); let n3 = textureSampleLevel(noi, noiS, p * 1.1, lodD + 1.0); let n5 = textureSampleLevel(noi, noiS, p2 * 0.0171 + 0.7, max(lodD - 4.5, 0.0)); let n4 = 0.5 * n5 + 0.5 * textureSampleLevel(noi, noiS, p2.yx * 0.0083 + 0.2, max(lodD - 5.5, 0.0)); let fine = clamp(1.6 - dist * 0.012, 0.0, 1.0);
+      alb = mix(vec3f(0.056, 0.074, 0.024), vec3f(0.128, 0.110, 0.052), smoothstep(0.32, 0.68, n2.x + 0.35 * (n1.x - 0.5))) * (0.62 + 0.62 * n1.x) * mix(1.0, 0.70 + 0.62 * n3.x, fine);
+      let wood = clamp(dat.z, 0.0, 1.0); if (wood > 0.01) { // from close by what lies under the trees, and from far away their tops, a few of them red already
+        let turned = smoothstep(0.54, 0.66, n4.y * 0.55 + n2.y * 0.45); let tops = mix(vec3f(0.030, 0.046, 0.017), mix(vec3f(0.075, 0.074, 0.020), vec3f(0.140, 0.050, 0.016), step(0.56, n4.z)), 0.75 * turned) * (0.50 + 0.95 * n1.x * n1.x + 0.35 * n4.x);
+        let litter = mix(vec3f(0.066, 0.045, 0.025), vec3f(0.090, 0.050, 0.020), n4.y) * (0.55 + 0.75 * n1.y) * mix(1.0, 0.7 + 0.6 * n3.y, fine); let off = smoothstep(26.0, 90.0, dist); alb = mix(alb, mix(litter, tops, off), smoothstep(0.35, 0.65, wood + 0.3 * (n1.z - 0.5)));
+        N = normalize(N + vec3f(n1.x - 0.5, 0.0, n1.y - 0.5) * 1.5 * off * wood); }
+      if (dat.w > 0.02) { // fields, each with a low bank of grass round it. In October some of the rice still stands, and the rest is cut
+        let q = vec2f(p.x * 0.978 - p.y * 0.208, p.x * 0.208 + p.y * 0.978) / vec2f(27.0, 61.0); let id = floor(q); let f = (fract(q) - 0.5) * vec2f(27.0, 61.0); let edge = min(13.5 - abs(f.x), 30.5 - abs(f.y)); let k = h21(id + 7.0); let row = 0.5 + 0.5 * sin(f.x * 20.9); let near = clamp(1.4 - dist * 0.035, 0.0, 1.0);
+        var c = mix(vec3f(0.150, 0.120, 0.066), vec3f(0.110, 0.088, 0.052), row * near) * (0.75 + 0.5 * n1.x); if (k > 0.62) { c = vec3f(0.270, 0.198, 0.056) * (0.70 + 0.5 * n1.y) * mix(1.0, 0.72 + 0.5 * n3.x, near); } if (k > 0.86) { c = vec3f(0.062, 0.086, 0.024) * (0.65 + 0.7 * n1.x) * mix(0.9, 0.55 + 0.8 * row, near); } if (k < 0.12) { c = vec3f(0.074, 0.058, 0.043) * (0.6 + 0.8 * n1.x); }
+        let e = 0.1 + dist * road.w * 3.0; let there = smoothstep(1.0, 1.0 + e, edge); alb = mix(alb, mix(alb * 0.95, c * mix(0.62, 1.0, smoothstep(1.0, 1.9, edge)), there), dat.w); }
+      let steep = smoothstep(0.52, 0.74, 1.0 - N.y + 0.16 * (n1.y - 0.5)); if (steep > 0.0) { let lay = textureSampleLevel(noi, noiS, vec2f((p.x + p.y) * 0.05, P.y * 0.42), lodD * 0.5); alb = mix(alb, vec3f(0.128, 0.114, 0.095) * (0.45 + 0.9 * lay.x) * (0.75 + 0.5 * n1.x), steep); }
+      let sand = (1.0 - smoothstep(-2.4, -0.7, P.y + 1.2 * (n1.x - 0.5))) * smoothstep(-525.0, -565.0, p.y) * step(p.x, -1400.0) * (1.0 - steep); if (sand > 0.0) { let wet = 1.0 - smoothstep(-4.9, -4.1, P.y + 0.5 * (n4.x - 0.5)); alb = mix(alb, vec3f(0.225, 0.186, 0.132) * (0.80 + 0.3 * n1.x) * mix(1.0, 0.85 + 0.3 * n3.x, fine) * (1.0 - 0.55 * wet), sand); rough = mix(0.95, 0.30, sand * wet); }
+      rough = max(rough, 0.3); if (sand <= 0.0) { rough = 0.95; } f0 = 0.02; ret = 0.010; lift = 1.35; if (wx.x > 0.002) { let w = wx.x * damp(s, cellT); alb *= 1.0 - 0.32 * w; rough = min(rough, 1.0 - 0.35 * w); } break; }
+    case 81: { // Something that grows, by itself. uv: from -1 to 1 across, and from its foot to its top; dat.z: a number of its own; dat.w: 0 a round tree, 1 a pine, 2 a bush, 3 a strip of tall grass
+      let kind = i32(dat.w + 0.5); let sd = dat.z * 37.0; let px = max(dist * road.w, 0.004); let lod = clamp(log2(px * 40.0), 0.0, 5.0); var k = 0.0; var c = tint; N = normalize(N * 0.45 + vec3f(0.0, 0.8, 0.0));
+      if (kind == 3) { let q = uv.x * 5.2; let id = floor(q); let f = fract(q) - 0.5; let r1 = h11(id * 1.7 + sd); let top = 0.55 + 0.45 * r1; let bend = 0.75 * (r1 - 0.35) * uv.y * uv.y + 0.05 * sin(time * 1.6 + id) * uv.y; let plume = smoothstep(top - 0.30, top - 0.20, uv.y) * smoothstep(top, top - 0.08, uv.y); let n1 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.9, uv.y * 0.35 + sd), lod);
+        k = max(step(abs(f - bend), mix(0.06, 0.24, plume) * (0.4 + 1.1 * n1.x)) * step(uv.y, top) * step(0.25, r1), step(uv.y, 0.50 * (0.5 + 0.9 * n1.y)) * step(0.36, n1.z)); c = mix(vec3f(0.092, 0.092, 0.034), tint, plume * 0.9) * (0.50 + 0.85 * n1.y); leaf = 0.6; }
+      else { let n1 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.29, uv.y * 0.31) + sd, lod * 0.5); let n2 = textureSampleLevel(noi, noiS, vec2f(uv.x * 1.05, uv.y * 1.1) + sd * 1.7, lod); let n3 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.21, uv.y * 0.6) + sd * 0.3, 0.0);
+        if (kind == 1) { // a pine by the sea: a trunk that leans away from the wind, and flat cushions of needles
+          let way = 0.75 * (h11(sd) - 0.5); let lean = way * uv.y * uv.y + 0.10 * sin(uv.y * 7.0 + sd); let trunk = step(abs(uv.x - lean), 0.034 * (1.35 - uv.y)) * step(uv.y, 0.88); var most = -1.0; var at2 = vec2f(0.0);
+          for (var i = 0; i < 8; i++) { let h1 = h11(f32(i) * 4.7 + sd); let y0 = 0.42 + 0.068 * f32(i); let c2 = vec2f(way * y0 * y0 + (h1 - 0.5) * 1.15 * (1.25 - y0), y0); let d = (uv - c2) / vec2f((0.20 + 0.26 * h11(f32(i) * 9.1 + sd)) * (1.35 - 0.7 * y0), 0.055 + 0.02 * h1); let q = 1.0 - length(d) + 0.75 * (n2.y - 0.5) + 0.35 * (n1.x - 0.5) - 1.6 * smoothstep(0.86, 1.0, abs(uv.x)); if (q > most) { most = q; at2 = d; } }
+          let bough = step(0.10, most) * step(0.30, n2.z + 0.8 * most); k = max(trunk, bough); c = mix(vec3f(0.085, 0.055, 0.036), tint * (0.60 + 0.85 * n2.x), bough); let T = normalize(cross(vec3f(0.0, 1.0, 0.0), Nin)); N = normalize(T * clamp(at2.x, -1.0, 1.0) * 0.6 + vec3f(0.0, 0.5 + 0.8 * clamp(at2.y, -1.0, 1.0), 0.0) + normalize(vec3f(V.x, 0.0, V.z)) * 0.5); }
+        else { // a crown made of clumps, each of them round, and lit like something round
+          let low = select(0.60, 0.44, kind == 2); let tallish = select(0.36, 0.44, kind == 2); var most = -1.0; var at2 = vec2f(0.0); var own = 0.5; let rag = 0.62 * (n2.y - 0.5) + 0.30 * (n1.z - 0.5) - 1.6 * smoothstep(0.86, 1.0, uv.y) - 1.6 * smoothstep(0.84, 1.0, abs(uv.x));
+          for (var i = 0; i < 9; i++) { let h1 = h11(f32(i) * 7.13 + sd); let h2 = h11(f32(i) * 3.71 + sd * 1.3); let h3 = h11(f32(i) * 5.37 + sd * 2.1); let c2 = vec2f((h1 - 0.5) * 1.18 * (1.15 - 0.8 * abs(h2 - 0.35)), low + (h2 - 0.42) * tallish * 1.45); let d = (uv - c2) / (vec2f(1.0, 0.62) * (0.27 + 0.20 * h3)); let q = 1.0 - length(d) + rag; if (q > most) { most = q; at2 = d; own = h3; } }
+          let crown = step(0.12, most) * step(0.24, n2.z + 0.9 * most); let trunk = step(abs(uv.x + 0.10 * (n3.x - 0.5)), 0.030 * (1.6 - uv.y)) * step(uv.y, 0.62) * select(1.0, 0.0, kind == 2); k = max(crown, trunk);
+          c = mix(vec3f(0.060, 0.046, 0.036), tint * (0.55 + 0.75 * n2.x) * (0.72 + 0.5 * own), crown); let T = normalize(cross(vec3f(0.0, 1.0, 0.0), Nin)); let to = normalize(vec3f(V.x, 0.0, V.z)); let round = clamp(at2, vec2f(-1.0), vec2f(1.0)); N = normalize(T * round.x * 0.9 + vec3f(0.0, 0.35 + 0.75 * round.y, 0.0) + to * 0.55); }
+        leaf = 0.45; }
+      if (k < 0.5) { discard; return vec4f(0.0); } alb = c; rough = 0.95; f0 = 0.02; ret = 0.006; lift = 1.35; break; }
+    case 82: { // A country road: patched, worn where the wheels go, a yellow line in the middle, and red and rough before a hairpin. dat.z: 1 where both lanes go the same way
+      let x = uv.x; let y = uv.y; let n1 = textureSampleLevel(noi, noiS, vec2f(x, y) * 0.14, lodD); let n2 = textureSampleLevel(noi, noiS, vec2f(x * 0.8, y * 0.11) * 0.11 + 0.37, max(lodD - 2.0, 0.0)); let e = 0.010 + dist * 0.0009; let lane = abs(abs(x) - 1.72); let track = exp(-sq((lane - 0.72) * 3.0)); let pc = floor(y / 17.0); let patchy = step(0.80, h21(vec2f(pc, floor(x / 1.75 + 5.0))));
+      var a = 0.062 + 0.030 * (n1.x - 0.5) + 0.018 * (n2.y - 0.5); a = mix(a, a * 0.68, patchy); a = mix(a, a * 0.84, track); a *= 1.0 - 0.45 * smoothstep(0.62, 0.66, n2.z) * (1.0 - smoothstep(0.012, 0.02 + dist * 0.0015, abs(n1.y - 0.5))); // cracks, and what has been painted into them
+      var c = vec3f(a, a * 0.985, a * 0.95); c = mix(c, vec3f(0.150, 0.060, 0.040) * (0.65 + 0.7 * n1.x), 0.85 * tint.y * smoothstep(0.35, 0.5, n1.z + 0.3)); rough = clamp(0.66 - 0.12 * track + 0.10 * (n1.y - 0.5) - 0.05 * patchy, 0.4, 0.85); ret = 0.0150 * (0.65 + 0.7 * n1.x) * (1.0 - 0.3 * patchy);
+      let worn = 0.45 + 0.55 * smoothstep(0.25, 0.6, n1.z + 0.2 * n2.z); let sides = max(ln(x, -3.36, 0.07, e), ln(x, 3.36, 0.07, e)) * worn; let dash = ln(x, 0.0, 0.07, e) * step(fract(y / 20.0), 0.42) * worn * step(0.5, dat.z); let mid = ln(x, 0.0, 0.075, e) * worn * step(dat.z, 0.5); c = mix(c, vec3f(0.60, 0.59, 0.54), max(sides, dash)); c = mix(c, vec3f(0.56, 0.36, 0.045), mid); let paint = max(max(sides, dash), mid); ret = mix(ret, 0.125, paint); rough = mix(rough, 0.5, paint);
+      c *= mix(1.0, 0.72 + 0.5 * n1.y, smoothstep(3.5, 4.2, abs(x))); alb = c; skin = mix(c, vec3f(0.066, 0.065, 0.062), 0.35 * (1.0 - max(paint, tint.y))); lift = 1.6;
+      if (wx.x > 0.002) { let w = wx.x * damp(s, cellT); let n3 = textureSampleLevel(noi, noiS, vec2f(x * 0.062, y * 0.0115) + 0.6, 0.0); let deep = smoothstep(0.66 - 0.26 * wx.y, 0.80 - 0.18 * wx.y, 0.7 * n3.x + 0.3 * n1.z + 0.12 * track); let k = clamp(0.28 + 0.28 * track + 0.22 * (n1.x - 0.5) + 0.12 * n2.x + 0.60 * deep * (0.25 + 0.75 * wx.y), 0.0, 1.0) * (1.0 - 0.35 * paint) * (1.0 - 0.5 * tint.y); shine = w * k;
+        alb *= 1.0 - 0.50 * w * (1.0 - 0.5 * paint); skin *= 1.0 - 0.45 * w * (1.0 - 0.5 * paint); ret *= 1.0 - 0.80 * w; rough = mix(rough, sqrt(mix(0.20, 0.045, k)), min(1.0, w * 1.3)); f0 = mix(f0, 0.022, w); }
+      break; }
+    case 83: { // where the sea ends: lines of foam that come in, run up the sand and sink into it. uv: metres along the shore, and out to sea
+      let n1 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.019, time * 0.011), 0.0); let n2 = textureSampleLevel(noi, noiS, vec2f(uv.x, uv.y) * 0.21 + time * vec2f(0.006, 0.02), lodD * 0.7); let out = uv.y + 5.0 * (n1.x - 0.5); let t = out / 13.0 + time * 0.115 + 0.35 * n1.y; let f = fract(t); let far = smoothstep(34.0, 10.0, out) * smoothstep(-4.0, 1.5, out);
+      let crest = smoothstep(0.0, 0.10, f) * smoothstep(0.62, 0.16, f); let foam = far * max(crest * smoothstep(0.34, 0.56, n2.x + 0.32 * crest), 0.55 * smoothstep(0.62, 0.70, n2.y) * smoothstep(20.0, 4.0, out)); if (pick > foam) { discard; return vec4f(0.0); } alb = vec3f(0.55, 0.57, 0.56); skin = vec3f(0.74, 0.76, 0.76); rough = 0.9; ret = 0.0; leaf = 0.7; break; }
+    case 84: { // Houses in the country. uv: metres. dat.z: a number of its own; dat.w: 0 a wall with its windows, 1 a tiled roof, 2 a shed of corrugated iron, 3 only plaster
+      let kind = i32(dat.w + 0.5); let n1 = textureSampleLevel(noi, noiS, uv * 0.17 + dat.z * 9.0, lodD * 0.7); let n2 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.6, uv.y * 0.07) + dat.z, 0.0); let e = 0.012 + dist * road.w; let near = clamp(1.5 - e * 9.0, 0.0, 1.0);
+      if (kind == 1) { let q = uv / vec2f(0.27, 0.30); let f = fract(q) - 0.5; let r1 = h21(floor(q) + dat.z * 7.0); alb = tint * (0.80 + 0.35 * r1 * near) * (0.75 + 0.4 * n1.x) * mix(1.0, 0.62 + 0.5 * cos(f.x * 5.5), near) * (1.0 - 0.45 * near * smoothstep(0.30, 0.5, f.y)); rough = 0.5; f0 = 0.05; ret = 0.004; lift = 1.4; break; }
+      if (kind == 2) { alb = tint * (0.70 + 0.35 * sin(uv.x * 42.0) * near) * (0.6 + 0.6 * n1.x) * (0.65 + 0.5 * n2.y); alb = mix(alb, vec3f(0.12, 0.055, 0.03), smoothstep(0.62, 0.78, n1.y)); rough = 0.55; lift = 1.4; break; }
+      alb = tint * (0.80 + 0.25 * n1.x) * (0.78 + 0.32 * n2.y) * mix(0.72, 1.0, smoothstep(0.0, 0.9, uv.y)); rough = 0.8; ret = 0.006; lift = 1.4; if (kind == 3) { break; }
+      let board = 1.0 - smoothstep(1.02 - e, 1.02 + e, uv.y); alb = mix(alb, vec3f(0.060, 0.040, 0.026) * (0.7 + 0.6 * n2.x) * (1.0 - 0.4 * near * ln(fract(uv.x / 0.24), 0.5, 0.06, 0.05)), board * step(0.4, fract(dat.z * 5.3))); // boards up to the hips
+      let c = vec2f(floor(uv.x / 3.1), floor(uv.y / 2.75)); let f = vec2f(fract(uv.x / 3.1) * 3.1, fract(uv.y / 2.75) * 2.75); let r1 = h21(c + dat.z * 31.0); let win = step(0.55, f.x) * step(f.x, 2.45) * step(0.78, f.y) * step(f.y, 2.02) * step(0.24, r1); let bar = max(ln(f.x, 1.5, 0.045, e), max(ln(f.x, 0.55, 0.05, e), ln(f.x, 2.45, 0.05, e)));
+      if (win > 0.5) { let on = step(0.90 - 0.62 * eup.w, fract(r1 * 7.7)); let paper = step(0.5, fract(r1 * 13.1)); alb = mix(vec3f(0.02), vec3f(0.30, 0.29, 0.26), paper); skin = mix(vec3f(0.040, 0.046, 0.050), vec3f(0.36, 0.35, 0.31), paper); emi = mix(vec3f(1.0, 0.78, 0.48), vec3f(0.88, 1.0, 0.94), step(0.6, fract(r1 * 3.3))) * on * (10.0 + 26.0 * r1) * mix(1.0, 0.55, paper) * (1.0 - 0.35 * day); rough = 0.2; let m = max(bar, ln(f.y, 0.78, 0.04, e)); alb = mix(alb, vec3f(0.07, 0.05, 0.036), m); skin = mix(skin, vec3f(0.07, 0.05, 0.036), m); emi *= 1.0 - m; }
+      break; }
+    case 85: { // a slope that is held by a grid of concrete beams, with grass in the squares. uv: metres up and along
+      let q = vec2f(uv.y, uv.x + 0.4) / vec2f(2.1, 1.75); let f = abs(fract(q) - 0.5); let e = 0.02 + dist * road.w * 0.6; let beam = max(smoothstep(0.40 - e, 0.40 + e, f.x), smoothstep(0.38 - e, 0.38 + e, f.y)); let n1 = textureSampleLevel(noi, noiS, uv * 0.23, lodD); let n2 = textureSampleLevel(noi, noiS, vec2f(uv.y * 0.5, uv.x * 0.05), 0.0);
+      alb = mix(vec3f(0.060, 0.072, 0.024) * (0.4 + 0.9 * n1.x), vec3f(0.170, 0.164, 0.150) * (0.5 + 0.6 * n1.y) * (0.7 + 0.5 * n2.x), beam); alb *= mix(0.62, 1.0, smoothstep(0.30, 0.22, f.x) * smoothstep(0.32, 0.22, f.y) + beam); rough = 0.85; ret = 0.008; lift = 1.6; if (wx.x > 0.002) { alb *= 1.0 - 0.35 * wx.x; } break; }
+    case 86: { // a rail of pressed steel, once white. uv: over its two waves, and along
+      let n1 = textureSampleLevel(noi, noiS, vec2f(uv.y * 0.31, uv.x * 0.2), lodD * 0.6); let n2 = textureSampleLevel(noi, noiS, vec2f(uv.y * 0.07, 0.3), 0.0); let rust = smoothstep(0.76, 0.92, n1.x * 0.6 + n2.y * 0.55); let hit = smoothstep(0.70, 0.76, n2.z) * smoothstep(0.35, 0.6, n1.y);
+      alb = mix(vec3f(0.42, 0.42, 0.40) * (0.70 + 0.35 * n1.z), vec3f(0.115, 0.055, 0.028), rust); alb = mix(alb, vec3f(0.10), 0.6 * hit); rough = 0.5; f0 = 0.05; ret = 0.035; lift = 1.35; break; }
     case 24: { // the wheel: spokes and rims of neon, and the colour walks round
       let r = length(uv); let R1 = 50.0; let a = atan2(uv.x, uv.y); let px = max(dist * road.w, 0.02); let ns = 60.0; let sa = (fract(a / 6.2831853 * ns) - 0.5) / ns * 6.2831853 * r * R1; let step1 = floor(time * 0.5);
       let rim = max(cover(abs(r - 0.965) * R1, 0.20, px), max(cover(abs(r - 0.90) * R1, 0.14, px), cover(abs(r - 0.10) * R1, 0.16, px))); let spoke = cover(abs(sa), 0.11, px) * step(0.10, r) * step(r, 0.965); let car = cover(length(vec2f((fract(a / 6.2831853 * 30.0) - 0.5) / 30.0 * 6.2831853 * R1, (r - 0.985) * R1)), 0.9, px) * 0.6; skin = vec3f(0.62, 0.63, 0.62);
@@ -458,7 +520,7 @@ ${cases}
       for (var q = -1; q < 2; q += 2) { let D = P - (A.xyz + G.xyz * F.w * f32(q)); let d2 = dot(D, D); let l = D * inverseSqrt(d2); let z = dot(l, F.xyz); if (z < 0.05) { continue; }
         let ah = dot(l, G.xyz) / z; let av = dot(l, U) / z; let core = exp(-(ah * ah * 70.0 + (av + 0.016) * (av + 0.016) * 900.0)) * (1.0 - 0.985 * smoothstep(-0.005, 0.012, av)); let wide = exp(-(ah * ah * 5.5 + max(av + 0.02, 0.0) * 26.0 + max(-av - 0.03, 0.0) * 3.2)) * 0.13 + exp(-(ah * ah * 3.0 + av * av * 14.0)) * 0.012;
         let E = A.w * (core + wide) / d2 * dim; let back = pow(max(dot(-l, V), 0.0), 40.0); let nl = max(dot(N, -l), 0.0);
-        let hz = select(1.0, 0.55 + 0.45 * smoothstep(1.0, 9.0, sqrt(d2)), m == 0);
+        let hz = select(1.0, 0.55 + 0.45 * smoothstep(1.0, 9.0, sqrt(d2)), m == 0 || m == 82);
         c += (alb * nl / PI + (alb / max(max(alb.r, alb.g), 0.02)) * ret * (0.25 + 0.75 * back) * hz + vec3f(ggx(N, V, -l, max(a, 0.03), f0) * select(spec, 0.10, m == 30 || m == 32 || m == 36 || m == 37))) * E * vec3f(1.0, 0.93, 0.78); emi += (alb / max(max(alb.r, max(alb.g, alb.b)), 0.02)) * sheet * E * pow(max(dot(-l, V), 0.0), 900.0);
         if (coat > 0.0) { let run = dot(-D, R); if (run > 0.0) { let miss = sqrt(max(d2 - run * run, 0.0)); let soft = 0.01 + run * (0.6 * blur + road.w); c += vec3f(1.0, 0.93, 0.78) * min(mirror * E * d2 * 14.0, 3000.0) * (1.0 - smoothstep(0.02, 0.08 + soft, miss)); } } } }
     }
@@ -476,7 +538,7 @@ ${cases}
     if (coat > 0.0 && !cabin) { let o = P - road.xyz; var up = vec3f(0.0); if (beam.w > 0.0) { up = skyAt(R, skyT, skyS, sun, grey); }
       c += mirror * around(vec3f(dot(R, cr), dot(R, cu), dot(R, cf)), vec2f(dot(o, cr), dot(o, cu)), s, tun, select(0.0, 1.0, m == 31 || (m == 37 && dat.w > 0.5)), textureLoad(cellT, vec2i(clamp(i32(floor((s + 200.0) / 10.0)), 0, nc - 1), 0), 0).yz, up, wild, beam.w * (eface.rgb + eaway.rgb + beam.rgb * 0.5) * 0.045, edown.rgb / PI); if (m == 37 && dat.w > 0.5) { c += 0.8 * others(P, R, dynT, road.w); } }
     // ---- shadow under the cars
-        if (m == 0 || m == 25 || m == 29 || m == 62 || m == 64) { for (var k = 0; k < i32(cnt.z); k++) { let A = textureLoad(dynT, vec2i(0, 108 + k), 0); let F = textureLoad(dynT, vec2i(1, 108 + k), 0); let D = P - A.xyz; let z = abs(dot(D, F.xyz)) - A.w; let x = abs(D.x * -F.z + D.z * F.x) - F.w; let q = length(max(vec2f(x, z), vec2f(0.0))) + min(max(x, z), 0.0); ao *= 1.0 - 0.90 * (1.0 - smoothstep(-0.30, 0.55, q)); } c *= ao; }
+        if (m == 0 || m == 25 || m == 29 || m == 62 || m == 64 || m == 80 || m == 82) { for (var k = 0; k < i32(cnt.z); k++) { let A = textureLoad(dynT, vec2i(0, 108 + k), 0); let F = textureLoad(dynT, vec2i(1, 108 + k), 0); let D = P - A.xyz; let z = abs(dot(D, F.xyz)) - A.w; let x = abs(D.x * -F.z + D.z * F.x) - F.w; let q = length(max(vec2f(x, z), vec2f(0.0))) + min(max(x, z), 0.0); ao *= 1.0 - 0.90 * (1.0 - smoothstep(-0.30, 0.55, q)); } c *= ao; }
   }
   // ---- by day: the sky from all sides, and the sun, if nothing stands in its way. At night there is none of it, and it costs nothing.
   if (beam.w > 0.0 && m != 14 && m != 15) {
@@ -489,7 +551,7 @@ ${cases}
       sky *= (0.35 + 0.65 * amb) * (0.28 + 0.34 * smoothstep(-0.1, 0.9, n.y) * smoothstep(-0.15, -0.75, loc.z) + 0.10 * abs(n.x) + 0.07 * max(-n.z, 0.0) + 0.05 * max(n.y, 0.0)); }
     else if (seat) { gets = seatVis(loc, vec3f(dot(sun.xyz, cr), dot(sun.xyz, cu), -dot(sun.xyz, cf))); sky *= 0.24 * (0.3 + 0.7 * amb); } else { sky = (sky + beam.rgb * mix(0.045, 0.02, wild)) * open; } // (and what the walls in the sun throw across the street)
     var past = 0.0; if (beam.x > 1.0 && gets * gate > 0.01 && (nl > 0.001 || coat > 0.0)) { past = gets * gate * sunlit(P + sun.xyz * select(0.0, select(0.35, 3.0, cabin), cabin || (m >= 30 && m < 50)), N, sunNear, sunFar, nearT, farT, pick); }
-    c += body * (sky * into * ao + beam.rgb * nl * past) / PI + sheen * beam.rgb * past * min(ggx(N, V, sun.xyz, max(a, 0.02), f0), 8.0) * select(spec, mix(0.30, 1.0, min(1.0, shine * 2.0)), m == 0 || m == 29 || m == 62);
+    c += body * (sky * into * ao + beam.rgb * nl * past) / PI + sheen * beam.rgb * past * min(ggx(N, V, sun.xyz, max(a, 0.02), f0), 8.0) * select(spec, mix(0.30, 1.0, min(1.0, shine * 2.0)), m == 0 || m == 29 || m == 62 || m == 82);
     if (coat > 0.0) { let w = 0.0065 + blur * 1.4 + road.w * 0.6; let off = length(cross(R, sun.xyz)); if (dot(R, sun.xyz) > 0.0) { c += beam.rgb * past * mirror * exp(-sq(off / w)) / (PI * w * w); } if (cabin) { c += mirror * skyAt(R, skyT, skyS, sun, grey) * 0.8 * into; } }
   }
   c = (c + emi) * through;
@@ -509,8 +571,9 @@ const castFn = wgslFn(
 fn stands(z: f32, uv: vec2f, dat: vec4f, noi: texture_2d<f32>, noiS: sampler) -> vec4f {
   let m = i32(dat.x + 0.5); var hole = false;
   if (m == 66) { let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.11, 0.045) + dat.z * 7.0, 0.0); let cell = uv.x / 4.1 + dat.z; let f = abs(fract(cell) - 0.5) * 2.0; let up = uv.y / (dat.w * (0.55 + 0.42 * h11(floor(cell) * 3.7 + dat.z * 41.0))); hole = f > (1.30 * (1.0 - pow(max(up, 0.0), 1.35)) + 0.75 * (n1.x - 0.5) * (1.1 - up)) * step(up, 1.0); }
+  if (m == 81) { let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.35, 0.4) + dat.z * 37.0, 0.0); let low = select(0.62, 0.45, dat.w > 1.5); hole = dat.w > 2.5 || (length(vec2f(uv.x, (uv.y - low) / 0.45)) + 0.7 * (n1.x - 0.5) > 0.95 && abs(uv.x) > 0.05); }
   if (m == 67 || m == 16 || m == 24) { hole = (i32(floor(uv.x * 20.0)) + i32(floor(uv.y * 20.0))) % 3 != 0; }
-  if (m == 31 || m == 22 || m == 12 || m == 14 || m == 15) { hole = true; }
+  if (m == 31 || m == 22 || m == 12 || m == 14 || m == 15 || m == 83) { hole = true; }
   if (hole) { discard; } return vec4f(${SUN_FAR}.0 + z, 0.0, 0.0, 1.0);
 }`,
   [lib],
@@ -741,7 +804,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
     m.fragmentNode = surf('cars', {
       P: varying(p),
       N: varying(carDirFn({ p: n, row, dynT: T.dynT })),
-      uv: varying(is(35).select(aUv.add(own.yz), aUv)),
+      uv: varying(is(35).select(aUv.add(own.yz.mul(vec4(1, PLATES, 0, 0).xy)), aUv)),
       dat: varying(vec4(aDat.x, get(row, 3).w, aDat.z, aDat.w)),
       tint: varying(
         is(30)

@@ -5,6 +5,7 @@ import { places, DRY } from './places.js'
 import { garage } from './garage.js'
 import { parking } from './parking.js'
 import { circuit } from './circuit.js'
+import { country } from './country.js'
 
 // A pile of quads with everything the light needs to know about them.
 export class Geo {
@@ -152,6 +153,8 @@ export function makeWorld(net) {
     rail = (r, s) => has(dress(r).rail, s),
     // the parking area is no road: it is built by hand (parking.js)
     lot = (r, s) => !!r.lot && s > r.lot.from - 26 && s < r.lot.to + 26,
+    // out in the country a road lies on the ground, and that is built elsewhere as well (country.js)
+    low = (r, s) => !!r.ground && s > r.ground[0] && s < r.ground[1],
     // how much the wall on the left stands further in than usual, because there is no left lane
     inset = (r, s) => net.walls(r, s)[0] + EDGE + KERB,
     // the stretch where the nose is still a wedge: is it on this road's left, or on its right?
@@ -233,7 +236,12 @@ export function makeWorld(net) {
   for (const r of net.roads) {
     const g0 = pieces.get(r),
       CH = r.L / g0.length,
-      marks = [...r.tunnels.flat(), ...(dress(r).rail || []).flat(), ...(r.lot ? [r.lot.from - 26, r.lot.to + 26] : [])]
+      marks = [
+        ...r.tunnels.flat(),
+        ...(dress(r).rail || []).flat(),
+        ...(r.lot ? [r.lot.from - 26, r.lot.to + 26] : []),
+        ...(r.ground || []),
+      ]
     for (const [list, main, sign] of [
       [forks, 'from', 1],
       [joins, 'into', -1],
@@ -251,9 +259,9 @@ export function makeWorld(net) {
         const s0 = cuts[q],
           s1 = cuts[q + 1],
           m = (s0 + s1) / 2
-        if (lot(r, m)) continue
-        const tn = r.tunnel(m),
-          t = net.throat(r, m),
+        const tn = r.tunnel(m)
+        if (lot(r, m) || (low(r, m) && !tn)) continue
+        const t = net.throat(r, m),
           nose = wedge(r, m),
           wide = (s) => net.throat(r, s).wide,
           // x as it would be on a road with both lanes, moved to where the wall really is
@@ -396,7 +404,7 @@ export function makeWorld(net) {
     for (let s = 0; s < r.L - 1; s += 16) {
       const e = Math.min(r.L, s + 16),
         m = (s + e) / 2
-      if (r.tunnel(s) || r.tunnel(e)) continue
+      if (r.tunnel(s) || r.tunnel(e) || low(r, m)) continue
       const i = (x) => (q) => x + inset(r, q),
         far = two(r, m) ? 13.9 : 4.68,
         W = dress(r)
@@ -417,7 +425,7 @@ export function makeWorld(net) {
     // the columns it stands on. The big bridge has none.
     for (let s = 20; s < r.L; s += 38) {
       const y = at(r, s).p[1]
-      if (y < 3 || net.throat(r, s) || wedge(r, s) || (r.bridge && s > r.bridge[0] && s < r.bridge[3])) continue
+      if (y < 3 || low(r, s) || net.throat(r, s) || wedge(r, s) || (r.bridge && s > r.bridge[0] && s < r.bridge[3])) continue
       const [x0, x1] = two(r, s) ? [-4.6 + inset(r, s), 13.8] : [-4.6 + inset(r, s), 4.6],
         m = (x0 + x1) / 2,
         f = at(r, s)
@@ -452,7 +460,7 @@ export function makeWorld(net) {
   }
   for (const r of net.roads) {
     for (let s = 9; s < r.L; s += 36) {
-      if (r.tunnel(s) || lot(r, s) || net.throat(r, s)?.main || wedge(r, s) === 'left') continue
+      if (r.tunnel(s) || lot(r, s) || low(r, s) || net.throat(r, s)?.main || wedge(r, s) === 'left') continue
       const c = sodium(r, s) ? SOD : MERC,
         i = inset(r, s)
       lamp(r, s, -3.05 + i, 8.7, 2500, 0.36, false, c, 15000)
@@ -475,7 +483,7 @@ export function makeWorld(net) {
     })
     // reflectors on the walls, orange on the median
     for (let s = 5; s < r.L; s += 10) {
-      if (lot(r, s)) continue
+      if (lot(r, s) || (low(r, s) && !r.tunnel(s))) continue
       const z = r.tunnel(s) ? 1 : 0,
         t = net.throat(r, s),
         [a, b] = net.walls(r, s)
@@ -486,7 +494,8 @@ export function makeWorld(net) {
   }
   const home = garage({ net, geo, strip, box, board, lamp, pos, Geo, TUBE, SOD })
   parking({ net, geo, strip, box, board, lamp, pos, MERC, TUBE })
-  const fields = circuit({ net, geo, Geo, strip, box, board, lamp, pos, MERC, SOD, TUBE })
+  const fields = circuit({ net, geo, Geo, strip, box, board, lamp, pos, MERC, SOD, TUBE }),
+    west = country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC, SOD, TUBE })
   // Where two roads run side by side, each one is lit by the other's lamps as well. And a ring begins where it ends.
   for (const l of lamps.slice()) {
     const copy = (r, s) => lamps.push({ ...l, r, s, S: r.from + s })
@@ -523,7 +532,7 @@ export function makeWorld(net) {
     ['signA', -1.9, 3.5, 1.75],
     ['signB', 1.9, 3.5, 1.75],
   ])
-  gantry(loop, 3300, [
+  gantry(loop, 3080, [
     ['signA', -1.9, 3.5, 1.75],
     ['exit', 1.9, 1.9, 1.9],
   ])
@@ -535,11 +544,12 @@ export function makeWorld(net) {
     towers: ['toTowers', 'toCity'],
     link: ['toTowers', 'toCity'],
     park: ['toPark', 'onBay'],
+    hakone: ['toHakone', 'toCity'],
   }
   for (const f of forks) {
     const [l, r] = SAY[f.road.name]
     for (const [back, note] of [
-      [760, 'm800'],
+      ...(f.road.apart ? [] : [[760, 'm800']]), // (that far back there is another one)
       [380, 'm400'],
       [0, null],
     ]) {
@@ -879,11 +889,14 @@ export function makeWorld(net) {
   const cellTex = new THREE.DataTexture(cells, nc, 1, THREE.RGBAFormat, THREE.FloatType)
   cellTex.needsUpdate = true
   const all = [...pieces.values()]
-    .flat()
-    .concat(spots.meshes, fields)
-    .filter((g) => g.i.length)
+      .flat()
+      .concat(spots.meshes, fields, west.meshes)
+      .filter((g) => g.i.length),
+    // what one sees from much further away than anything in town: the mountains
+    hills = west.far.filter(([g]) => g.i.length)
   return {
     chunks: all.map((g) => g.build()),
+    hills: hills.map(([g, from, to]) => [g.build(), from, to]),
     lampTex,
     cellTex,
     nLamps: n,

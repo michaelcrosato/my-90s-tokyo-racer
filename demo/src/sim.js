@@ -259,16 +259,19 @@ export class Sim {
   // put everybody somewhere else: S, and in which lane you are
   jump(S, d = this.me.d > 0 ? R : L) {
     const { net, me, friend } = this,
-      v = Math.min(this.pace, this.cap(S, 3.4, 40))
+      v = Math.min(this.pace * (net.road(S).ease || 1), this.cap(S, 3.4, 40))
     this.lot.fresh()
     this.parked = false
     this.engine = this.lit = this.beam = 1
     this.sweep = 0
     this.gaze = null
+    const alone = net.road(S).two_way(S - net.road(S).from)
+    if (alone) d = L
     Object.assign(me, { s: S, d, lane: d, v, vd: 0, psi: 0, way: null })
     this.drive.roll_at(v)
     this.line = { d, v: 0, lane: d }
-    Object.assign(friend, { s: net.go(S, 26), d: -d, lane: -d, v, vd: 0, off: false, over: undefined, vo: 0 })
+    const other = alone ? L : -d
+    Object.assign(friend, { s: net.go(S, 26), d: other, lane: other, v, vd: 0, off: false, over: undefined, vo: 0 })
     Object.assign(this.chase, { s: net.go(S, -12), d: d * 0.6, v, vd: 0 })
     // far enough apart that nobody has to brake for the start of it
     let i = 0,
@@ -390,11 +393,16 @@ export class Sim {
         S = net.go(me.s, from + r1 * span, r2 < 0.5),
         r = net.road(S)
       if (r.quiet || (c.dir < 0 && !this.twoWay(S))) continue
-      if (this.cars.some((o) => o !== c && !o.off && o.dir === c.dir && Math.abs(net.between(S, 0, o.s, 0, 60)[0]) < 34 - k)) continue
+      const alone = r.narrow && r.two_way(S - r.from),
+        // (there is less going on out there, and nobody can pass anybody)
+        gap = alone ? 78 - 3 * k : 34 - k
+      if (alone && (c.dir > 0 ? c.row % 2 : c.row % 3 === 0)) break
+      if (this.cars.some((o) => o !== c && !o.off && o.dir === c.dir && Math.abs(net.between(S, 0, o.s, 0, 90)[0]) < gap)) continue
       c.s = S
-      c.lane = (r2 < 0.62 && net.left(r, S - r.from) > 0.99 ? L : R) * c.dir
+      c.lane = ((alone || r2 < 0.62) && net.left(r, S - r.from) > 0.99 ? L : R) * c.dir
+      c.side = c.dir < 0 && !alone ? 9.2 : 0
       c.d = c.lane
-      c.v = c.own * (r.name === 'towers' ? 0.82 : 1)
+      c.v = Math.min(c.own * (r.ease || 1), alone ? this.cap(S, 2.6, 40) : 40)
       c.vd = 0
       c.ds = c.over = undefined
       c.vo = 0
@@ -404,9 +412,18 @@ export class Sim {
     c.off = true
     c.again = this.t + 2 + 3 * h(c.row + this.t)
   }
+  // How far it is to where a road has only one lane for each way: 0 if it is one already, and 999 if there is none for a long way.
+  strait(c) {
+    const { net } = this,
+      r = net.road(c.s),
+      s = c.s - r.from
+    if (!r.narrow || s >= r.narrow[1]) return 999
+    return Math.max(0, r.narrow[0] - s)
+  }
   // is there an other side here, with traffic coming towards you?
   twoWay(S) {
     const r = this.net.road(S)
+    if (r.narrow) return S - r.from > r.narrow[0] + 24 && S - r.from < r.narrow[1] - 24
     if (!r.both) return false
     if (r.ring) return true
     const s = S - r.from
@@ -440,9 +457,10 @@ export class Sim {
         continue
       }
       if (c.dir < 0) {
-        // the other side just comes by
+        // the other side just comes by; and where it is right beside you, it looks where it is going
         const r = net.road(c.s)
-        c.s = r.ring ? r.from + mod(c.s - r.from - c.v * dt, r.L) : c.s - c.v * dt
+        if (r.narrow) this.towards(c, r, dt)
+        else c.s = r.ring ? r.from + mod(c.s - r.from - c.v * dt, r.L) : c.s - c.v * dt
         if (!this.twoWay(c.s)) c.off = true
         continue
       }
@@ -456,6 +474,46 @@ export class Sim {
       c.ds = Number.isFinite(ds) ? ds : undefined
     }
   }
+  // One that comes towards you on a road with one lane for each way. It is as solid as any other, and it has seen you.
+  towards(c, r, dt) {
+    const { net, me } = this,
+      care = this.weather.care(c.s)
+    if ((this.tick + c.row) % 8 === 0 || !c.most) {
+      // how fast the bends that are ahead of it let it go
+      c.most = c.own * r.ease * care
+      for (let a = 0; a < 130; a += 10) {
+        const k = Math.abs(net.at(net.go(c.s, -a)).k)
+        if (k > 0.0004) c.most = Math.min(c.most, Math.sqrt((2.6 * care) / k + 5 * a))
+      }
+    }
+    let v = c.hurt > 0 ? 0 : c.most
+    // at the toll gate it stops, and somebody looks for change
+    const gate = c.s - r.from - r.narrow[0]
+    if (gate < 400) v = Math.min(v, Math.sqrt(3 * Math.max(0, gate - 34)))
+    let g = 99,
+      gv = 99
+    for (const o of this.cars) {
+      if (o === c || o.off || o.dir > 0) continue
+      const [ds] = net.between(c.s, 0, o.s, 0, 60)
+      if (ds < 0 && -ds - HALF[c.type] - HALF[o.type] < g) [g, gv] = [-ds - HALF[c.type] - HALF[o.type], o.v]
+    }
+    const [ds, dd] = net.between(c.s, c.d, me.s, me.d, 130)
+    if (ds < 0 && Math.abs(dd) < 1.9 && -ds - 4.5 < g) {
+      ;[g, gv] = [-ds - 4.5, -Math.max(0, me.v)]
+      if (g < 70 && me.v > 4 && this.t - (this.hooted || -9) > 5) {
+        this.hooted = this.t
+        this.events.push(c.type === 2 ? 'hornT' : 'horn')
+      }
+    }
+    const a = clamp(Math.min((v - c.v) * 1.1, g < 95 ? this.behind(c, g, gv, 0.9 / care ** 3, 2) : 9), -8, 1.4)
+    c.v = Math.max(0, c.v + a * dt)
+    c.brake = ease(c.brake, a < -1.1 ? 1 : 0, 12, dt)
+    c.hurt = Math.max(0, c.hurt - dt)
+    // it makes some room if you are too close to its side of the road
+    const over = ds < 0 && ds > -60 && me.d > 0.2 ? 0.55 : 0
+    c.d = ease(c.d, c.lane + over, 1.4, dt)
+    c.s = net.go(c.s, -c.v * dt)
+  }
   // one car on our side: it keeps left, passes what is slower, signals before it moves, and knows where it is going
   going(c, dt) {
     const { net } = this,
@@ -468,14 +526,16 @@ export class Sim {
     const leave = !!c.fork && c.leave,
       r = net.road(c.s),
       care = this.weather.care(c.s),
-      own = c.own * care * (r.name === 'towers' ? 0.82 : r.name === 'bay' ? 1.08 : 1) * (c.hurt > 0 ? 0.55 : 1),
-      [g, gv] = this.gapAhead(c, c.lane, 70)
+      own = c.own * care * (r.ease || 1) * (c.hurt > 0 ? 0.55 : 1),
+      [g, gv] = this.gapAhead(c, c.lane, 70),
+      alone = this.strait(c)
     const left = this.runs(c, leave)
     let want = L
     if (left < 200 || (n && n.far < 480 + c.row * 9 && !(leave && n.here))) want = R
     else if (c.lane < 0 ? g < 32 && gv < own - 1.5 : this.gapAhead(c, L, 45)[1] < own - 1.5) want = R
     if (c.hurt > 0) want = left < 200 ? R : L
     if (c.stay) want = c.lane
+    if (alone < 260) want = L
     if (want === c.lane) c.wait = 0
     else {
       c.wait += dt
@@ -488,6 +548,7 @@ export class Sim {
     let v = Math.min(own, c.most || own)
     // no way over, and the lane runs out: slower, until there is a gap
     if (c.lane < 0 && left < 200) v = Math.min(v, Math.sqrt(5 * Math.max(0, left - 14)))
+    if (c.lane > 0 && alone < 200) v = Math.min(v, Math.sqrt(5 * Math.max(0, alone - 14)))
     const a = clamp(Math.min((v - c.v) * 1.1, g < 70 ? this.behind(c, g, gv, 0.9 / care ** 3, 1.5) : 9), -8, 1.5)
     c.v = Math.max(0, c.v + a * dt)
     c.brake = ease(c.brake, a < -1.1 ? 1 : 0, 12, dt)
@@ -505,8 +566,9 @@ export class Sim {
       if (this.t > c.again && !net.inTunnel(me.s)) {
         // its lights in your mirror
         const S = net.go(me.s, -150)
-        if (net.between(S, 0, me.s, 0, 300)[0] < 200 && this.clear({ ...c, s: S, d: R, off: false }, R, 12)) {
-          Object.assign(c, { s: S, d: R, lane: R, v: me.v + 7, vd: 0, off: false, over: undefined, vo: 0 })
+        const D = net.road(S).two_way(S - net.road(S).from) ? L : R
+        if (net.between(S, 0, me.s, 0, 300)[0] < 200 && this.clear({ ...c, s: S, d: D, off: false }, D, 12)) {
+          Object.assign(c, { s: S, d: D, lane: D, v: me.v + 7, vd: 0, off: false, over: undefined, vo: 0 })
           Object.assign(mood, { spot: -14, beside: false, until: this.t + 25 })
         } else c.again = this.t + 4
       }
@@ -555,7 +617,8 @@ export class Sim {
     if (n?.here && n.far < 80) leave = c.lane < 0
     const left = this.runs(c, leave),
       // nobody sits beside you where you may want to change lanes
-      beside = mood.beside && !(mine && mine.far < 700) && this.runs(me, me.d < 0) > 239,
+      alone = Math.min(this.strait(c), this.strait(me)),
+      beside = mood.beside && !(mine && mine.far < 700) && this.runs(me, me.d < 0) > 239 && alone > 900,
       film = this.view === 'behind' // then there is a car with a camera where it would sit behind you
     let spot = mood.beside && !beside ? -15 : mood.spot
     if (film && spot < 0) spot = 30
@@ -570,11 +633,12 @@ export class Sim {
       want = L // the others want to get past
     else if (left < 200) want = R
     else if (n && n.far < 330) want = leave && n.here ? L : R
+    if (alone < 300) want = L
     const [g, gv] = this.gapAhead(c, c.lane, 90)
-    if (g < c.v * 0.9 && gv < me.v - 2 && !(n && n.far < 330)) want = -c.lane
+    if (g < c.v * 0.9 && gv < me.v - 2 && !(n && n.far < 330) && alone > 400) want = -c.lane
     if (want !== c.lane && Math.abs(c.d - c.lane) < 0.4 && !(want < 0 && left < 200) && this.clear(c, want, 6.5)) c.lane = want
     const care = this.weather.care(c.s)
-    if (this.tick % 6 === 1) c.most = this.cap(c.s, 6.2 * care ** 3, 66, leave)
+    if (this.tick % 6 === 1) c.most = this.cap(c.s, (alone ? 6.2 : 4.4) * care ** 3, 66, leave)
     let v = lost ? me.v : me.v + clamp((spot - gap) * 0.24, -9, 9)
     // (in a convoy the first ones don't wait for the last, or in the end they would all be standing)
     v = Math.min(clamp(v, mood.order > 0 ? 21 : slow ? 0 : spot > 8 && gap < spot + 6 ? 24 : 12, 66), c.most || 40)
@@ -584,6 +648,7 @@ export class Sim {
       c.lane = want = c.d < 0 ? L : R
     }
     if (c.lane < 0 && left < 200) v = Math.min(v, Math.sqrt(8 * Math.max(0, left - 14)))
+    if (c.lane > 0 && alone < 200) v = Math.min(v, Math.sqrt(8 * Math.max(0, alone - 14)))
     const a = clamp(Math.min((v - c.v) * 1.5, g < 80 ? this.behind(c, g, gv, 0.28 / care ** 3, 4) : 9), -9, 4.6 * (1 - c.v / 90))
     c.v = Math.max(0, c.v + a * dt)
     c.brake = ease(c.brake, a < -1.6 ? 1 : 0, 14, dt)
@@ -733,8 +798,9 @@ export class Sim {
   touch(dt) {
     const { net, me, drive: D, yard } = this
     for (const c of yard.near ? [...this.cars, ...yard.cars.filter((o) => o.way || yard === this.laps)] : this.cars) {
-      if (c === me || c.dir < 0 || c.off) continue
-      const [ds, dd] = net.between(me.s, me.d, c.s, c.d, 14)
+      if (c === me || (c.dir < 0 && c.side) || c.off) continue
+      const [ds, dd] = net.between(me.s, me.d, c.s, c.d, 14),
+        way = c.dir < 0 ? -1 : 1
       if (ds === Infinity) continue
       const co = Math.abs(Math.cos(me.psi)),
         si = Math.abs(Math.sin(me.psi)),
@@ -752,7 +818,7 @@ export class Sim {
         X = clamp((Math.max(-hx, ds - la) + Math.min(hx, ds + la)) / 2, -2.2, 2.2),
         Y = clamp((Math.max(-hy, dd - wb) + Math.min(hy, dd + wb)) / 2, -1, 1),
         f = this.flow,
-        rel = [f[0] - D.r * Y - c.v, f[1] + D.r * X - c.vd]
+        rel = [f[0] - D.r * Y - c.v * way, f[1] + D.r * X - c.vd]
       if (ox < oy * 1.6) {
         // nose to tail
         const to = Math.sign(ds) || 1
@@ -760,8 +826,8 @@ export class Sim {
         if (rel[0] * to > 0) {
           const j = (1.15 * rel[0]) / (1 / CAR.mass + 1 / m + (Y * Y) / CAR.swing)
           this.knock(X, Y, -j, 0)
-          c.v = Math.max(0, c.v + j / m)
-          this.hit(c, Math.abs(rel[0]), ds > 0 ? 'rear' : 'front')
+          c.v = Math.max(0, c.v + (way * j) / m)
+          this.hit(c, Math.abs(rel[0]), ds > 0 === way > 0 ? 'rear' : 'front')
         }
       } else {
         const to = Math.sign(dd) || 1
@@ -772,7 +838,7 @@ export class Sim {
             rub = clamp(rel[0] * 200, -Math.abs(j) * 0.3, Math.abs(j) * 0.3)
           this.knock(X, Y, -rub, -j)
           c.vd += (j / m) * 0.8
-          c.v = Math.max(0, c.v + rub / m)
+          c.v = Math.max(0, c.v + (way * rub) / m)
           this.hit(c, Math.abs(rel[1]) * 1.5, 'side')
         }
       }
@@ -800,17 +866,25 @@ export class Sim {
     else if (this.way?.fork !== n.fork)
       this.way = {
         fork: n.fork,
-        leave: n.fork.road.quiet ? this.stops > h(this.t * 1.31 + n.fork.at) : h(this.t * 1.31 + n.fork.at) < 0.55,
+        // (it doesn't leave town without being told to)
+        leave: n.fork.road.apart
+          ? false
+          : n.fork.road.quiet
+            ? this.stops > h(this.t * 1.31 + n.fork.at)
+            : h(this.t * 1.31 + n.fork.at) < 0.55,
       }
     else if (n.here && n.far < 90) this.way.leave = q.lane < 0 // no gap in time: then it is the other road tonight
     const leave = !!this.way?.leave && !!n
     let want = L
     const [gl, vl] = this.gapAhead(me, L, 110),
       [gr, vr] = this.gapAhead(me, R, 110)
-    const left = this.runs(me, leave)
-    if (left < 240) want = R
+    const left = this.runs(me, leave),
+      alone = this.strait(me),
+      pace = this.pace * (net.road(me.s).ease || 1)
+    if (alone < 280) want = L
+    else if (left < 240) want = R
     else if (n && n.far < 560) want = leave && n.here ? L : R
-    else if (gl < v * 2.4 && vl < this.pace - 2) want = R
+    else if (gl < v * 2.4 && vl < pace - 2) want = R
     if (q.lane !== want) {
       const g = want < 0 ? gl : gr
       if ((g > v * 0.8 || (want < 0 ? vl : vr) > v) && this.clear(me, want, 9)) q.lane = want
@@ -823,14 +897,15 @@ export class Sim {
     q.d += q.v * dt
     // on a wet road everybody takes it a little easier, and leaves more room
     const care = this.weather.care(me.s)
-    if (this.tick % 5 === 0) q.most = this.cap(me.s, 3.5 * care * care, this.pace + 3, leave)
+    if (this.tick % 5 === 0) q.most = this.cap(me.s, 3.5 * care * care, pace + 3, leave)
     const [g, gv] = this.gapAhead(me, q.lane, 110),
       [off, more] = this.bent(me, leave),
       ahead = net.at(net.go(me.s, v * 0.3, leave)).k - (off ? 2 * APART : 0),
       bend = ahead + ((q.d + off - me.d) * 1.7 + (q.v + more * v - me.vd) * 2.5) / (v * v),
       L0 = CAR.nose + CAR.tail
-    let to = Math.min(this.pace * care + 1.6 * noise(this.t * 0.05, 40), q.most ?? 99)
+    let to = Math.min(pace * care + 1.6 * noise(this.t * 0.05, 40), q.most ?? 99)
     if (q.lane < 0 && left < 240) to = Math.min(to, Math.sqrt(6 * Math.max(0, left - 16)))
+    if (q.lane > 0 && alone < 240) to = Math.min(to, Math.sqrt(6 * Math.max(0, alone - 16)))
     if (lot) to = Math.min(to, lot.v)
     const a = clamp(
         Math.min((to - D.u) * (lot ? 1.5 : 0.55), g < 90 ? this.behind(me, g, gv, 0.8 / care ** 3, 1.5) : 9),
@@ -907,6 +982,7 @@ export class Sim {
       road = { bank: f.bank, slope: Math.asin(clamp(f.t[1], -1, 1)) * Math.cos(me.psi), wet: this.weather.slick(me.s, me.v) },
       track = net.road(me.s).track
     if (track) road.under = this.laps.under()
+    else if (net.road(me.s).ground) road.under = this.verge()
     let rough = 0
     for (const what in this.on) {
       const n = road.under ? road.under.filter((u) => u[3] === what).length / 4 : 0
@@ -942,8 +1018,12 @@ export class Sim {
       // it stays where you put it: once the key is up and it has stopped crossing the road, that is its line
       if (I.steer || this.keep === undefined || this.stuck || Math.abs(me.vd - more * D.u) > 0.7) this.keep = me.d - off
       // (with the gas stuck it runs a little wide, and somebody has to hold it in)
+      // On a road that winds one drives it oneself: there they only take a part of it.
+      const part = net.road(me.s).narrow ? 0.62 : 1
       I.bend =
-        next * D.u * Math.abs(D.u) * (this.stuck ? 0.9 : 1) - 9.81 * Math.sin(f.bank) + clamp((this.keep + off - me.d) * 1.6, -2.2, 2.2)
+        next * D.u * Math.abs(D.u) * (this.stuck ? 0.9 : 1) * part -
+        9.81 * Math.sin(f.bank) +
+        clamp((this.keep + off - me.d) * 1.6, -2.2, 2.2) * part
       I.askew = me.psi - more
     } else this.keep = undefined
     if (this.stuck) {
@@ -1100,7 +1180,8 @@ export class Sim {
     me.roll = D.roll
     me.pitch = D.pitch
     const cam = this.cam,
-      smooth = net.road(cam.s).track // no joints in it
+      own = net.road(cam.s),
+      smooth = own.track || (own.ground && cam.s - own.from > own.ground[0] && cam.s - own.from < own.ground[1]) // no joints in it
     for (const c of [this.friend, this.chase]) {
       if (c.run) continue
       const k = net.at(c.s).k * c.v * c.v
@@ -1117,6 +1198,16 @@ export class Sim {
     this.shake *= Math.exp(-dt * 3.2)
     this.jolt *= Math.exp(-dt * 1.6)
     this.tun = ease(this.tun ?? 0, net.inTunnel(cam.s) ? 1 : 0, 9, dt)
+  }
+  // out in the country there is grass beside the road
+  verge() {
+    const { net, me, drive } = this,
+      c = Math.cos(me.psi),
+      s = Math.sin(me.psi),
+      r = net.road(me.s),
+      at = me.s - r.from
+    if (at < r.ground[0] || at > r.ground[1] || r.tunnel(at)) return undefined
+    return drive.on.map((t) => (Math.abs(me.d + t.x * s + t.y * c) > 4.1 ? [0.62, 0.05, 0.75, 'grass'] : [1, 0, 0, null]))
   }
   // numbers that must never run away, whatever happens
   tidy() {
@@ -1179,7 +1270,7 @@ export class Sim {
     let yaw, pitch, zoom, foc
     // up the road, along the way you are going
     const leave = inside ? (this.auto ? !!this.way?.leave : cam.d < -0.3) : this.net.road(this.me.s) !== this.net.road(cam.s),
-      S = this.net.go(cam.s, this.laps.here ? clamp(12 + v * 1.1, 14, 48) : 48, leave), // (in a hairpin one looks round it)
+      S = this.net.go(cam.s, this.laps.here || this.net.road(cam.s).narrow ? clamp(12 + v * 1.1, 14, 48) : 48, leave), // (in a hairpin one looks round it)
       other_road = this.net.road(S) !== this.net.road(cam.s),
       far = P(S, other_road ? (leave ? 1.2 : -1.2) : inside ? cam.d * 0.5 : this.me.d, 1.0)
     if (o.look === 'thing') {
@@ -1299,7 +1390,7 @@ export class Sim {
       psi = c.psi ?? Math.atan2((c.vd || 0) * d, Math.max(6, c.v)),
       cs = Math.cos(psi),
       sn = Math.sin(psi),
-      p = this.net.pos(c.s, c.dir === -1 ? 9.2 + c.d : c.d, 0, f)
+      p = this.net.pos(c.s, c.dir === -1 ? (c.side ?? 9.2) + c.d : c.d, 0, f)
     let F = f.t.map((v) => v * d),
       R = f.r.map((v) => v * d)
     F = F.map((v, i) => v * cs + R[i] * sn)
@@ -1449,7 +1540,7 @@ export class Sim {
         [1, 0.94, 0.8],
         0.1,
         f.r.map((v) => v * 0.55),
-        -1,
+        n.c.side ? -1 : 0, // (behind the median they don't reach your road)
       ])
     }
     const g = [0, 1, 2].map((k) => cf.p[k] + cf.r[k] * 0.37 + cf.u[k] * 0.95 + cf.f[k] * 0.56)

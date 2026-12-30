@@ -6,7 +6,7 @@ import { fnLift, fnTall, fnWet, fnGlass } from './wet.js'
 import { BINS } from './weather.js'
 import { HEADS } from './stop.js'
 
-export const FAR = 4000 // as far as it sees
+export const FAR = 7000 // as far as it sees
 
 // The camera. The 3D scene is drawn up to 16 times per field, each at its own moment while the shutter is open and
 // through its own point of the lens. After that comes everything a real camcorder did to the light on its way to tape.

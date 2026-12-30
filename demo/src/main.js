@@ -99,12 +99,13 @@ export async function start(canvas, opt = {}) {
   }
   const folk = add(person(), sh.folk, { frustumCulled: false, count: FOLK, visible: false })
   let learn = 3
-  const parts = world.chunks.map((g) => add(g, sh.world))
+  const parts = world.chunks.map((g) => add(g, sh.world)),
+    hills = world.hills.map(([g, from, to]) => Object.assign(add(g, sh.world), { from, to }))
   // the shutter of the garage, h metres up
   const shutter = add(world.shutter, sh.world, { frustumCulled: false }),
     sky = new Sky(),
     shadows = new Shadows(renderer, sh)
-  for (const m of [...parts, shutter]) shadows.add(m.geometry, sh.casting.world, m)
+  for (const m of [...parts, ...hills, shutter]) shadows.add(m.geometry, sh.casting.world, m)
   for (const [m, slot] of close) shadows.add(m.geometry, sh.casting.cars(slot), m)
   for (const name in far) shadows.add(far[name].geometry, sh.casting.cars(SLOTS[name + 'Far'][0]), far[name])
   shadows.add(folk.geometry, sh.casting.folk, folk)
@@ -191,10 +192,10 @@ export async function start(canvas, opt = {}) {
     if (here.distanceTo(at) < 25) return
     at.copy(here)
     const far = new Map(
-      parts.map((m) => {
+      [...parts, ...hills].map((m, i) => {
         const { center, radius } = m.geometry.boundingSphere,
           d = Math.max(0, here.distanceTo(center) - radius)
-        m.visible = d < FAR * 0.65
+        m.visible = i < parts.length ? d < 2600 : d < FAR && d >= m.from && d < m.to
         return [m, d]
       }),
     )

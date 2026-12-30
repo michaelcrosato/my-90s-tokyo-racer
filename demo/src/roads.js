@@ -1,10 +1,13 @@
 import * as THREE from 'three/webgpu'
 import { curve } from './shapes.js'
 import { shape, Track } from './track.js'
+import { hills, shore, TAME } from './hills.js'
+import pass from './pass.json'
 
-// The expressways. A place on them is one number, S: every road has a stretch of S to itself, so S says which road and how far
+// The roads. A place on them is one number, S: every road has a stretch of S to itself, so S says which road and how far
 // along it. d is how far to the right of the middle. Everybody drives on the left here, and one way: the roads leave the loop on
-// its outer side and come back to it there, and which one you take depends on the lane you are in.
+// its outer side and come back to it there, and which one you take depends on the lane you are in. Out in the country a road has one lane for
+// each way (`narrow` says from where to where), and what comes towards you comes in the right one.
 export const DS = 2,
   LANE = 3.44,
   EDGE = 3.42, // the white line at the side of a road with two lanes
@@ -33,6 +36,33 @@ const even = (P, ring) => {
     const t = (s - D[j]) / (D[j + 1] - D[j])
     return [P[j][0] + (P[j + 1][0] - P[j][0]) * t, P[j][1] + (P[j + 1][1] - P[j][1]) * t]
   })
+}
+
+// Pulls a line straight, a little at a time. free(i): how much a point may move, from 0 to 1. A ring has no ends.
+const relax = (P, times, free, ring = false) => {
+  const n = P.length,
+    w = Float64Array.from(P, (_, i) => (free ? free(i) : 1))
+  let x = Float64Array.from(P, (p) => p[0]),
+    z = Float64Array.from(P, (p) => p[1]),
+    X = x.slice(),
+    Z = z.slice()
+  for (let it = 0; it < times; it++) {
+    for (let i = 0; i < n; i++) {
+      if (!w[i]) continue
+      const a = i ? i - 1 : n - 1,
+        b = i + 1 < n ? i + 1 : 0
+      if (ring) {
+        X[i] = (x[a] + x[b] + 2 * x[i]) / 4
+        Z[i] = (z[a] + z[b] + 2 * z[i]) / 4
+      } else {
+        X[i] = x[i] + ((x[a] + x[b] - 2 * x[i]) / 4) * w[i]
+        Z[i] = z[i] + ((z[a] + z[b] - 2 * z[i]) / 4) * w[i]
+      }
+    }
+    ;[x, X] = [X, x]
+    ;[z, Z] = [Z, z]
+  }
+  return Array.from(x, (v, i) => [v, z[i]])
 }
 
 class Road {
@@ -80,6 +110,24 @@ class Road {
     if (this.ring) s = mod(s, this.L)
     return this.tunnels.some(([a, b]) => s >= a && s < b)
   }
+  // is there only one lane for each way here?
+  two_way(s) {
+    return !!this.narrow && s > this.narrow[0] && s < this.narrow[1]
+  }
+  // cuts it in two at s. What comes after that is a road of its own, and goes on where this one ends.
+  split(s, name, o) {
+    const i = Math.round(s / DS),
+      rest = Object.assign(Object.create(Road.prototype), { name, ring: false, tunnels: [], lanes: 2, both: false, ...o })
+    for (const k of ['px', 'py', 'pz', 'tx', 'ty', 'tz', 'kap', 'bank']) {
+      rest[k] = this[k].slice(i)
+      this[k] = this[k].slice(0, i + 1)
+    }
+    for (const r of [this, rest]) {
+      r.n = r.px.length
+      r.L = (r.n - 1) * DS
+    }
+    return rest
+  }
 }
 
 export function makeRoads() {
@@ -92,13 +140,15 @@ export function makeRoads() {
   const line = new THREE.CatmullRomCurve3(pts, true, 'centripetal')
   line.arcLengthDivisions = 4000
   const n = Math.round(line.getLength() / DS)
-  let P = line.getSpacedPoints(n).slice(0, n)
-  for (let it = 0; it < 260; it++)
-    P = P.map((p, i) => {
-      const a = P[(i + n - 1) % n],
-        b = P[(i + 1) % n]
-      return new THREE.Vector3((a.x + b.x + 2 * p.x) / 4, 0, (a.z + b.z + 2 * p.z) / 4)
-    })
+  const P = relax(
+    line
+      .getSpacedPoints(n)
+      .slice(0, n)
+      .map((p) => [p.x, p.z]),
+    260,
+    null,
+    true,
+  )
   const L = n * DS,
     dips = [
       [1240, 2120],
@@ -106,7 +156,7 @@ export function makeRoads() {
     ],
     loop = new Road(
       'loop',
-      P.map((p) => [p.x, p.z]),
+      P,
       (s) => {
         let y = 11 + 1.6 * Math.sin((s / L) * Math.PI * 6)
         for (const [a, b] of dips) y += (-8.5 - y) * sm(a - 330, a - 20, s) * (1 - sm(b + 20, b + 330, s))
@@ -116,11 +166,13 @@ export function makeRoads() {
     )
   const roads = [loop],
     forks = [],
-    joins = []
+    joins = [],
+    seams = [] // where one road simply goes on as another
 
   // ---------------------------------------------------------------- the others
   // A road that leaves `from` at `at` and joins `into` at `to`, by way of some places. The left lane of the road it leaves is its
   // own right lane, and in the end that lane becomes the left lane of the road it joins.
+  // high: heights at some places along it, or how to work them out from all of its points.
   const branch = (name, from, at, into, to, via, high, o = {}) => {
     const run = o.run ?? 110, // metres straight on before it goes its own way
       shift = (road, s, side) => {
@@ -145,17 +197,12 @@ export function makeRoads() {
     let Q = even([...out, ...M.slice(closest(M, out.at(-1)) + 1, closest(M, back[0])), ...back], false)
     const m = Q.length,
       free = (i) => sm(OPEN + 14, reach + 10, Math.min(i, m - 1 - i) * DS)
-    for (let it = 0; it < 900; it++)
-      Q = Q.map((p, i) => {
-        const w = free(i)
-        if (!w) return p
-        const a = Q[i - 1],
-          b = Q[i + 1]
-        return [p[0] + ((a[0] + b[0] - 2 * p[0]) / 4) * w, p[1] + ((a[1] + b[1] - 2 * p[1]) / 4) * w]
-      })
-    Q = even(Q, false)
+    // where there are hairpins, only the edges are taken off
+    if (o.wild)
+      Q = relax(Q, 900, (i) => free(i) * (1 - sm(o.wild[0] - 90, o.wild[0], i * DS) * sm(o.wild[1] - 90, o.wild[1], (m - 1 - i) * DS)))
+    Q = even(relax(Q, o.wild ? 26 : 900, free), false)
     const len = (Q.length - 1) * DS,
-      h = curve(high.map(([s, y]) => [s < 0 ? len + s : s, y]))
+      h = typeof high === 'function' ? high(Q, len) : curve(high.map(([s, y]) => [s < 0 ? len + s : s, y]))
     const road = new Road(
       name,
       Q,
@@ -302,6 +349,8 @@ export function makeRoads() {
       [-1, 11],
     ],
   )
+  towers.ease = 0.82
+  bay.ease = 1.08
   // The link: from the quays straight to the towers, past the gasworks, without going through town.
   branch(
     'link',
@@ -368,6 +417,124 @@ export function makeRoads() {
   park.lot = { from: 325, to: 532, left: -7.75, right: 5.25, free: [127.4, 137.8], deep: 10.35 } // four bays of the first row are left for you
   // how fast one goes there
   park.slow = (s) => (s < 270 ? 17 : s < park.lot.from - 8 ? 10 : s < park.lot.to + 10 ? 6.2 : s < park.lot.to + 140 ? 11 : 99)
+
+  // Out of town. Off the loop to the west, over the tunnel of the bayshore line and down to the ground; through a toll gate, and from there it is
+  // a country road with one lane for each way. It crosses the plain, climbs over the mountain (tools/route.mjs has found the way), and comes
+  // down to the sea on the other side. There it has another name, follows the shore back to the east, goes through the headland in a
+  // tunnel, and at the end up on to the bayshore line, just before the big bridge.
+  const coast = [],
+    off = 31 // from the water to the middle of the road
+  for (let x = -6010; x < -2150; x += 55) if (x < -4690 || x > -4080) coast.push([x, shore(x) + off])
+  const country = branch(
+    'hakone',
+    loop,
+    3300,
+    bay,
+    1300,
+    [
+      [-985, -325],
+      [-1035, -372],
+      [-1110, -392],
+      [-1200, -388],
+      [-1300, -360],
+      [-1420, -312],
+      [-1560, -250],
+      [-1720, -185],
+      [-1900, -95],
+      [-2080, 20],
+      [-2230, 150],
+      [-2370, 225],
+      [-2520, 245],
+      [-2650, 305],
+      [-2755, 420],
+      [-2860, 555],
+      [-2940, 625],
+      ...pass.up,
+      ...pass.down,
+      [-6105, -332],
+      [-6172, -368],
+      [-6212, -430],
+      [-6213, -503],
+      [-6172, -568],
+      [-6100, -606],
+      ...coast,
+      [-2110, -604],
+      [-1960, -566],
+      [-1800, -520],
+      [-1650, -497],
+      [-1535, -497],
+      [-1457, -530],
+      [-1428, -590],
+    ],
+    (Q, len) => {
+      // it lies on the ground, only smoother than that, and nowhere much steeper than a tenth. Along the sea it keeps a little above the water, and
+      // climbs a little to the headland.
+      const y = relax(
+        Q.map(([x, z]) => [
+          z < -545 && x < -2050
+            ? 6.2 + 1.6 * Math.sin(x / 260) + 8.5 * Math.exp(-(((x + 4390) / 480) ** 2))
+            : Math.max(-2.4, hills(x, z, TAME) + 0.35),
+          0,
+        ]),
+        700,
+      )
+      for (let k = 0; k < 3000; k++)
+        for (let i = k % 2; i + 1 < y.length; i += 2) {
+          const more = y[i + 1][0] - y[i][0],
+            much = Math.abs(more) - 0.112 * DS
+          if (much > 0) {
+            y[i][0] += (Math.sign(more) * much) / 2
+            y[i + 1][0] -= (Math.sign(more) * much) / 2
+          }
+        }
+      const Y = relax(y, 60)
+      return (s) => {
+        const g = Y[Math.min(Q.length - 1, Math.max(0, Math.round(s / DS)))][0]
+        return 9.6 + (g - 9.6) * sm(330, 700, s) + (6 - g) * sm(-430, -130, s - len)
+      }
+    },
+    { run: 40, wild: [2300, 1500] },
+  )
+  {
+    // the gates, the headland and the place where the sea begins, all in metres along it
+    const near = (x, z) => {
+      let best = 0,
+        far = 1e9
+      for (let i = 0; i < country.n; i++) {
+        const d = Math.hypot(country.px[i] - x, country.pz[i] - z)
+        if (d < far) [best, far] = [i, d]
+      }
+      return best * DS
+    }
+    const gate = near(-1640, -218),
+      end = near(-1800, -520),
+      sea = near(-6135, -590),
+      hole = [near(-4600, shore(-4390)), near(-4170, shore(-4390))],
+      rest = country.split(sea, 'shonan', { tunnels: [hole.map((s) => Math.round(s - sea))] })
+    country.narrow = [gate + 30, 1e9]
+    country.gate = gate
+    // where they lie on the ground, and how much soft ground there is beside them, to the left and to the right, before something ends it
+    country.ground = [700, country.L + 1]
+    rest.ground = [-1, rest.L - 430]
+    const on = (a, b, s) => sm(a, a + 60, s) * (1 - sm(b - 60, b, s))
+    country.verge = (s) => {
+      const k = 0.35 + 1.9 * Math.max(on(gate + 40, 2420, s), on(9180, country.L + 200, s))
+      return [k, k]
+    }
+    rest.verge = (s) => [
+      0.35,
+      0.35 + 1.5 * (1 - on(rest.tunnels[0][0] - 130, rest.tunnels[0][1] + 130, s)) * (1 - sm(rest.gate - 60, rest.gate, s)),
+    ]
+    // (`ease`: how fast others go, as a share of what they do elsewhere; `apart`: nobody ends up there who hasn't chosen to)
+    country.ease = 0.6
+    rest.ease = 0.72
+    country.apart = rest.apart = true
+    rest.gate = end - sea
+    rest.narrow = [-1e9, rest.gate - 30]
+    roads.push(rest)
+    joins.find((j) => j.road === country).road = rest
+    seams.push({ road: country, into: rest })
+  }
 
   // Where the night begins: a garage under a block of flats, with a shutter at its end and a ramp up to the street. It is a road
   // like the others, only that it leads nowhere: what comes after it is another cut.
@@ -455,6 +622,10 @@ export function makeRoads() {
       if (k)
         return [(1 - k) * (lines[0] - KERB) + k * r.lot.left, at > a && at < b ? r.lot.deep : (1 - k) * (lines[1] + KERB) + k * r.lot.right]
     }
+    if (r.ground && s > r.ground[0] && s < r.ground[1]) {
+      const [a, b] = r.verge(s)
+      return [lines[0] - KERB - a, lines[1] + KERB + b]
+    }
     if (!t) return [lines[0] - squeeze(null, true), lines[1] + squeeze(null, false)]
     const other = t.main ? -EDGE * left(t.fork.road, t.fork.from ? t.q : t.fork.road.L - t.q) : EDGE
     return t.main ? [-LANE - t.wide + other - KERB, lines[1] + KERB] : [lines[0] - KERB, LANE + t.wide + EDGE + KERB]
@@ -479,6 +650,10 @@ export function makeRoads() {
         if (x < 0 && q > OPEN && q + x <= OPEN && d < -APART * q * q * 0.5) return over([j.road, j.road.L - q], -LANE - APART * q * q)
       }
       if (j.road === r && to > r.L) return over([j.into, j.at + to - r.L], LANE)
+    }
+    for (const { road: a, into: b } of seams) {
+      if (a === r && to > r.L) return walls(b, to - r.L, d)
+      if (b === r && to < 0) return walls(a, a.L + to, d)
     }
     return walls(r, r.ring ? mod(to, r.L) : to, d)
   }
@@ -508,15 +683,16 @@ export function makeRoads() {
       if (r.shut) return r.from + Math.min(r.L, Math.max(0, to))
       if (to >= 0 && to <= r.L) return r.from + to
       if (to > r.L) {
-        const j = joins.find((j) => j.road === r)
+        const j = joins.find((j) => j.road === r) || seams.find((j) => j.road === r)
         ds = to - r.L
         r = j.into
-        s = j.at
+        s = j.at || 0
       } else {
-        const f = forks.find((f) => f.road === r)
+        const f = forks.find((f) => f.road === r),
+          a = f ? f.from : seams.find((j) => j.into === r).road
         ds = to
-        r = f.from
-        s = f.at
+        r = a
+        s = f ? f.at : a.L
       }
     }
     return r.from + s
@@ -554,6 +730,10 @@ export function makeRoads() {
         see(past(B, j.at, b) - (a - A.L), db + w - da)
       }
     }
+    for (const j of seams) {
+      if (j.road === A && j.into === B) see(b + A.L - a, db - da)
+      if (j.into === A && j.road === B) see(b - B.L - a, db - da)
+    }
     return best
   }
   // the next place where the road splits: how far off, and what turns off there. Until you are past the nose it counts as ahead.
@@ -562,7 +742,7 @@ export function makeRoads() {
       s = S - r.from
     let best = null
     for (const f of forks) {
-      if (f.road.quiet && !quiet) continue // not everybody wants to know about those
+      if ((f.road.quiet || f.road.apart) && !quiet) continue // not everybody wants to know about those
       const j = joins.find((j) => j.road === r && j.into === f.from),
         q = f.from === r ? -past(r, f.at, s) : j ? r.L - s - past(f.from, f.at, j.at) : -Infinity
       if (q > -OPEN && q < far && (!best || q < best.far)) best = { far: q, fork: f, here: f.from === r } // here: on this very road
@@ -584,6 +764,7 @@ export function makeRoads() {
     roads,
     forks,
     joins,
+    seams,
     total,
     loop,
     garage,

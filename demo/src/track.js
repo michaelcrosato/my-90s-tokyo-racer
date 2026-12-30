@@ -162,17 +162,24 @@ export class Track {
     // another piece of the track than to this one.
     const bend = A()
     for (let i = 0; i < n; i++) for (let k = -22; k <= 8; k++) bend[i] += at(r.kap, i + k) / 31
-    const free = (i, side) => {
-      for (let q = HALF + 4; q < 34; q += 0.5) {
-        const x = r.px[i] + rx[i] * q * side,
-          z = r.pz[i] + rz[i] * q * side
+    const others = Array.from({ length: n }, (_, i) => {
+        // (what is further away than that is in nobody's way)
+        const list = []
         for (let j = 0; j < n; j += 2) {
-          const far = Math.abs(((i - j + 1.5 * n) % n) - n / 2)
-          if (far > 24 && Math.hypot(r.px[j] - x, r.pz[j] - z) < q + 1.4) return q - 0.5
+          const x = r.px[j] - r.px[i],
+            z = r.pz[j] - r.pz[i]
+          if (x * x + z * z < 4900 && Math.abs(((i - j + 1.5 * n) % n) - n / 2) > 24) list.push(j)
         }
+        return list
+      }),
+      free = (i, side) => {
+        for (let q = HALF + 4; q < 34; q += 0.5) {
+          const x = r.px[i] + rx[i] * q * side,
+            z = r.pz[i] + rz[i] * q * side
+          if (others[i].some((j) => Math.hypot(r.px[j] - x, r.pz[j] - z) < q + 1.4)) return q - 0.5
+        }
+        return 34
       }
-      return 34
-    }
     this.rail = [-1, 1].map((side) => {
       const want = A()
       for (let i = 0; i < n; i++) {
