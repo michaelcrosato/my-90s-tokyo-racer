@@ -896,23 +896,24 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         for (const s of [to - 1, to - 1.9])
           box(r, s, back + 0.6, back + 1.25, 0, 0.95, 0.65, PLAIN, { col: name === 'tune' ? [0.05, 0.09, 0.22] : [0.32, 0.06, 0.03], w: 3 })
     }
-    // two flags that say what one can have here today
+    // two flags that say what one can have here today, printed on both sides
     for (const s of [from - 6, to + 6]) {
       box(r, s, -5.32, -5.28, 0, 3.2, 0.04, STEEL)
-      const p = at(s, -5.9),
-        o = at(s, -5.3)
-      for (const k of [-1, 1])
+      for (const k of [-1, 1]) {
+        const [p, o] = [at(s + 0.015 * k, -5.9), at(s + 0.015 * k, -5.3)],
+          [a, b] = k < 0 ? [p, o] : [o, p]
         g.quad(
-          up(k < 0 ? p : o, base + 0.9),
-          up(k < 0 ? o : p, base + 0.9),
-          up(k < 0 ? o : p, base + 3.1),
-          up(k < 0 ? p : o, base + 3.1),
+          up(a, base + 0.9),
+          up(b, base + 0.9),
+          up(b, base + 3.1),
+          up(a, base + 3.1),
           uvOf('flag'),
           [SIGN, S, 30, 0.3],
           [1, 1, 1],
           0,
           f.t.map((v) => v * k),
         )
+      }
     }
   }
   return { meshes }

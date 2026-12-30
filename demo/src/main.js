@@ -16,7 +16,7 @@ import { Recorder, FAR } from './camera.js'
 import { Night } from './night.js'
 import { Rain } from './rain.js'
 import { TUBES } from './garage.js'
-import { Can } from './can.js'
+import { Can, Charm } from './can.js'
 import { Sky } from './sky.js'
 import { Shadows } from './sun.js'
 
@@ -127,7 +127,8 @@ export async function start(canvas, opt = {}) {
   const sim = new Sim(net, dyn, sh),
     rec = new Recorder(renderer, scene, sh),
     rain = new Rain(sh, add),
-    can = new Can(sim, panel)
+    can = new Can(sim, panel),
+    charm = new Charm(sim, panel)
   if (opt.N) rec.N = opt.N
   const midnight = new Date(1993, 9, 18),
     two = (n) => String(n).padStart(2, '0'),
@@ -208,6 +209,7 @@ export async function start(canvas, opt = {}) {
       shutter.visible = sim.net.road(sim.me.s) === net.garage
       if (shutter.visible) flicker(sim.t)
       can.step(dt)
+      charm.step(dt)
       panel.step(dt, sh.u.glow.array)
       const said = papers.step(dt)
       if (said) sim.events.push(said)

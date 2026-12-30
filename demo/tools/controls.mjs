@@ -507,10 +507,10 @@ const parts = {
       ],
       [
         9900,
-        'back again after a morning: the tape is on the shelf, and it is another night',
+        'back again with a full tape: it is on the shelf, and it is another night',
         () =>
           D.night.from.clock === 0 &&
-          D.sim.day === 0 &&
+          D.sim.day < 0.05 &&
           !D.sim.tape.m &&
           !D.sim.lot.can &&
           !localStorage.getItem('night-tape.tape') &&
@@ -520,6 +520,7 @@ const parts = {
       await S((clock) => {
         D.night.road({ S: D.net.roads[1].from + 900, clock })
         D.sim.tape.m = 6500
+        D.sim.tape.t = clock > 9000 ? 7300 : 700 // (two hours fit on one)
         D.sim.lot.can = 1
       }, clock)
       await wait(100)

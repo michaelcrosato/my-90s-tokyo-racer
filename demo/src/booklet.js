@@ -139,7 +139,7 @@ export function stamps(g, x, y, w, h, { stamps: book, note }, { t, lang, dir }, 
       g.fillText(cut, 0, -r * 0.1)
       g.fillRect(-r * 0.62, r * 0.36, r * 1.24, r * 0.03)
       const when = date.format(new Date(new Date(1993, 9, 18).getTime() + (at + 10031) * 1000))
-      fit(g, when, r * 1.1, Math.round(r * 0.28), 700)
+      fit(g, when, r * 1.32, Math.round(r * 0.29), 700)
       g.fillText(when, 0, r * 0.56)
       // where the rubber hasn't touched the paper
       g.globalAlpha = 1

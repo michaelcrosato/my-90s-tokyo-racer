@@ -11,7 +11,7 @@ const tell = (ok, what, more = '') => {
   if (!ok) bad++
   console.log(`${ok ? '✓' : '✗'} ${what.padEnd(66)} ${more}`)
 }
-const { net, make, lib } = await load("export { Night, MORNING } from './night.js'; export * from './rounds.js'"),
+const { net, make, lib } = await load("export { Night } from './night.js'; export * from './rounds.js'"),
   r = net.circuit,
   K = r.track,
   LONG = [2.2, 2.32, 3.4],
@@ -260,7 +260,7 @@ const TESTS = {
     tell(seen.join() === 'comes,looks,done' && marks.includes('tyres'), 'somebody has a look at the tyres', seen.join(', '))
     tell(q.laps.length >= 1 && !q.hits.size, 'out again, and round', `${sec(q.laps)} s ${hits(q)}`)
     // and in there the night can be wound on as well
-    const { Night, MORNING } = lib,
+    const { Night } = lib,
       D = { sim: S, rec: {}, panel: { put() {} }, roll() {} },
       N = new Night(D)
     N.state = 'drive'
@@ -271,7 +271,7 @@ const TESTS = {
     S.drive.roll_at(0)
     S.auto = false
     let t = 0
-    for (; t < 90 && S.t + S.hour < MORNING; t += T) {
+    for (; t < 90 && S.day < 0.95; t += T) {
       Object.assign(S.input, { steer: laps.rest?.t > 1 ? 1 : 0, gas: 0, brake: 0 })
       S.idle = 0
       N.step(T)
@@ -280,7 +280,7 @@ const TESTS = {
     tell(
       S.day > 0.9 && laps.rest && t < 40,
       'and there it gets light in seconds as well',
-      `${t.toFixed(0)} s for ${((MORNING - 3300) / 3600).toFixed(1)} hours`,
+      `${t.toFixed(0)} s for ${((S.t + S.hour - 3300) / 3600).toFixed(1)} hours`,
     )
   },
   // ---- the two jobs 52in1 may deal: one lap without the grass, and three in a row

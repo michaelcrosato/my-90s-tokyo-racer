@@ -466,7 +466,7 @@ export class City extends Stop {
       if (o.off || (o === sim.chase && sim.view === 'inside') || o === undefined) continue
       if (!o.across && !o.parked && net.road(o.s) !== this.road) continue
       const a = this.at(o) - this.C.cross
-      if (Math.abs(a - cam) > 170) continue
+      if (Math.abs(a - cam) > 170 && Math.abs(a) > 24) continue // (those at the crossing count from however far off)
       const back = o.dir < 0
       list.push([a, back ? (o.side ?? 9.2) + o.d : o.d, back ? Math.PI : o.psi || 0, o.v, HALF[o.type], BROAD[o.type]])
     }

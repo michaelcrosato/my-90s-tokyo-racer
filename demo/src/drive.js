@@ -49,6 +49,9 @@ export const FEEL = {
   // can cross the road, in metres a second, and how far askew one can get at all. Slowly one may wag about as much as one likes.
   dart: [7.5, 3.4],
   cross: [7.6, 0.62],
+  // And a key is all or nothing. At a hundred and fifty nobody means all of it, so from a certain speed on it asks for less: how much less, from
+  // where on, and over how many metres a second that comes in.
+  calm: [0.5, 24, 16],
   slip: [2.8, 0.03, 11], // with help: how much the rear wheels may spin, from how far askew on it gets less, and how much less
   press: [0.3, 1], // and how much of the brakes is kept back in a bend, in front and behind
 }
@@ -125,6 +128,7 @@ export class Drive {
   // rolling along at a steady speed
   roll_at(v) {
     Object.assign(this, { u: v, w: 0, r: 0, ax: 0, ay: 0, roll: 0, rollv: 0, pitch: 0, pitchv: 0, shifting: 0, wheel: 0 })
+    Object.assign(this, { boost: 0, held: 0, gas: 0, foot: 0, arm: 0, ask: 0 }) // (whatever it did before is forgotten)
     for (const t of this.on) Object.assign(t, { spin: v / CAR.wheel, lean: 0, let: 1 })
     this.gear = 1
     while (this.gear < this.car.gears.length && this.turns() > 3400) this.gear++
@@ -236,6 +240,8 @@ export class Drive {
         far = Math.min(FEEL.cross[1], FEEL.cross[0] / u) * Math.min(1.25, this.quick),
         room = clamp((1 - (askew * Math.sign(s)) / far) / 0.4, 0, 1),
         back = clamp(this.u * askew * 3, -7.5, 7.5) * this.wet * clamp(1 - a * 2.5, 0, 1)
+      // (a key is all or nothing, and at a hundred and fifty all of it is more than anybody means)
+      if (I.keys) ask *= 1 - FEEL.calm[0] * clamp((u - FEEL.calm[1]) / FEEL.calm[2], 0, 1)
       ask = clamp(I.bend + ask * room - back, -most, most)
     }
     // how it goes round when all is well: how fast it turns, how far it points into the bend, and how much the wheels are turned

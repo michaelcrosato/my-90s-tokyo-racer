@@ -20,7 +20,7 @@ const tell = (ok, what, more = '') => {
     at = ''
   const seen = new Set(),
     rnd = dice(9)
-  for (let i = 0, turn = true; i < 30000; i++) {
+  for (let i = 0, turn = true; i < 90000; i++) {
     const to = net.go(S, 2, turn)
     if (net.road(S) === net.road(to)) {
       const a = net.pos(S, 0, 0),
@@ -30,7 +30,7 @@ const tell = (ok, what, more = '') => {
     }
     seen.add(net.road(to).name)
     S = to
-    if (i % 400 === 0) turn = rnd() < 0.5
+    if (i % 170 === 0) turn = rnd() < 0.5
   }
   tell(
     jump < 0.1 && seen.size === net.roads.length,
@@ -166,7 +166,22 @@ for (const [keys, kmh] of [
       'taxi',
       'grass',
       'gravel',
+      'summit',
+      'sea',
+      'pins',
+      'narrow',
+      'scramble',
+      'signal',
+      'work',
+      'rest',
     ],
+    // which of them there are, for those that say what it was
+    what = {
+      sight: ['tower', 'wheel', 'twins', 'flare', 'flare2', 'dog', 'fuji'],
+      road: ['bay', 'towers', 'link', 'loop', 'park', 'circuit', 'hakone', 'shonan', 'street'],
+      work: ['gas', 'tyres', 'tune', 'body', 'store'],
+      rest: ['pass', 'sea'],
+    },
     read = []
   for (const kind of kinds)
     for (let k = 0; k < 16; k++) {
@@ -179,9 +194,7 @@ for (const [keys, kmh] of [
         time: 78.426,
         rain: k % 3 === 1,
         wet: k % 4 < 2,
-        what: (kind === 'sight' ? ['tower', 'wheel', 'twins', 'flare', 'flare2'] : ['bay', 'towers', 'link', 'loop', 'park', 'circuit'])[
-          k % (kind === 'sight' ? 5 : 6)
-        ],
+        what: what[kind]?.[k % what[kind].length],
       })
       S.tape.write(S.tape.waiting)
       // it goes to the shelf and comes back

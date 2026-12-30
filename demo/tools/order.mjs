@@ -121,7 +121,11 @@ const tell = (ok, what, more = '') => {
     }
   }
   tell(!over.length, 'nothing runs off the paper, in ten languages', over.slice(0, 4).join(' | '))
-  tell(small.length < 40, 'and hardly anything is too small to read', `${small.length} ${small.slice(0, 3).join(' | ')}`)
+  tell(
+    small.length < 40,
+    'and hardly anything is too small to read',
+    `${small.length} ${small.slice(0, process.env.ALL ? 200 : 3).join(' | ')}`,
+  )
 }
 // ---- every part does something, and what it does is what one would expect of it
 {

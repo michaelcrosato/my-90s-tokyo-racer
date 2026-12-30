@@ -228,7 +228,8 @@ export class Night {
     W.glass.was = up
     S.hour += more
     W.late += more
-    if (!lot.busy) S.events = S.events.filter((e) => e === 'wind')
+    // (one hears the tape, and somebody at work, and the bell when they are done)
+    if (!lot.busy) S.events = S.events.filter((e) => /^(wind|bell|stamp)$/.test(e))
     rec.search = 0.3 * quick
     if (!lot.quick) S.events.push('play')
     return dt * n

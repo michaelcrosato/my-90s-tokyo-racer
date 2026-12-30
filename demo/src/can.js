@@ -55,3 +55,36 @@ export class Can {
     P.put('can', [az * 0.0035, 0, -ax * 0.0035], [this.x, 0, this.z], 20)
   }
 }
+
+// And the charm from the shrine round the corner. It hangs on a string from the upper edge of the windscreen, and says more about how somebody drives
+// than any instrument: left, right, back, and round in a circle.
+const LONG = 0.088 // metres, from the glass to the middle of it
+export class Charm {
+  constructor(sim, panel) {
+    Object.assign(this, { sim, panel, on: null, a: 0, b: 0, va: 0, vb: 0, tick: 0 })
+  }
+  step(dt) {
+    const { sim: S, panel: P } = this
+    if (this.on !== !!S.charm) {
+      this.on = !!S.charm
+      Object.assign(this, { a: 0, b: 0, va: 0, vb: 0 })
+      if (!this.on) P.put('charm', [0, 0, 0], AWAY, 1e4)
+    }
+    if (!this.on || this.tick === S.tick) return
+    this.tick = S.tick
+    // a pendulum: a to the side, b to and fro
+    const n = 4,
+      h = dt / n,
+      side = -(S.pull || 0) + 5 * (S.shake || 0) * Math.sin(S.t * 47),
+      back = (S.acc || 0) + 4 * (S.bump || 0) * Math.sin(S.t * 31)
+    for (let i = 0; i < n; i++) {
+      this.va += ((side * Math.cos(this.a) - 9.81 * Math.sin(this.a)) / LONG - 1.7 * this.va) * h
+      this.vb += ((back * Math.cos(this.b) - 9.81 * Math.sin(this.b)) / LONG - 1.7 * this.vb) * h
+      this.a = Math.min(1.1, Math.max(-1.1, this.a + this.va * h))
+      // (behind it there is the glass)
+      this.b = Math.min(1.1, Math.max(-0.5, this.b + this.vb * h))
+      if (this.b === -0.5 && this.vb < 0) this.vb *= -0.35
+    }
+    P.put('charm', [-this.b, 0.25 * this.a * Math.sin(S.t * 1.3), this.a], [0, 0, 0], 60)
+  }
+}

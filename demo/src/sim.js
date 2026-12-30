@@ -177,6 +177,7 @@ export class Sim {
       if (c !== this.me && c !== this.friend) {
         c.d = c.lane
         c.v = c.own
+        if (c.dir < 0) c.side = 9.2 // (on the other carriageway)
       }
     this.ghosts = []
     this.mk = mk
@@ -405,7 +406,8 @@ export class Sim {
       a = net.road(c.s)
     c.s = net.go(c.s, ds, leave)
     const b = net.road(c.s)
-    if (a === b) return 0
+    // (or one road simply goes on as another)
+    if (a === b || net.seams.some((q) => q.road === a && q.into === b)) return 0
     // the road that turns off starts in the other's left lane, and where one joins, its right lane becomes the other's left
     const off = net.forks.some((f) => f.from === a && f.road === b)
     c.d += off ? LANE + APART * OPEN * OPEN : -LANE
@@ -761,7 +763,7 @@ export class Sim {
         const was = net.road(me.s),
           d = me.d
         me.psi += this.carry(me, ds, me.d < -0.6)
-        if (net.road(me.s) !== was) {
+        if (net.road(me.s) !== was && Math.abs(me.d - d) > 1) {
           this.line.d += me.d > d ? LANE : -LANE
           this.line.lane += me.d > d ? LANE : -LANE
           this.keep += me.d > d ? LANE : -LANE

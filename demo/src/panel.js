@@ -203,7 +203,8 @@ export function console_(g) {
   box(g, -0.41, -0.131, 0.75, 0.78, -0.43, -0.355, 54, trim)
 }
 
-const CAN = [-0.255, 0.9265, -0.655]
+const CAN = [-0.255, 0.9265, -0.655],
+  CHARM = [-0.222, 1.258, -0.405] // where it hangs from: the upper edge of the windscreen
 
 // ---------------------------------------------------------------- what moves
 // one heap of triangles; each part knows which corners are its own and what it turns round
@@ -353,6 +354,42 @@ export function moving() {
       [0.0028, 0.0041, 0.057, 0.065],
     ])
       quad(g, face(u1, v0), face(u0, v0), face(u0, v1), face(u1, v1), 59, { col: [0.075, 0.03, 0.012] })
+  })
+  // A charm from a shrine, for whoever has asked for one (can.js): a small bag of red brocade on a string, off to the left, where it hides nothing
+  part('charm', CHARM, () => {
+    const [x, y, z] = CHARM,
+      gold = { col: [0.52, 0.36, 0.09] },
+      low = y - 0.058
+    for (const s of [-1, 1])
+      tube(g, [x + s * 0.0006, y, z], [x + s * 0.0042, low + 0.006, z], 0.0008, 0.0008, 59, { n: 5, col: [0.62, 0.58, 0.46] })
+    block(g, [x, low + 0.004, z], [0.0066, 0.0038, 0.0036], 0.003, 59, { e: 2, ...gold })
+    block(g, [x, low - 0.0265, z], [0.0172, 0.0262, 0.0044], 0.0042, 59, { col: [0.37, 0.016, 0.02] })
+    // what is woven into it: a panel, and a pattern of small squares
+    quad(
+      g,
+      [x - 0.0052, low - 0.046, z + 0.0047],
+      [x + 0.0052, low - 0.046, z + 0.0047],
+      [x + 0.0052, low - 0.01, z + 0.0047],
+      [x - 0.0052, low - 0.01, z + 0.0047],
+      59,
+      gold,
+    )
+    quad(
+      g,
+      [x - 0.0034, low - 0.043, z + 0.005],
+      [x + 0.0034, low - 0.043, z + 0.005],
+      [x + 0.0034, low - 0.013, z + 0.005],
+      [x - 0.0034, low - 0.013, z + 0.005],
+      59,
+      { col: [0.6, 0.57, 0.48] },
+    )
+    for (let i = 0; i < 5; i++)
+      for (const s of [-1, 1]) {
+        const a = x + s * 0.0112,
+          b = low - 0.0105 - i * 0.0082,
+          e = 0.0021
+        quad(g, [a, b - e, z + 0.0047], [a + e, b, z + 0.0047], [a, b + e, z + 0.0047], [a - e, b, z + 0.0047], 59, gold)
+      }
   })
   // the key: a flat black head, and a tag on a ring that says which button turns it
   const [kx, ky, kz] = KEY

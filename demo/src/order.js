@@ -275,7 +275,7 @@ export function sheet(g, [W, H], o) {
       g.fillStyle = 'rgba(35, 37, 44, .16)'
       g.fillRect(flip(cx, cw), y + one / 2 - 2, cw, 2)
       const label = t('figure.' + n)
-      put(label, flip(cx), y, fit(g, label, cw * 0.4, size * 0.86), PALE)
+      put(label, flip(cx), y, fit(g, label, cw * (tall ? 0.45 : 0.42), size * 0.86), PALE)
       put(unit, flip(cx + cw), y, size * 0.72, PALE, 'end')
       const end = cx + cw - (tall ? 58 : 74)
       g.font = `700 ${size}px ${SANS}`
