@@ -42,17 +42,30 @@ fn streak(p: vec2f, src: texture_2d<f32>, sm: sampler, size: vec2f, shift: vec2f
 )
 const fnSmear = wgslFn(/* wgsl */ `
 fn smear(p: vec2f, src: texture_2d<f32>, expT: texture_2d<f32>, size: vec2f) -> vec4f { let ex = textureLoad(expT, vec2i(0, 0), 0).x; var c = vec3f(0.0); let n = i32(size.y); for (var y = 0; y < n; y++) { c += min(max(textureLoad(src, vec2i(i32(p.x), y), 0).rgb * ex - 3.0, vec3f(0.0)), vec3f(2500.0)); } return vec4f(c / size.y, 1.0); }`)
+// The light meter. x: what the picture has to be multiplied with, y: how bright it was at that, z: how much warmer than white the light is taken
+// to be, as the logarithm of red over blue, and w: for how long it has been watching, in seconds, since the last cut.
+//
+// After a cut it begins with what an ordinary thing out of doors needs, or by day the first pictures would be white; at night that is more than it has.
+//
+// The white balance looks at whatever is neither black nor burnt out nor a colour no lamp has, goes most of the way towards what it finds, and takes
+// its time about it (so does my-gecam's, whose camcorder this is after). Drive into a tunnel full of sodium lamps, and it is orange, and then less so.
+// How far it goes, towards blue and towards orange, and what it takes for white: the light on the expressway at night, as it always was here. A sky
+// after sunset is bluer than it can follow, and stays blue.
+const WHITE = [-0.25, 0.6, 0.12]
 const fnMeter = wgslFn(/* wgsl */ `
-fn meter(p: vec2f, src: texture_2d<f32>, prev: texture_2d<f32>, a: vec4f, lim: vec3f, shape: vec4f) -> vec4f { let o = textureLoad(prev, vec2i(0, 0), 0); var ex = o.x * lim.z; if (ex <= 0.0 || a.w > 0.5) { ex = lim.y; } let sz = vec2i(textureDimensions(src)); var t = 0.0; var w = 0.0;
-  for (var y = 0; y < sz.y; y++) { for (var x = 0; x < sz.x; x++) { let q = ((vec2f(f32(x), f32(y)) + 0.5) / vec2f(sz) - vec2f(0.5, 0.52)) * shape.zw; if (max(abs(q.x), abs(q.y)) > 0.53) { continue; } let k = exp(-dot(q, q) * 5.0); let c = textureLoad(src, vec2i(x, y), 0).rgb; t += min(dot(c, vec3f(0.30, 0.59, 0.11)) * ex, 1.5) * k; w += k; } }
-  let m = max(t / w, 0.0005); let e = log(a.x / m); let sp = select(a.y, a.z, e < 0.0); ex = clamp(ex * exp(clamp(e, -3.0, 3.0) * sp), lim.x, lim.y); return vec4f(ex, m, 0.0, 1.0); }`)
+fn meter(p: vec2f, src: texture_2d<f32>, prev: texture_2d<f32>, a: vec4f, lim: vec3f, shape: vec4f, wb: vec4f) -> vec4f { let o = textureLoad(prev, vec2i(0, 0), 0); var ex = o.x * lim.z; if (ex <= 0.0 || a.w > 0.5) { ex = min(lim.y, 0.45); } let sz = vec2i(textureDimensions(src)); var t = 0.0; var w = 0.0; var warm = 0.0; var ww = 0.0;
+  for (var y = 0; y < sz.y; y++) { for (var x = 0; x < sz.x; x++) { let q = ((vec2f(f32(x), f32(y)) + 0.5) / vec2f(sz) - vec2f(0.5, 0.52)) * shape.zw; if (max(abs(q.x), abs(q.y)) > 0.53) { continue; } let k = exp(-dot(q, q) * 5.0); let c = textureLoad(src, vec2i(x, y), 0).rgb; let l = dot(c, vec3f(0.30, 0.59, 0.11)) * ex; t += min(l, 1.5) * k; w += k;
+    let hot = log(max(c.r, 1e-6) / max(c.b, 1e-6)); let odd = abs(log(max(c.g, 1e-6) / sqrt(max(c.r * c.b, 1e-12)))); let use_ = (0.25 + k) * smoothstep(0.004, 0.05, l) * (1.0 - smoothstep(0.5, 0.95, l)) * (1.0 - smoothstep(0.3, 0.7, odd)) * (1.0 - smoothstep(1.5, 2.6, abs(hot))); warm += hot * use_; ww += use_; } }
+  let m = max(t / w, 0.0005); let e = log(a.x / m); let sp = select(a.y, a.z, e < 0.0); ex = clamp(ex * exp(clamp(e, -3.0, 3.0) * sp), lim.x, lim.y);
+  var z = select(o.z, 0.0, a.w > 0.5); let since = select(o.w, 0.0, a.w > 0.5) + wb.x; if (ww > 0.5) { z = mix(z, clamp((warm / ww - wb.w) * 0.7, wb.y, wb.z), 1.0 - exp(-wb.x * select(0.3, 9.0, since < 0.5))); }
+  return vec4f(ex, m, z, since); }`)
 
 const fnSensor = wgslFn(
   /* wgsl */ `
 fn sensor(p: vec2f, src: texture_2d<f32>, glareT: texture_2d<f32>, strT: texture_2d<f32>, smT: texture_2d<f32>, expT: texture_2d<f32>, osd: texture_2d<f32>, sm: sampler, size: vec2f, t: f32, k: vec4f, real: f32) -> vec4f {
-  let ip = vec2i(p); let u = p / size; let ex = textureLoad(expT, vec2i(0, 0), 0).x; let g = textureSampleLevel(glareT, sm, u, 0.0).rgb; let st = textureSampleLevel(strT, sm, u, 0.0).rgb;
+  let ip = vec2i(p); let u = p / size; let light = textureLoad(expT, vec2i(0, 0), 0); let ex = light.x; let g = textureSampleLevel(glareT, sm, u, 0.0).rgb; let st = textureSampleLevel(strT, sm, u, 0.0).rgb;
   var c = textureLoad(src, ip, 0).rgb * (1.0 - k.x) + g * k.x + st * k.y; c *= ex; c += textureLoad(smT, vec2i(ip.x, 0), 0).rgb * k.z;
-  c *= vec3f(1.03, 1.0, 0.95);                                                     // white balance, a little off as ever
+  c *= vec3f(1.03 * exp(-0.5 * light.z), 1.0, 0.95 * exp(0.5 * light.z));          // white balance, a little late, and a little off as ever
   let gain = clamp(ex / real * 24.0, 0.15, 1.6); let s = vec3f(p, t);
   c += (sqrt(max(c, vec3f(0.0))) * 0.020 + 0.0068) * gain * k.w * vec3f(g3(s), g3(s + 5.1) * 0.8, g3(s + 11.9) * 1.35);
   c = max(c + 0.0035, vec3f(0.0)); let o = c; c = select(c, 0.72 + 0.30 * (1.0 - exp(-(c - 0.72) / 0.62)), c > vec3f(0.72));    // knee, then the clip
@@ -195,6 +208,7 @@ export class Recorder {
       sig: uniform(new THREE.Vector4()),
       cue: uniform(new THREE.Vector4()),
       meter: uniform(new THREE.Vector4()),
+      wb: uniform(new THREE.Vector4()),
       lim: uniform(new THREE.Vector3()),
       shift: uniform(new THREE.Vector2()),
       // for the rain: half of what the lens sees, which way is up from the road, and where the camera is in the car
@@ -411,7 +425,9 @@ export class Recorder {
     S.expA = [target(1, 1), target(1, 1)]
     for (const e of S.expA) e.texture.minFilter = e.texture.magFilter = THREE.NearestFilter
     const m3 = tx(S.dn[3])
-    S.qMeter = [0, 1].map((i) => this.pass(fnMeter({ p, src: m3, prev: tx(S.expA[1 - i]), a: u.meter, lim: u.lim, shape: u.shape })))
+    S.qMeter = [0, 1].map((i) =>
+      this.pass(fnMeter({ p, src: m3, prev: tx(S.expA[1 - i]), a: u.meter, lim: u.lim, shape: u.shape, wb: u.wb })),
+    )
     const src = tx(S.R0),
       gl = tx(S.up[0])
     if (d === 'tape') {
@@ -553,6 +569,7 @@ export class Recorder {
     // it is kept a little darker, or thin writing gets lost.)
     const paper = this.device === 'film' ? 1.1 : 2.6
     u.meter.value.set(S.meter[0] * (1 + 4 * S.day) * (1 + paper * S.page), S.meter[1], S.meter[2], this.fresh ? 1 : 0)
+    u.wb.value.set(dt, ...(this.balance || WHITE))
     const real = 1 / sh.u.eaway.value.w
     // (by day it has to close a long way. And if the measure is another one than a field ago, that alone changes nothing.)
     u.lim.value.set(real / 60000, S.maxGain * real, real / u.real.value)

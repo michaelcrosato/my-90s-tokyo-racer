@@ -108,7 +108,7 @@ export class City extends Stop {
   fresh() {
     this.rest = this.gaze = this.deal = this.busy = null
     this.sim.sheet = null
-    this.leaving = this.off = false
+    this.leaving = this.off = this.served = false
     this.calm = this.quick = this.lamp = 0
     this.t = 0
     this.eye = this.nth = undefined

@@ -608,7 +608,8 @@ ${cases}
       let n = vec3f(dot(N, cr), dot(N, cu), -dot(N, cf)); gets = cabinVis(loc, vec3f(dot(sun.xyz, cr), dot(sun.xyz, cu), -dot(sun.xyz, cf))) * 0.82;
       sky *= (0.35 + 0.65 * amb) * (0.28 + 0.34 * smoothstep(-0.1, 0.9, n.y) * smoothstep(-0.15, -0.75, loc.z) + 0.10 * abs(n.x) + 0.07 * max(-n.z, 0.0) + 0.05 * max(n.y, 0.0)); }
     else if (seat) { gets = seatVis(loc, vec3f(dot(sun.xyz, cr), dot(sun.xyz, cu), -dot(sun.xyz, cf))); sky *= 0.24 * (0.3 + 0.7 * amb); } else { sky = (sky + beam.rgb * mix(0.045, 0.02, wild)) * open; } // (and what the walls in the sun throw across the street)
-    var past = 0.0; if (beam.x > 1.0 && gets * gate > 0.01 && (nl > 0.001 || coat > 0.0)) { past = gets * gate * sunlit(P + sun.xyz * select(0.0, select(0.35, 3.0, cabin), cabin || (m >= 30 && m < 50)), N, sunNear, sunFar, nearT, farT, pick); }
+    // (what is in the car asks from just outside of it, on the way to the sun: further out one would be above whatever the car stands under)
+    var past = 0.0; if (beam.x > 1.0 && gets * gate > 0.01 && (nl > 0.001 || coat > 0.0)) { past = gets * gate * sunlit(P + sun.xyz * select(0.0, select(0.35, min(3.0, 0.8 / max(sun.y, 0.05)), cabin), cabin || (m >= 30 && m < 50)), N, sunNear, sunFar, nearT, farT, pick); }
     c += body * (sky * into * ao + beam.rgb * nl * past) / PI + sheen * beam.rgb * past * min(ggx(N, V, sun.xyz, max(a, 0.02), f0), 8.0) * select(spec, mix(0.30, 1.0, min(1.0, shine * 2.0)), m == 0 || m == 29 || m == 62 || m == 82);
     if (coat > 0.0) { let w = 0.0065 + blur * 1.4 + road.w * 0.6; let off = length(cross(R, sun.xyz)); if (dot(R, sun.xyz) > 0.0) { c += beam.rgb * past * mirror * exp(-sq(off / w)) / (PI * w * w); } if (cabin) { c += mirror * skyAt(R, skyT, skyS, sun, grey) * 0.8 * into; } }
   }

@@ -13,7 +13,8 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
 export const EARLY = -(15 * 60 + 38) // the clock in the garage, before the tape's first minute on the road
 const WOUND = 2.7, // how long the tape is wound on, in seconds, and how many times faster than it was recorded
   FAST = 14,
-  HOURS = 420 // and how much further the clock runs on in one of those seconds, while you stand somewhere
+  HOURS = 420, // and how much further the clock runs on in one of those seconds, while you stand somewhere
+  SWEEP = 0.7 // and how long it takes when somebody turns the clock, however far
 
 export class Night {
   constructor(D) {
@@ -22,6 +23,7 @@ export class Night {
     this.t = 0
     this.from = null // where the drive begins, and what the camcorder's clock says then
     this.easy = false
+    this.goal = null // what o'clock it is about to be, while the tape is wound on or back to there
     this.live = this.firm = false // a night with others goes on while you look at the dashboard; and in some there is no time to
     this.cut = false // no winding on: straight from the garage to the road
     this.said = () => {} // somebody may want to know
@@ -30,6 +32,7 @@ export class Night {
     return this.state === 'drive'
   }
   set(state) {
+    if (this.goal) this.arrive()
     this.state = state
     this.t = 0
     this.said(state)
@@ -204,6 +207,41 @@ export class Night {
     S.look_up()
     S.relight()
   }
+  // The same, turned by hand on the dashboard. The tape is wound on until it is that late, or back, whichever is shorter, and one sees the light go
+  // along; it still ends on the day it began on. In the garage there is nothing to see of that, and for some people a cut is better.
+  clock_to(secs) {
+    const { sim: S } = this.D
+    if (this.state !== 'held' || this.live || this.cut) return this.clock(secs)
+    if (!this.goal) S.events.push('wind')
+    this.goal = { secs, way: ((((secs - S.clock + DAY / 2) % DAY) + DAY) % DAY) - DAY / 2, t: 0, p: 0 }
+  }
+  // what o'clock it is, or is about to be, in seconds after midnight
+  get late() {
+    return this.goal?.secs ?? ((this.D.sim.clock % DAY) + DAY) % DAY
+  }
+  sweep(dt) {
+    const { sim: S, rec } = this.D,
+      g = this.goal,
+      p = soft((g.t += dt) / SWEEP),
+      more = (p - g.p) * g.way
+    g.p = p
+    S.hour += more
+    S.weather.late += more
+    S.look_up()
+    S.relight()
+    rec.still = 0
+    rec.search = 0.6 * Math.sin(Math.PI * p)
+    if (g.t < SWEEP) return
+    this.arrive()
+    rec.still = this.easy ? 0 : 1
+    S.events.push('held')
+  }
+  arrive() {
+    const { secs } = this.goal
+    this.goal = null
+    this.D.rec.search = 0
+    this.clock(secs)
+  }
   // You stand at the parking area or in the pits, and push the stick to the right: the night goes by. People come and go, it rains and stops raining,
   // and if you wait long enough, it gets light, and dark again. Says how much time went by in this field, or nothing if it is an ordinary one.
   lapse(dt) {
@@ -241,6 +279,8 @@ export class Night {
     S.stops = STOPS
     S.jump(this.from.S, this.from.d)
     S.hour = this.from.clock - S.t
+    S.look_up()
+    S.relight()
     S.weather.hold = null
     S.weather.settle(this.from.clock)
     rec.search = rec.still = 0
@@ -286,6 +326,7 @@ export class Night {
       S.idle = 0
       S.step(dt)
     } else {
+      if (this.goal) this.sweep(dt)
       S.still(dt)
       // whatever the last joint in the road has done to the car dies away, and whoever films no longer has to lean against the bend
       S.bump *= Math.exp(-7 * dt)

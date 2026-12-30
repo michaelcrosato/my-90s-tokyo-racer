@@ -1,6 +1,6 @@
 # my-90s-tokyo-racer
 
-A driving game in 1990s Tokyo that should look as if somebody filmed it back then. What is here so far is **Night Tape**: you turn the key in an underground garage, and then it is a night on four expressways in a car with some weight to it, some of it in the rain, filmed by whoever sits next to you. By the water there is a parking area where people with cars like this one meet, an hour north a circuit in the fields, and if you stay out long enough, it gets light. It is about the driving. There is no race, no menu, and nothing to win.
+A driving game in 1990s Tokyo that should look as if somebody filmed it back then. What is here so far is **Night Tape**: you turn the key in an underground garage, and then it is a night on four expressways in a car with some weight to it, some of it in the rain, filmed by whoever sits next to you. One can leave them: for the street through the middle of town, over the crossing where everybody walks at once, or for a pass in the mountains and the road along the sea. By the water there is a parking area where people with cars like this one meet, and an hour north a circuit in the fields. Turn the clock on the dashboard, and it is noon. It is about the driving. There is no race, no menu, and nothing to win.
 
 ![Four roads on tape: the Inner Loop with the red tower ahead, the bridge on the Bayshore, neon in Shinjuku from the car behind, and the works along the Yokohane](docs/four-roads.jpg)
 
@@ -12,9 +12,9 @@ On [52in1](https://52in1.com/#/g/night-tape), alone or with friends, or open `de
 
 ![The cockpit in the garage before the engine starts: the radio, the dials and the switches in the middle, on their left the car's manual and a road map, on their right the key with its tag, and a gloved hand on the dial for the weather](docs/dashboard.jpg)
 
-You begin in the garage with the engine off, and what you see is what there is to set: the radio, a dial for the camera (camcorder, 16 mm film, none), one for the sound, one for how much the camera shakes, switches for help with driving, vibration, filming from the car behind and the full screen, and the gear lever. The radio's right knob tunes in a language, and the two small dials beside the clock are the weather and the wipers. The driver's hand shows where you are. Turn the key, the shutter goes up, the tape is wound on, and you are on the road.
+You begin in the garage with the engine off, and what you see is what there is to set: the radio, a dial for the camera (camcorder, 16 mm film, none), one for the sound, one for how much the camera shakes, switches for help with driving, vibration, filming from the car behind and the full screen, and the gear lever. The radio's right knob tunes in a language, the clock can be turned, and the two small dials beside it are the weather and the wipers. The knob at the very bottom, next to the lighter, says how quickly the car follows the wheel, from calm to sharp. The driver's hand shows where you are. Turn the key, the shutter goes up, the tape is wound on, and you are on the road.
 
-Pause, and the tape is held: the same dashboard is there. Everything on it says which button does it, on whatever you have in your hands. On the left stand the car's papers: a booklet with all the buttons in it, and a road map.
+Pause, and the tape is held: the same dashboard is there. Everything on it says which button does it, on whatever you have in your hands. On the left stand the car's papers: a road map, and a booklet with all the buttons in it, a few things worth knowing, and two pages about this very car.
 
 | | Keys and mouse | Controller | Touch |
 |---|---|---|---|
@@ -26,6 +26,7 @@ Pause, and the tape is held: the same dashboard is there. Everything on it says 
 | A gear down, a gear up. From then on you do the shifting | Q, E | L1, R1 | the lever |
 | Let the gearbox do it again | G | cross down | the lever |
 | Pause, with the dashboard | Esc or P | Options | tap the dashboard |
+| The order sheet somebody hands you: choose a line, another part, hand it over, not today | arrows or the wheel, Q and E, Enter, Esc; or the mouse | cross or stick, L1 and R1, ✕, ○ | tap a line, tap the box, tap beside it |
 | The tape: take it out, turn its card over or go to another tape, put it back in | T, Q and E, Enter; or the mouse | Create, L1 and R1, ✕ | tap ⏏ on the radio, swipe the card, tap the tape |
 | A new tape, and another night | N, while the tape is out | △, while the tape is out | the tape after tonight's |
 | Radio | R | cross up | the radio |
@@ -33,7 +34,7 @@ Pause, and the tape is held: the same dashboard is there. Everything on it says 
 | Camcorder, 16 mm film, no camera | 1, 2, 3 | □ goes round | the left dial |
 | Film from the car behind, or from inside | V | △ | the third switch |
 | Film the speedometer, while held | C | press the left stick | |
-| At the parking area or in the pits: let the night go by faster | hold D | hold the left stick to the right | slide the left thumb right and hold |
+| Wherever the engine is off (the parking area, the pits, a lay-by): let the hours go by faster | hold D | hold the left stick to the right | slide the left thumb right and hold |
 | Zoom; sound, full screen, frame rate | wheel; M, F, I | | |
 
 On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. Out of the box it is a forgiving one: the tail comes out if you ask for it, and doesn't come round. Switch the help off, and it does. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time. If it had got light by then, the tape was full: it is on the shelf, and the next time is another night.
@@ -50,9 +51,15 @@ Showers come and go, and the first one of your first night begins after a minute
 
 The dial on the left of the clock decides: dry, changing, or rain, at once and also while the tape is held.
 
+### What time it is
+
+![Four hours on the same tape: the Inner Loop at noon with the shadows of its lamps across the road, the coast in the last light, the pass in the morning, and Shibuya at eight in the evening](docs/hours.jpg)
+
+The tape begins a little before three in the morning, and if you stay out long enough, it gets light. Or turn the clock on the dashboard, an hour at a time and in smaller steps where the sun comes up or goes down: the tape is wound on, or back, and you see the light go along. The sun stands where it stood over Tokyo on October 18, 1993, up at ten to six and down just after five. The lamps go on when it gets dark, the streets are as full as they are at that hour, and out in the country one sees the stars. The next night begins at the hour you left it at.
+
 ### Where to go
 
-![The four roads from above, one way each: the Inner Loop, the Bayshore over the bridge and under the harbour, Shinjuku between the towers, and the Yokohane past the works; the parking area at the foot of the bridge; and in a corner of its own the circuit](docs/map.svg)
+![All the roads from above, one way each: the Inner Loop, the Bayshore over the bridge and under the harbour, Shinjuku between the towers, and the Yokohane past the works; the street through Shibuya; the parking area at the foot of the bridge; in the west the pass with its hairpins and the coast; and in a corner of its own the circuit](docs/map.svg)
 
 Where a road splits, **the left lane is the one that leaves**. Signs tell you 800 and 400 metres before, and once more over the split itself.
 
@@ -61,6 +68,26 @@ Or take the road map off the dashboard:
 ![Four pictures: a gloved hand at the folded road map beside the car's manual; the map on its way open; the open map under a small lamp, with a finger at the parking area and red rings round the roads of tonight; and the manual, open at the page with the buttons](docs/road-map.jpg)
 
 It unfolds in front of you. The driver's finger and the light of a small lamp go from place to place, and the video deck writes where they are. Say yes, and the tape is wound on until you are there; from the garage that begins with the key and the shutter, as always. A red dot is where you are, and what you have driven tonight has a ring of red pencil round it.
+
+### Out of town
+
+![Four pictures from out of town: a hairpin on the pass with cedars above it, the view down from the lay-by at the top, the road along the sea with its guard rail and a fishing village ahead, and headlights in the fog of the evening](docs/out-of-town.jpg)
+
+From the western side of the loop a road leads out of the city, through a toll gate, past fields and a village, and then up: ten kilometres with a dozen hairpins, 300 metres high at the top, down to the sea on the other side, and five more along the shore until the coast joins the Bayshore just before the big bridge. There is one lane each way, so keep left: people come the other way, and a truck needs most of its half. At the top, and once more above the beach, there is room to pull in. Stand still there, the engine goes off, and one hears what there is to hear: wind in the cedars, waves, crickets at night and gulls by day. The night can be wound on there as well, until the sun comes up over the water.
+
+### Through town
+
+![Four pictures from Shibuya: the big crossing at night with hundreds of people on foot and the screens above them; the same at noon; somebody at the car's window with an order sheet; and the sheet itself, held up in the car, with a new set of tyres ticked in red](docs/town.jpg)
+
+From the eastern side of the loop a ramp goes down into Shibuya. It is an ordinary avenue, with lights, taxis, a railway bridge, shops and signs, and in the middle of it the crossing where all cars wait and everybody walks at once. How many they are depends on the hour: hundreds in the evening, a handful at four in the morning, all of them under umbrellas in the rain. Nobody is ever run over. Whoever stands at the kerb waits for you, whoever is on the road walks round you, and as long as somebody is in the way, your own foot is on the brake.
+
+On the left there are five places where one can stop: a petrol station, a tyre shop, a tuning workshop, one for body and paint, and a shop that never closes. Pull in and stand still. Somebody comes running to your window and hands you a sheet. Take what you like, hand it back, the tape is wound on for as long as the work takes, and it is done.
+
+### A car made of parts
+
+Thirteen things about the car can be changed: tyres, wheels, springs, brakes, exhaust, turbo, intercooler, computer, gears, differential, weight, wing and paint. The makers are invented, and what their parts do is not: every number is what such a part did to a car like this one at the time, and it goes straight into the tyres, the engine and the weight you drive with. So a big turbo sleeps longer and kicks harder, tyres without a pattern are glue in the dry and soap in the wet, and with the two rear wheels tied to each other neither of them spins alone. What stands on the sheet about power, weight, 0 to 100, the quarter mile, braking and grip is measured, by driving the car with exactly these parts on it before you say yes. One also hears it.
+
+Nothing costs anything yet, and everything may be had by anybody. But there is a place for it: every part has a price that is still empty, and a list of what somebody must have seen before it is theirs. The last pages of the car's booklet keep how far it has come, what is in it, and a stamp for everything the two of you have seen, from the bridge to all five shops. With others, and for the short jobs, everybody drives the same car as it came.
 
 ### The parking area
 
@@ -118,9 +145,10 @@ npx playwright-core install chromium-headless-shell
 
 npm run check    # does the page start, draw with every camera and at every shape, and do what every button says?
 npm test         # does the car drive like one, on a dry road and on a wet one, does a night go by without anybody hitting
-                 # anything, does everybody get home from the parking area, can one drive round the circuit, does every
-                 # scene play to its end, can the jobs be done, and are all the words there?
-npm run bench    # how long does a picture take on this machine, at eleven places, and what does the driving cost?
+                 # anything, does everybody stop at a red light and nobody run into anybody on foot, does the car get over the
+                 # pass, does everybody get home from the parking area, can one drive round the circuit, does every scene play
+                 # to its end, can the jobs be done, does every part do what it says, and are all the words there?
+npm run bench    # how long does a picture take on this machine, at eighteen places, and what does the driving cost?
 ```
 
 Commit `night-tape.html` together with the source it was built from.

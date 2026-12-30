@@ -73,7 +73,7 @@ const loud = () => {
   return {
     car: (s.sound / 7) ** 1.2 * (hub()?.effects ?? 1),
     music: (s.music / 6) ** 1.4 * (hub()?.music ?? 1),
-    wind: D.night.state === 'wind' ? D.rec.search || 0.4 : Math.max(0.8 * D.sim.yard.quick, demo?.on ? D.rec.search : 0),
+    wind: D.night.state === 'wind' ? D.rec.search || 0.4 : Math.max(0.8 * D.sim.yard.quick, demo?.on || D.night.goal ? D.rec.search : 0),
     held: D.night.state === 'held' && !D.night.live && !D.night.easy,
   }
 }
@@ -251,7 +251,7 @@ const titles = () => {
   else if (n.state === 'garage') lines = [...(n.t < 4 ? big(t('deck.play') + ' ▶') : []), ...dash.words()]
   else if (n.state === 'start') lines = n.t > 1.4 ? hints() : []
   else if (n.state === 'wind') lines = [...big('▶▶'), ...hints()]
-  else if (n.state === 'held') lines = [...big(t('deck.pause') + ' ❚'), ...dash.words()]
+  else if (n.state === 'held') lines = [...big(n.goal ? (n.goal.way < 0 ? '◀◀' : '▶▶') : t('deck.pause') + ' ❚'), ...dash.words()]
   else if (D.sim.yard.quick > 0.1) lines = big('▶▶')
   else if (D.sim.yard.rest?.t > 2.4 && D.sim.yard.rest.t < 9 && !D.sim.yard.rest.start)
     lines = ['rest.go', 'rest.wind'].map((h) => ({ text: t('hint.' + (hands.last === 'touch' ? 'touch.' : '') + h) }))

@@ -1,11 +1,11 @@
 // Tries every control in the built page, with a stand-in controller, real keys, a mouse and fingers: node tools/controls.mjs
 // Nothing is drawn for it, so it needs no graphics card. It also takes the tape out, and looks at the words in three test languages.
 // It has parts, and runs them at the same time, each in a browser of its own. The name of one runs only that: hands, places, papers,
-// tapes or words. SAY=1 tells every step as it goes.
+// tapes, town or words. SAY=1 tells every step as it goes.
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { open } from './browser.mjs'
-const PARTS = ['hands', 'places', 'papers', 'tapes', 'words'],
+const PARTS = ['hands', 'places', 'papers', 'tapes', 'town', 'words'],
   part = process.argv[2]
 if (!PARTS.includes(part)) {
   const all = await Promise.all(
@@ -175,7 +175,7 @@ const parts = {
       D.dash.focus('key')
       return all
     })
-    ok('the cross gets everywhere', all.length === 16, all.join(' '))
+    ok('the cross gets everywhere', all.length === 18, all.join(' '))
     await press(13)
     ok('cross down: the hand leaves the key', (await at()) !== 'key')
     await S(() => D.dash.focus('cam'))
@@ -191,6 +191,15 @@ const parts = {
       (await has(() => D.dash.set.sky === 'rain' && D.sim.weather.mode === 'rain')) && /Weather.*Rain/s.test(await said()),
       await said(),
     )
+    await S(() => D.dash.focus('steer'))
+    await press(5)
+    ok(
+      'the steering: quicker',
+      (await has(() => D.dash.set.steer === 3 && D.sim.drive.quick === 1.25)) && /Steering.*Quick/s.test(await said()),
+      await said(),
+    )
+    await press(4)
+    ok('and as it was', await has(() => D.sim.drive.quick === 1))
     await S(() => D.dash.focus('gears'))
     await press(0)
     ok('✕ on the lever: manual', await has(() => D.dash.set.gears === 'hand' && !D.sim.drive.auto))
@@ -266,6 +275,25 @@ const parts = {
           return D.sim.me.s === s && D.sim.me.v > 5
         })),
     )
+    // ---- the clock is a thing one can turn, and it gets light outside
+    await S(() => D.dash.focus('clock'))
+    await wait(80)
+    ok('the clock says what time it is', /Time of day.*2:\d\d/s.test(await said()), await said())
+    for (let i = 0; i < 3; i++) await press(5)
+    ok('R1, three times: the tape is wound on', await has(() => D.rec.search > 0 && D.rec.still === 0))
+    ok(
+      'until it is five in the morning',
+      await until(() => D.clock().getHours() === 5 && D.rec.search === 0 && D.rec.still === 1),
+      await S(() => D.clock().toTimeString()),
+    )
+    for (let i = 0; i < 9; i++) await press(5)
+    ok(
+      'and some more: broad daylight',
+      await until(() => D.clock().getHours() > 7 && D.sim.day > 0.6 && D.sim.dark < 0.1, 5000),
+      await S(() => D.clock().toTimeString() + ' ' + D.sim.day),
+    )
+    await press(4)
+    ok('L1: an hour back', await until(() => D.clock().getHours() === 9 && D.clock().getMinutes() === 0 && !D.night.goal))
     await press(1)
     ok('○: and on', (await state()) === 'drive')
     await push(8, 1)
@@ -447,7 +475,12 @@ const parts = {
     await wait(60)
     await p.keyboard.press('Enter')
     await wait(60)
-    ok('no winding on: a cut', (await state()) === 'drive' && (await has(() => D.sim.auto && D.clock().getMinutes() === 47)), await state())
+    ok('no winding on: a cut', (await state()) === 'drive' && (await has(() => D.sim.auto)), await state())
+    ok(
+      'and it begins at the hour the clock was left at',
+      await has(() => D.clock().getHours() === 9 && D.sim.day > 0.9),
+      await S(() => D.clock().toTimeString()),
+    )
     await p.emulateMedia({ reducedMotion: 'no-preference' })
     await S(() => localStorage.clear())
   },
@@ -541,19 +574,23 @@ const parts = {
     ok('the book opens', (await taken()) === 'book' && (await until(() => D.papers.p === 1)))
     ok(
       'it says what every button does, and how one works it',
-      /R2: Go\. .*OPTIONS: Pause/s.test(await said()) && /L1 1\/2 R1.*○ Back/s.test(await said()),
+      /R2: Go\. .*OPTIONS: Pause/s.test(await said()) && /L1 1\/4 R1.*○ Back/s.test(await said()),
       await said(),
     )
     await press(5)
     ok('R1: the next page', (await leaf()) === 1 && /Worth knowing/.test(await said()), await said())
-    await press(5)
-    ok('there it ends', (await leaf()) === 1)
+    for (let i = 0; i < 3; i++) await press(5)
+    ok(
+      'there it ends, with what belongs to this car',
+      (await leaf()) === 3 && /This car.*Turbo: Original.*What we have seen/s.test(await said()),
+      await said(),
+    )
     await press(4)
-    ok('L1: back a page', (await leaf()) === 0)
+    ok('L1: back a page', (await leaf()) === 2)
     await stick(0.9, 0, 0, 0)
     await wait(80)
     await stick(0, 0, 0, 0)
-    ok('the stick turns pages as well', (await leaf()) === 1)
+    ok('the stick turns pages as well', (await leaf()) === 3)
     await wait(420)
     await press(1, 150)
     ok('○: and it is put back', (await taken()) === null && (await state()) === 'garage')
@@ -589,7 +626,7 @@ const parts = {
     })
     ok(
       'from every place the cross gets to all others',
-      reach[0] === 6 && Object.values(reach[1]).every((n) => n === 6),
+      reach[0] === 9 && Object.values(reach[1]).every((n) => n === 9),
       JSON.stringify(reach),
     )
     await stick(0, -0.9, 0, 0)
@@ -671,11 +708,11 @@ const parts = {
     ok('N: and the map instead', (await taken()) === 'map')
     await p.keyboard.press('ArrowLeft')
     await wait(80)
-    ok('to the left of the loop lies the Bayshore', (await S(() => D.dash.place)) === 'bay')
+    ok('to the left of the loop lies the coast', (await S(() => D.dash.place)) === 'shonan')
     await p.keyboard.press('Enter')
     ok(
       'Enter: the tape is wound on to there',
-      (await until(() => D.night.state === 'wind')) && (await has(() => !D.dash.sheet && D.net.road(D.night.from.S).name === 'bay')),
+      (await until(() => D.night.state === 'wind')) && (await has(() => !D.dash.sheet && D.net.road(D.night.from.S).name === 'shonan')),
     )
     // ---- an hour north, with a controller; and in the pits there it goes as at the parking area
     await load('', '#n=2&road')
@@ -739,7 +776,7 @@ const parts = {
         .map(([n, [a, b, c, d]]) => [n, Math.round((b - a) * innerWidth), Math.round((d - c) * innerHeight)])
         .concat([[Object.keys(wide).length, 99, 99]])
     })
-    ok('every sign is large enough for one', small.at(-1)[0] === 6 && small.every(([, w, h]) => w > 60 && h > 40), JSON.stringify(small))
+    ok('every sign is large enough for one', small.at(-1)[0] === 9 && small.every(([, w, h]) => w > 60 && h > 40), JSON.stringify(small))
     await tap([195, 60])
     ok('a tap beside the map folds it up', (await taken()) === null && (await state()) === 'garage')
     await wait(1200)
@@ -1002,6 +1039,98 @@ const parts = {
     await S(() => D.dash.fresh())
     ok('and a new one as well', await until(() => D.dash.sheet === null && D.papers.tape.q === 0 && !D.sim.tape.marks.length, 3000))
     await p.emulateMedia({ reducedMotion: 'no-preference' })
+    await p.setViewportSize({ width: 1200, height: 675 })
+  },
+  // ---- in town: somebody comes to the window with a sheet, and it is filled in with a controller, with keys, with a mouse, and with a finger
+  async town() {
+    const stop = (name) =>
+        S((name) => {
+          const { sim, net, night } = D,
+            q = net.street.city.shops.find((x) => x.name === name)
+          night.road({ S: net.street.from + (q.from + q.to) / 2, d: -8 })
+          Object.assign(sim.me, { d: -8, v: 0, psi: 0 })
+          sim.drive.roll_at(0)
+          sim.auto = false
+          sim.idle = 0
+        }, name),
+      there = () => until(() => D.dash.sheet === 'order' && D.papers.p === 1, 40000),
+      row = () => S(() => D.dash.order?.row),
+      fitted = (slot) => S((slot) => D.book.fitted[slot], slot),
+      done = () => until(() => !D.sim.city.busy && !D.sim.city.quick && D.sim.city.deal?.step !== 'works', 30000)
+    await load('', '#n=2&road')
+    // ---- a controller
+    await stop('tyres')
+    await push(7, 0.01)
+    ok('somebody comes, and the sheet is held up', await there())
+    ok('it says what to do with it', /Choose.*Not today.*Tyres: KAZE Touring/s.test(await said()), await said())
+    ok('the engine is off, and the world goes on', await has(() => D.sim.engine === 0 && D.rec.still === 0 && D.night.easy))
+    await press(5)
+    ok('R1: another one', await has(() => D.dash.order.changes.parts.tyres === 'tyres.rs'))
+    await press(13)
+    ok('cross down: the next line', (await row()) === 1)
+    await press(14)
+    ok('cross to the left: the last of them', await has(() => D.dash.order.changes.parts.wheels === 'wheels.dish'))
+    await press(15)
+    for (let i = 0; i < 6; i++) await press(13)
+    ok('down to the box', (await row()) === 4 && /Hand it over/.test(await said()), await said())
+    const from = await later()
+    await press(0)
+    ok('✕: handed over, and they begin', (await taken()) === null && (await until(() => !!D.sim.city.busy, 3000)))
+    ok('and it is done', (await done()) && (await fitted('tyres')) === 'tyres.rs' && (await fitted('wheels')) === 'wheels.old')
+    ok('the clock has moved on', (await later()) > from + 25 * 60)
+    ok('it drives on them', await has(() => D.sim.drive.car.grip > 1.0 && localStorage.getItem('night-tape.car').includes('tyres.rs')))
+    await push(7, 0.7)
+    ok('R2: and off', await until(() => !D.sim.city.rest && D.sim.engine === 1 && D.sim.me.v > 1, 12000))
+    await push(7, 0)
+    // ---- keys
+    await stop('gas')
+    await p.keyboard.press('c')
+    ok('the petrol station has a sheet as well', await there())
+    await p.keyboard.press('Enter')
+    ok('Enter: ticked', await has(() => D.dash.order.changes.jobs.join() === 'fill'))
+    await p.keyboard.press('Enter')
+    ok('and again: not', await has(() => D.dash.order.empty))
+    await p.keyboard.press('Escape')
+    ok(
+      'Esc: handed back as it was',
+      (await taken()) === null && (await state()) === 'drive' && (await until(() => D.sim.city.deal?.step !== 'sheet', 3000)),
+    )
+    // ---- a mouse
+    await stop('body')
+    await p.mouse.move(600, 300)
+    ok('at the body shop', await there())
+    await wait(1800)
+    const more = await found('row0.more')
+    await p.mouse.click(...more)
+    ok('a click beside a line: the next colour', await has(() => D.dash.order.changes.parts.paint === 'paint.white'))
+    await p.mouse.click(...(await found('hand')))
+    ok(
+      'a click on the box: painted',
+      (await until(() => !!D.sim.city.busy, 3000)) && (await done()) && (await fitted('paint')) === 'paint.white',
+    )
+    ok('and one can see it', await has(() => D.sim.me.col[0] > 0.6))
+    // ---- and a finger, on a phone held upright
+    await p.setViewportSize({ width: 390, height: 844 })
+    await load('', '#n=2&road')
+    const tap = async (at) => {
+      if (!at) return
+      await touch('touchStart', at)
+      await wait(40)
+      await touch('touchEnd')
+      await wait(60)
+    }
+    ok('tomorrow it still has them on', (await fitted('tyres')) === 'tyres.rs' && (await has(() => D.sim.drive.car.grip > 1.0)))
+    await stop('store')
+    await tap([200, 200])
+    await stop('store')
+    ok('upright: a sheet for a finger', await there())
+    await wait(1800)
+    ok('with other words on it', /Tap what you would like/.test(await said()), await said())
+    await tap(await found('row0'))
+    ok('a tap: ticked', await has(() => D.dash.order.changes.jobs.join() === 'coffee'))
+    await tap(await found('hand'))
+    ok('a tap on the box: there is a can on the dashboard', (await done()) && (await until(() => D.sim.lot.can === 1, 12000)))
+    // ---- with others nobody opens a garage: they all drive the same car
     await p.setViewportSize({ width: 1200, height: 675 })
   },
   async words() {

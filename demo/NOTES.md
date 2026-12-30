@@ -1,6 +1,6 @@
-# Night Tape: a night on four roads, filmed by an old camcorder
+# Night Tape: a drive through Tokyo in 1993, filmed by an old camcorder
 
-A proof that a game can look like the stills in `reference/`, that it can feel like a car, and that it needs no menu. Open `night-tape.html` in Chrome, and turn the key. The left dial of the dashboard switches between camcorder, 16 mm film and no camera at all. Compare those: the 3D is plain (390,000 points for the roads and the city, no outside models or photos), and most of the realism comes from the simulated camera.
+A proof that a game can look like the stills in `reference/`, that it can feel like a car, and that it needs no menu. Open `night-tape.html` in Chrome, and turn the key. The left dial of the dashboard switches between camcorder, 16 mm film and no camera at all. Compare those: the 3D is plain (no outside models or photos), and most of the realism comes from the simulated camera.
 
 `npm install && npm run build` builds it from `src/`, on three.js 0.188.
 
@@ -8,8 +8,8 @@ A proof that a game can look like the stills in `reference/`, that it can feel l
 
 1. **The person filming** (`sim.js`, `operate`): turns to the action late, never holds still, zooms, loses focus, sometimes films the speedometer. A bump or a crash shakes the camera and the tape.
 2. **Exposures** (`camera.js`, `shoot`): the scene is drawn up to 16 times per field, each at its own moment while the shutter is open and through its own point of the lens. All of them go into one texture in a single pass (`THREE.ArrayCamera`) and are averaged. That gives motion blur, focus blur and antialiasing in one go. It's affordable because a field is only 720 × 240, or 960 × 240 in a 16:9 window.
-3. **Light** (`shade.js`): real units, lamps in candela and surfaces in cd/m². Headlights have a sharp upper edge. Paint, signs and plates throw light back to where it came from. Lacquer, glass and chrome mirror every lamp, sharply, wherever the ray they send on passes it.
-4. **Lens and sensor** (`camera.js`): distortion, colour fringes, glare, streaks from a wiped windscreen, vertical smear, exposure that reacts late, noise that grows with gain, highlights that clip, colour that fades in the dark.
+3. **Light** (`shade.js`): real units, lamps in candela and surfaces in cd/m². Headlights have a sharp upper edge. Paint, signs and plates throw light back to where it came from. Lacquer, glass and chrome mirror every lamp, sharply, wherever the ray they send on passes it. By day the sky and the sun are added, in the same units (*What time it is*, below).
+4. **Lens and sensor** (`camera.js`): distortion, colour fringes, glare, streaks from a wiped windscreen, vertical smear, exposure that reacts late, a white balance that reacts later still, noise that grows with gain, highlights that clip, colour that fades in the dark.
 5. **Tape**: about 3 MHz for brightness and a sixth of that for colour, ringing edges, jittering lines, dropouts, a torn bottom line. Then two fields, a sixtieth of a second apart, are woven into one picture.
 6. **Sound** (`audio.js`, `studio.js`): your engine is computed, stroke by stroke, and so are tyres, wind and what walls make of them. Everything is as loud as it would be and comes through the body of the car, and then it is recorded: by a camcorder with its small microphone, its level control and its tape, on the optical track of a 16 mm film, or by nothing but ears, which only even it out a little. The car radio (`radio.js`) has one tune, played by code, and goes through the same microphone. More under [The sound](#the-sound).
 
@@ -19,6 +19,7 @@ A proof that a game can look like the stills in `reference/`, that it can feel l
 
 - At 4:3 it is what was measured against the stills, dot for dot. A wider window keeps the 480 lines and sees more to both sides; past 1.9:1 it also takes a little off above and below. An upright one gets more lines, so that the narrow side isn't starved, and looks down a little, because there is more dashboard than roof worth seeing.
 - The lens bends the corner of the picture as much as it did at 4:3, glare keeps its size on the lens, and the light meter looks at the same part of the night. So the exposure is the same at every shape.
+- The white balance (`fnMeter`) goes most of the way towards the colour of the light it sees, in about three seconds, and takes the lamps of the expressway at night for white, so there it changes nothing. By day it takes away the blue of the sky, at the works the orange of the sodium lamps, and a sky after sunset is bluer than it can follow.
 - The date is part of the recording, and jitters with it. What the video deck says (`osd.js`, `Deck`: PLAY, PAUSE, what a dial is set to) is laid over the finished picture and stays sharp. Both use one set of blocky letters; what those can't write goes to the device's own font, a line at a time.
 
 ## The beginning, and the dashboard
@@ -29,6 +30,7 @@ There is no menu, by the owner's wish: what you see is what you get. `night.js` 
 - **Winding on** is the simulation, up to 14 steps to a field, with the shutter open all the while. The smear is real motion blur.
 - **`THINGS`** in `panel.js` lists everything one can touch: where it is, how it is looked at, where the hand takes it. The way from one to the next is worked out from the places. A new switch needs an entry there, its symbol, and a line in `dash.js`.
 - **The hand** (*The driver's hands*, below) comes from the driver's side and from below, because from above it hid what it pointed at. Switches it presses with one finger. Dials and the key it takes on edge, with the thumb up: with the back of the hand up, which was the first try, every dial disappeared behind it.
+- **The clock and the knob for the steering** are such things. The clock goes round by the hour, and in smaller steps where the sun comes up or goes down (`TIMES` in `dash.js`). The knob sits below the ventilation, next to the lighter, and has five positions from calm to sharp (`TURN`), each of them a number for `quick` in `drive.js`.
 - **All print on the panel** is one sheet, lit from behind; every thing on it has its own light. The sheet is drawn again only when something on it changes.
 - While the tape is held, the world stands still, only the camera moves (`Sim.still`), and there is nothing to hear but the radio and what your hand does. In a session it can't be held, so the car drives itself instead.
 - **Everything says which button does it,** in the words of the deck (`words` in `dash.js`): L1 and R1 stand on either side of what a dial is set to, ✕ before what one presses. There used to be arrows round the value, and they meant left and right, which take the hand away from it.
@@ -42,6 +44,7 @@ They used to be a web page over the picture. The owner found it out of place, an
 - **They are held up in front of the camera,** where the light of the roof lamp falls on them. The sheet lies parallel to the picture, and its size, the lens and how far the camera looks past it are worked out from the shape of the window (`gaze`): in a wide one it is on one side and the words of the deck on the other, in a narrow one the words are above it. An upright window gets a print of its own, with larger signs. In Arabic all of it is the other way round.
 - **On the map the finger is the pointer.** Stick, cross, keys and the mouse move it from sign to sign; `places` and `move` find the way as they do on the dashboard, and `tools/controls.mjs` checks that every place can be reached from every other. A small lamp is held at the sign it is on. With the roof lamp at full power that lamp didn't show, so the roof lamp goes down to less than half.
 - **The hand throws its shadow on the paper.** There are no shadows anywhere else. Here there is one hand and one sheet, so the shader can ask for every dot of the paper whether finger, hand or arm (`bones` in `arms.js`) are between it and the lamp. Without it the hand floated. While somebody reads, the hand lies on the driver's leg.
+- **The last two pages of the booklet belong to this car** (`booklet.js`): what is fitted, how far it has come, and the stamps. They are the only ones that change.
 - **The print is one canvas** of 1536 dots a side, for whichever of the two is open, and both covers. It is drawn when somebody takes one, which takes 15 to 50 ms, and the night stands still at that moment anyway. On the road nothing of it costs anything.
 - **The map is drawn from the roads as they are,** with streets, railways and names round them that only exist on it. The red pencil goes round what was driven tonight (`tape.roads`).
 - Choosing a place taps on it, and winds the tape on (`travel` in `app.js`). From the garage it goes by way of the key and the shutter: the hand goes back to the key first (`off`), or the camera would look at the place where the map was while it turns.
@@ -88,6 +91,7 @@ A change to an English line means the nine others too. Whole sentences only: a m
 - **A place is one number, `S`.** Every road has a stretch of it to itself, with 400 empty metres before the next, so `S` says which road and how far along. `at(S)` gives the point, the direction and the bend there; `go(S, metres, turn)` moves along and takes a turning if you say so; `between` says how far one car is ahead of another, also across a split.
 - **A road leaves from the left lane and comes back as the left lane.** For the first 38 m both are one surface, drawing apart as the square of the distance; then there is a nose. After that the left lane opens again over 85 m, and before a road joins it closes the same way. `left` says how much of it there is, `walls` where the walls stand, and everything along the road (paint, parapet, lamp posts, signs) follows those two.
 - **Lamps go into the shader sorted by `S`,** and a table says where to start for every ten metres. Where two roads run side by side, each has copies of the other's lamps, and the loop has copies of its beginning at its end. That is why the shader needs to know nothing about splits.
+- **Out in the country and in town the roads have more to them,** all of it in `roads.js`: `narrow` says from where to where there is one lane each way, `ground` where a road lies on the ground, `verge` how much soft ground there is beside it, `ease` how fast others go, `apart` that nobody ends up there who hasn't chosen to, `gate` where the toll is, `bay` where one can pull in, `city` everything about the street. Where one road simply goes on as another there is no split (`seams`): the pass becomes the coast.
 - **The old loop is still the same town:** its houses are drawn with the same dice in the same order. What would stand on a new road is thought up and then not built.
 - **Landmarks have their own light.** They are far from any lamp in the table, so their materials (15 to 24 in `shade.js`) work out what their own lamps do to them. The far shore and its reflections in the water come from one function, so every light has its own streak.
 
@@ -99,6 +103,8 @@ A change to an English line means the nine others too. Whole sentences only: a m
 - **Help is a good driver's hands and foot,** and everybody has it unless they switch it off: the wheels turn against a tail that comes round, before it has; the foot eases off once the rear wheels have nothing to spare, so that all the gas in second brings the tail out by 7 to 13 degrees and no further; and in a bend the rear brakes are held back. The numbers are in `FEEL`.
 - **Without help** it is the car alone. More can be asked of the front tyres than they have, all the gas in a bend makes it spin, and a slide can be held on the stick. Let go of the wheel, and it turns to where the car is going, as on every car.
 - **On the expressway keys and thumbs go along with the lane** (`along`), because a key can only say more or nothing: the car follows the bend and holds the line you put it on, and a key moves it off. It is still the same tyres, so too fast is too fast.
+- **A key on the expressway used to feel dull,** most of all when going slowly: from one lane to the next took 1.45 s at 50 km/h and 1.8 s at 140, and one could not weave. A key now gets to all it can say in a seventh of a second there, and what is limited instead is how fast one can cross the road and how far askew one can get (`dart`, `cross` in `FEEL`). That made 1.02 s at 50 and at 80, 1.17 s at 110 and 1.47 s at 140, and at 50 one can weave 2 to 3 metres to and fro, as if to warm the tyres. Then the modelled player lost jobs at 180 km/h that it used to win, because all of a key is too much there: from 24 m/s on a key asks for less, at 40 m/s for half (`calm`). The stick is as it was on the circuit, only quicker to answer. All of it times `quick`, which is what the knob on the dashboard sets.
+- **Which car it is** is one object (`CAR`, or what `tune` in `parts.js` makes of it), and `refit` hands it to a car that is already rolling.
 - **Everybody else** (`sim.js`) keeps to the left, signals, stays about a second behind whoever is in front, and picks a way at every split. In a lane that ends they slow down until there is a gap.
 - **Slow and crooked,** say with the nose against a wall, the car is swung round for you when you press the gas.
 
@@ -149,11 +155,47 @@ An hour north of the city, because every tuning shop around Tokyo had a place li
 - **The wall between the track and the pits** is an island: `walls` says from where to where one can go on the side one is on. Its beginning is two metres of tyres, or a car could have straddled it, and it stops a car head-on (`block`).
 - `tools/laps.mjs` is its test: round by itself, among the others and in the rain; with a stick and with keys; straight on into the gravel; in and out of the pits; the two jobs; and somebody who stops in the middle of the straight.
 
-## The first light
+## What time it is
 
-`day` in `sim.js` goes from 0 at 4:27 to 1 at 5:29, and stops there: twenty minutes before sunrise, when the lamps are still on and one could just about read. More would show every simple shape that darkness hides. `dawn` in `shade.js` is the sky in a direction, and everything that mirrors, fogs or is lit by the sky asks it. The light meter aims five times higher by then. Until 4:27 none of it costs anything.
+The clock used to run from a quarter to three until half past five and stopped there, because more light would have shown every simple shape that darkness hides. Now it can be turned, and it goes round.
 
-You get there by driving for two hours, or by standing at the parking area, or in the pits, with the stick to the right: `lapse` in `night.js` runs fourteen steps to a field, as when the tape is wound on, and lets the clock run on seven minutes a second besides. The weather doesn't notice (`late`), or it would flicker.
+- **The sun** stands where it stood over Tokyo on October 18, 1993 (`sunAt` in `sky.js`): up at 5:50, 44.7 degrees high at noon, down at 17:02. The almanac says 5:51 and 17:04.
+- **The sky is worked out from it,** on the processor: air, haze and ozone scatter sunlight, twice, and what comes out is luminance in cd/m². That takes a few milliseconds, happens only when the sun has moved by a twentieth to a third of a degree, and ends as a picture of 32 by 40 dots of one half of the sky, because the other half is the same in a mirror. The colours of a dusk come from there, nobody mixed them. From the same numbers follows what the sky gives to something that lies flat, stands, or looks down. Below -14 degrees there is nothing of it, and a night costs what it did.
+- **Shadows** (`sun.js`): whatever stands in the sun is drawn twice more from there, once within a few dozen metres and once for the hundred beyond, and only how far away it is gets written down. The second one is only drawn anew every twelfth picture, or after 18 metres. What is in the car asks from just outside of it, or the roof would keep the sun off everything; three metres outside was too far, because under a low bridge that is above the bridge, and the dashboard came out in stripes.
+- **By day everything is written down in a larger measure.** The picture is kept in half floats, which end at 65,504, and a white wall at noon has half of that already. The measure goes along with the light (`eaway.w`), and the light meter knows about it.
+- **The lamps** go on when the sun is about a degree below the horizon, later under a clear sky than under clouds (`lamps`). Drivers switch theirs on one after the other (`lit_up`), and yours come on by themselves. `awake` says how much of the city is up: windows, signs, people.
+- **Eyes** (no camera) get used to the light as eyes do, a part of the picture at a time, and to a sheet of paper as well.
+- **Turning the clock** winds the tape on, or back, whichever is the shorter way (`clock_to` and `sweep` in `night.js`): in 0.7 seconds the sun goes to where it will be, and shadows, sky and lamps go along. The weather keeps its own time (`late`), or it would flicker. The next night begins at the hour it was left at. Standing somewhere with the stick to the right does it as well: `lapse` in `night.js` runs fourteen steps to a field, as when the tape is wound on, and lets the clock run on seven minutes a second besides.
+
+## Out of town
+
+`hills.js` is the land before anybody has built a road there, `land.js` the land with the roads in it, `country.js` what one sees of it, `roadside.js` what people have put up, `bays.js` the two places where one can stop.
+
+- **The pass found its own way.** `tools/route.mjs` lets a road climb the mountain as a surveyor with a level would: along the slope at a steady grade, and round in a hairpin when it has got too far to one side. The result is `src/pass.json`. Ten kilometres, twelve hairpins, 298 metres at the top.
+- **The road decides about the ground,** not the other way round. A road is flat across, so the hill is cut away on one side and filled up on the other; where that would take too much of it there is a wall, and by the sea one as well (`land.js`). Close to the road the ground is made of strips that follow it, so its edge fits to the centimetre. Further away it is a net of squares that get larger with the distance, with a hem hanging down where two sizes meet.
+- **Trees are flat pictures,** drawn by a formula in the shader (material 81), in rows that follow the road, one behind the other. On the way down the first rows have gaps, or one would see nothing of the view.
+- **What comes towards you is as solid as you are.** On a narrow road there is one lane each way, 1.72 metres from the middle, and a lorry leaves a metre of air. The first oncoming cars after a jump once had no lane of their own yet, and the game began with a crash.
+- **It is dark out there.** `wild` says how far out of town a place is, and with it go the haze, the light that falls from the sky, and the stars, which one doesn't see from the city.
+- **The lay-bys** are a `Stop` like the parking area: stand still, and the engine goes off, the window comes down, and one hears the wind or the sea. The night can be wound on. Nobody sends you away; only after four minutes without a touch the car drives on.
+
+## The street
+
+`street.js` is the avenue and what stands along it, `city.js` what goes on there, `crowd.js` everybody on foot. It is a road like the others with a second half: the other side's lanes are 9.2 metres to the right.
+
+- **The lights** run in rounds of 76 seconds (`CYCLE`), and at the big crossing 26 of them belong to everybody on foot at once. Whoever drives 45 gets through all four on green. Other cars brake for a red light by a law of their own (`red` in `sim.js`): with the usual one, made for cars in front, they crept over the line.
+- **The crowd is 330 people at most,** 200 of whom cross. The others stroll along the pavements within 150 metres of the camera, and whoever drops out behind comes in again in front. How many there are goes by the hour (`BUSY`). Where they are is one table (`mobTex`), written once a picture, and one plain body with two legs that walk is drawn for each (`passer` in `folk.js`). All of it together takes 0.19 ms a picture on this machine.
+- **Nobody is ever inside a car.** That took three rules: whoever stands at the kerb doesn't step out in front of a car that is coming, whoever is on the road walks round one that stands there, and your own foot is on the brake as long as somebody is in the way (`minds`). `tools/town.mjs` drives through them with the pedal to the floor, sixteen times, and looks at every single one of them ten times a second. It has found one after the other: a lorry that stood crooked, people dealt their places while the light was red, a queue 250 metres away from the camera that the crowd knew nothing about.
+- **Somebody comes to your window** when you stand still at one of the five places (`serves`). They bring a sheet, which is a fourth kind of paper in `papers.js`: `order.js` knows what stands on it, `sheet` prints it. While you hold it the world goes on; only your hands are busy (`easy` in `night.js`). When it is handed back, the tape is wound on for as long as the work takes.
+
+## A car made of parts
+
+The owner asked for a foundation: something to work towards, with inspired riffs instead of real brands, and the performance the originals had. There is no economy yet.
+
+- **`parts.js` is the catalogue:** 13 places on the car, 38 parts and nine colours, from 15 makers that don't exist. `does` says what a part changes, as a share of what was there before or as something added to it: grip on a dry and on a wet road, how soon a tyre is at its best, body roll, brakes, breathing, boost and how late it comes, ratios, how much the rear wheels are tied to each other, weight, drag, lift. `tune` makes the car of it that `drive.js` drives, `voice` what the engine sounds like. A new part is one line there and one sentence in `lines.json`.
+- **Nothing is looked up.** `measure` puts the finished car on the rollers and on the road, as a magazine would: power, weight, 0 to 100, 400 metres, 100 to 0, top speed, grip. That takes a few milliseconds and is remembered. So the sheet can't promise what the car doesn't do. `tools/order.mjs` checks that every part changes something that can be measured.
+- **`book.js` is what goes on from one tape to the next:** what is fitted and owned, kilometres, the tank, the dirt, and twelve stamps. It is kept in the browser (`night-tape.car`).
+- **To give things a price:** put yen into `price` in `parts.js`, and a number into `purse` in `book.js`. **To make somebody work for them:** put stamps into `needs`, for example `needs: ['pass', 'rain']`. The sheets then say by themselves what is missing, the box stays shut, and nothing else has to be changed: `may` and `pay` are the only two places that know. What earns money is the one thing left to decide. `roll` and `moment` already hear of every kilometre and of everything worth remembering.
+- **Comparisons are fair.** With others, for the short jobs and in the scenes that play by themselves, everybody drives the car as it left the factory (`stock` in `dress`).
 
 ## When nobody is there
 
@@ -165,7 +207,7 @@ You get there by driving for two hours, or by standing at the parking area, or i
 
 ## The tape
 
-`tape.js` watches how you drive and marks what is worth remembering. There are almost fifty kinds of moment, quiet ones, loud ones and what they cost, each with what it is worth, how good this one was, and how soon it can come again. The tenth of a kind is worth a sixth of the first, so variety makes a good tape. Only the best thing within a second and a half gets a mark, and hardly more than three a minute flash.
+`tape.js` watches how you drive and marks what is worth remembering. There are fifty-five kinds of moment, quiet ones, loud ones and what they cost, each with what it is worth, how good this one was, and how soon it can come again. The tenth of a kind is worth a sixth of the first, so variety makes a good tape. Only the best thing within a second and a half gets a mark, and hardly more than three a minute flash.
 
 - Nothing of it is on the screen but `INDEX 07`, which camcorders really did. The rest is on the card (`tell` in `tape.js` says what stands there, *The tape and its card* above how).
 - `temper`, from -1 to 1, is how you have been driving lately. The other coupe, the hand that holds the camera and nothing else go by it. Keep it that quiet.
@@ -190,7 +232,7 @@ You get there by driving for two hours, or by standing at the parking area, or i
 - **Everything on it is laid on by touch:** `touch` finds where a straight line from outside meets the skin. The gaps round the doors, lamps, plates and handles all go on that way, so they follow the shape when it changes.
 - **`settle` darkens** what sees little of the sky: arches, corners, the underside. It goes into the points once, while loading.
 - **Glass** lets some of the exposures straight through and shows the reflection in the others. Averaged, that is transparency, and nothing has to be sorted. It needs several exposures, so with one or two it looks like a mesh.
-- **Variants:** a part with `only: 1` is there on variant 1 alone. That is how one saloon is both a taxi and somebody's private car.
+- **Variants:** a part with `only: 1` is there on variant 1 alone. That is how one saloon is both a taxi and somebody's private car, and how your coupe gets another wing.
 - **Who gets the detailed model** is decided for every picture in `table` (`sim.js`), and goes to the shader as a list of slots.
 
 `src/jp.woff2` holds only the characters that are used. For more: Google's `NotoSansJP[wght].ttf`, set to weight 700 with fonttools and cut down to the old characters plus the new ones.
@@ -206,9 +248,24 @@ Until 2026-12-30 every sound was a loop or a burst of noise, made with the nodes
 - **The others** are heard as they are out there: how far away, on which side, and with a note that drops by a seventh of its height as they go by. A shut car takes 11 dB off them. The five loudest are played from a few turns of their engines, made on the way out of the garage; what those turn at follows from how fast they drive. Only the car that is filmed from behind is computed in full.
 - **The joints of the expressway** come from the picture and not from a clock: at `joint` the front wheels are on it, and the back wheels when the car has come 2.6 m further.
 - **Recordings** are for what nobody can compute: a crash, glass, metal along a wall, tyres, gravel, rain, waves, insects, a city. `src/sounds/sounds.json` says who made each of them and under which licence, `node tools/sounds.mjs path/to/my-gecam` cuts them out again, and the build puts the names into the page. How hard something was hit (`sim.struck`) decides which of them are heard.
-- **What there is to hear out there** can be told with `sim.air = { sea, crickets, cicadas, birds, town, crowd, wind }`, each from 0 to 1, as it is outside. The car lets in what a car lets in, and the window goes down where there is something to hear and you are in no hurry. Crickets are louder than in life, or an engine would drown them.
+- **What there is to hear out there** stands in `sim.air = { sea, crickets, cicadas, birds, town, crowd, wind }`, each from 0 to 1, as it is outside (`listen` in `sim.js`: how far the sea is, how light it is, how high up one is). The car lets in what a car lets in, and the window goes down where there is something to hear and you are in no hurry. Crickets are louder than in life, or an engine would drown them.
 - **Small things are still made here,** out of noise and oscillators: paper, the motor that carries a tape, a ship, the people. They go into the same microphone, on two ways: `near` is in the car, `far` is out there. What you do yourself (`hand`) is turned up on the road, or you would not hear it.
 - **All of it was measured, because I can't listen.** At the same speed and load, the page and gecam's own files differ by 0.2 to 0.4 dB in the average third of an octave. Through four gears the note stays within 0.4% of the rev counter. It takes 14 to 19% of one core of a 2.1 GHz server that has other things to do as well, more than a third of that for the tape.
+
+## What came from my-gecam
+
+The owner's engine for games that look filmed (Apache License 2.0, `src/gecam/LICENSE.txt`). It was looked through on 2026-12-30 for whatever would make this one better.
+
+| Taken | Where it is now |
+|---|---|
+| The sound: engines computed stroke by stroke, distance and echo, the microphones and recorders | `src/gecam/`, almost unchanged; `studio.js` is the desk in front of it |
+| 32 recordings from its library | `src/sounds/`, with who made them |
+| Where the sun is, and how air, haze and ozone scatter its light | `sky.js`, worked out on the processor for a small map; there a graphics card does it for every dot |
+| How a driver's hands feed a wheel round and go to the lever | `src/gecam/hands.js` and `arms.js` |
+| That a part is a set of shares of what the car had before | `parts.js`, on this car's own physics |
+| A white balance that follows the light, late and only most of the way | `fnMeter` in `camera.js`, inside the light meter that was there already |
+
+Left there, because it would have meant another renderer, or because this one does it already: the traced light, the people made of soft points and their 1202 movements (behind them are pictures from a generator, and here everything is made by code), the car physics (this car drives the way its owner wants it to), and the lens, the tape and the film, which the two have in common anyway.
 
 ## What mattered most
 
@@ -258,6 +315,13 @@ Until 2026-12-30 every sound was a loop or a burst of noise, made with the nodes
 - Once the radio had been switched on, `speaker` was a part of it and no longer the function of that name, and the patrol car's loudspeaker would have ended every picture in an error.
 - A speed is less than nothing when you back up, and a fractional power of that is not a number. The sound took one, and every picture ended in an error. Only the hub's test noticed, because none here had ever backed up with the sound on. Now one does.
 - `src/aihub/session.js` may not be reformatted: the hub compares it byte for byte.
+- In WGSL `a || b && c` doesn't build without parentheses.
+- Two methods of the same name, one in a class and one in what it extends: `City` once had a `halt` that asked how far the red light is, and `Stop` one that counts seconds.
+- A number that says which material something is belongs in one list. Two people had taken 87 to 93 at the same time, and the sleeves were made of shop windows.
+- A flag of two sheets back to back flickered, and one could read it from one side only. Now they are 1.5 centimetres apart, and each is printed the right way round.
+- Where one road goes on as another, the distance from the middle has to go on as well. The car took the end of the pass for the way off to the left, and scraped along the wall of the coast for two seconds. Nothing but the test that drives over there by itself noticed.
+- With the order sheet in the hand the picture had the bar of a tape that is held, although the world went on. `wake` in `dash.js` had its own opinion about that.
+- A shop's bell never rang: while the tape is wound on, all sounds but the tape's are thrown away, and the bell rings as it stops.
 - `from` is a reserved word in WGSL, and so is `target`.
 - The world's shader had the sheet of signs in the place of the dashboard's sheet, because it never needed that one. The clock in the big wheel, which shows the dashboard's, showed a piece of a road sign until it got the right one.
 - The convoy crawled as the other coupe once had: everybody ahead waited for you, and you were behind them. Whoever leads keeps at least 75 km/h.
@@ -274,19 +338,20 @@ Until 2026-12-30 every sound was a loop or a burst of noise, made with the nodes
 - **About five times faster:** Dawn, Chrome's WebGPU engine, running in Node on Mesa's software driver, with no browser (`tools/stage.mjs`, `tools/film.mjs`). A field with 8 exposures took about 2 seconds instead of 9 on two CPU cores. It's also a second driver, so it catches shaders that only work by luck on the first.
 - `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram. With `{ bare: true }` there is no recorder: 1 is then 20 pascal at the microphone, or 120 dB. `{ plain: true }` is a browser without the studio. `film.mjs` writes down what happened next to its film, and with that `hear.mjs` records the sound to go with it.
 - `tools/car.mjs` walks round one car.
-- `npm run check` opens the built page, draws with each camera, over the back seat, in the rain, in the garage, with the road map open, with the tape taken out, at the parking area, in the pits, in the morning and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the words in three test languages. It does that in five parts side by side, in a browser each, which took it from two and a half minutes to one.
-- `npm test` needs no picture: the words (`tools/words.mjs`), the fullest card of a tape there can be, in ten languages (`tools/card.mjs`, which also draws one flat, to look at), the road test of `tools/handling.mjs`, the weather, the wipers and the same again on a wet road (`tools/rain.mjs`), the short jobs (`tools/rounds.mjs`), a visit to the parking area (`tools/parking.mjs`), how to get out of there (`tools/turns.mjs`), the driver's hands (`tools/hands.mjs`), an hour at the circuit (`tools/laps.mjs`), the scenes that play by themselves (`tools/attract.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
+- `npm run check` opens the built page, draws with each camera, over the back seat, in the rain, in the garage, with the road map open, with the tape taken out, at the parking area, in the pits, at the big crossing in the evening, with an order sheet, just after sunrise, on the pass at noon and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the words in three test languages. It does that in six parts side by side, in a browser each.
+- `npm test` needs no picture: the words (`tools/words.mjs`), the fullest card of a tape there can be, in ten languages (`tools/card.mjs`, which also draws one flat, to look at), the road test of `tools/handling.mjs`, the weather, the wipers and the same again on a wet road (`tools/rain.mjs`), the short jobs (`tools/rounds.mjs`), a visit to the parking area (`tools/parking.mjs`), how to get out of there (`tools/turns.mjs`), the driver's hands (`tools/hands.mjs`), the order sheets and the parts (`tools/order.mjs`), everything off the expressway (`tools/town.mjs`: red lights, people on foot, the five places, the lay-bys, the way over the pass, the hours, and how quickly the car follows a key), an hour at the circuit (`tools/laps.mjs`), the scenes that play by themselves (`tools/attract.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.
 
-`npm run bench` times one picture at eleven places and what the driving costs, on whatever machine it is started on. In this container the driving takes 0.2 to 0.4 ms a picture, a hundredth or two of the time there is.
+`npm run bench` times one picture at eighteen places and what the driving costs, on whatever machine it is started on. In this container the driving takes 0.2 to 0.4 ms a picture, a hundredth or two of the time there is.
 
 With a card, the same tools use it: on an RTX 3060 Ti three seconds of film with 16 exposures took under 3 seconds.
 
 ## What it doesn't answer
 
 - **Faces, and what people say.** Nobody has one, and nobody says a word one could understand. That is a decision, not a gap (CLAUDE.md). Up close the people outside are still plain shapes; on tape, at night and under blocks it is enough. The driver isn't one any more.
-- **Broad daylight.** The first light is as far as it goes. Sun and lit rooms will show every simple shape that darkness hides here.
-- **Shadows and bounced light.** There are only soft patches under the cars and constant ambient light.
-- **Design.** One shader holds every material, and the roads are one way each. That suits an expressway. Crossings, streets and traffic lights would need another plan.
+- **Broad daylight.** It is there now, and it holds up better than expected, but the city was built for the night: walls without windows, houses without doors, nothing in the rooms. No still was measured against it, because there is none by day in `reference/`.
+- **Bounced light.** The sun throws shadows. What it lights does not light anything else, except for a share that is guessed.
+- **What anything costs, and what earns money.** That is the owner's to decide (*A car made of parts*).
+- **More than one avenue.** The street is one road with one famous crossing. The streets that cross it are scenery, and nobody can turn into them.
 - **Phones and speakers.** It was built without a graphics card, a phone or speakers. On an RTX 3060 Ti it has since held 60 fields a second at all 16 exposures (7 to 9 ms each) and 24 frames of film (19 ms), on 2026-12-24. On a Samsung Galaxy S25 the finished game ran smoothly the same day, and the touch controls worked; how many exposures it settled on nobody has noted. The rain ran smoothly on it too, the day after, and by then the owner and a friend had played it on two different computers, with a controller as well. The parking area ran smoothly on the phone that same day. In software, standing there takes about as long as an open stretch of the loop, and less than a tunnel. The morning and the scenes were only measured in software. Speakers still need checking. `pace` in `app.js` lowers the number of exposures when the card is too slow, but it has only been tested with simulated cards.
 - **Other cars in the mirrors.** You see their lamps, not the cars.
 

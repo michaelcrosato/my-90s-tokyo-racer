@@ -242,6 +242,7 @@ export class Sim {
   }
   // The light has changed all at once, because somebody has put the clock right: everybody switches their lamps on or off.
   relight() {
+    this.city.crowd.ready = false // (and as many people are out as there are at that hour)
     for (const c of this.cars)
       if (!c.off && c.on !== undefined && c.lamp) {
         c.on = this.lit_up(c) ? 1 : 0

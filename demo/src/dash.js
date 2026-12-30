@@ -97,7 +97,8 @@ export class Dash {
     this.soon = 0
     this.wait = null
     this.stow(false)
-    this.D.rec.still = this.D.night.state === 'held' && !this.D.night.live ? 1 : 0
+    // (the picture stands still only if the world does: somebody with a sheet in front of them just has their hands full)
+    this.D.rec.still = this.D.night.state === 'held' && !this.D.night.live && !this.D.night.easy ? 1 : 0
     // a car that has been parked begins with the gearbox it is set to
     if (this.D.night.state === 'garage') this.D.sim.drive.auto = this.set.gears === 'auto'
     this.print()
@@ -489,10 +490,10 @@ export class Dash {
     else if (name === 'steer') s.steer = step(s.steer, 5)
     else if (name === 'clock') {
       // round and round, as clocks go
-      const { night, sim, panel } = this.D,
-        now = ((sim.clock % DAY) + DAY) % DAY
+      const { night, panel } = this.D,
+        now = night.late
       s.clock = by > 0 ? (TIMES.find((q) => q > now + 60) ?? TIMES[0]) : (TIMES.findLast((q) => q < now - 60) ?? TIMES.at(-1))
-      night.clock(s.clock)
+      night.clock_to(s.clock)
       panel.press('clock')
       panel.put('clock', [0, 0, 0])
     } else if (name === 'lang') {
