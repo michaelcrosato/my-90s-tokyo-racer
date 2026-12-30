@@ -38,7 +38,9 @@ export async function load(more = '') {
       camTun: v(0),
       time: v(0),
       day: v(0),
+      wild: v(0),
     }
+    for (const k of ['sun', 'eup', 'eface', 'sig']) uniforms[k] = v(new THREE.Vector4())
     for (const k of ['cr', 'cu', 'cf']) uniforms[k] = v(new THREE.Vector3())
     return new Sim(net, new Float32Array(8 * 128 * 4), { u: uniforms })
   }

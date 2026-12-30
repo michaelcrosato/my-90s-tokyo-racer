@@ -12,6 +12,8 @@ export const WATER = [
   [-4200, -2080, -4200, -2150],
   [-2080, 900, -4200, -2760],
   [-1480, -1080, -2150, -960],
+  // and the open sea off the coast in the west
+  [-9400, -4200, -7800, -540],
 ]
 export const DRY = (x, z) => !WATER.some(([a, b, c, d]) => x > a && x < b && z > c && z < d)
 const WHITE = [1, 0.98, 0.92],

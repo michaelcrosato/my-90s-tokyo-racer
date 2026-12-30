@@ -56,9 +56,40 @@ const WHERE = {
     [2110, 'last'],
     [9999, 'line'],
   ],
+  hakone: [
+    [520, 'west'],
+    [1000, 'gate'],
+    [2450, 'fields'],
+    [5300, 'up'],
+    [6150, 'pass'],
+    [9150, 'descent'],
+    [9999, 'shore'],
+    [99999, 'shore'],
+  ],
+  shonan: [
+    [1560, 'shore'],
+    [2130, 'cape'],
+    [3900, 'village'],
+    [9999, 'dunes'],
+  ],
+  street: [
+    [1480, 'avenue'],
+    [1640, 'crossing'],
+    [9999, 'shops'],
+  ],
 }
 // the names on the signs
-export const SIGNS = { loop: '都心環状線', bay: '湾岸線', towers: '新宿線', link: '横羽線', park: '大黒PA', circuit: '紫峰サーキット' }
+export const SIGNS = {
+  loop: '都心環状線',
+  bay: '湾岸線',
+  towers: '新宿線',
+  link: '横羽線',
+  park: '大黒PA',
+  circuit: '紫峰サーキット',
+  hakone: '箱根峠',
+  shonan: '湘南海岸',
+  street: '渋谷',
+}
 // worth turning your head for: x, z, and from how far you can see it
 const SIGHTS = {
   tower: [-1430, 620, 1000],
@@ -66,7 +97,11 @@ const SIGHTS = {
   twins: [1430, 330, 900],
   flare: [-166, -2330, 900],
   flare2: [941, -2193, 900],
+  dog: [], // (where he sits is in the street: city.js)
+  fuji: [], // the one everybody knows, far off in the west, on a clear day
 }
+// how far to the left of north it stands, seen from the pass (the shader paints it: SKY in shade.js)
+const FUJI = -1.9
 
 // Every kind of moment: which side it counts for, what it is worth, how long before it can come again, and which line gets written
 // (they are in lines.json, under mark.). q says how good it was, from 0 to 1, and nth how often it has happened before.
@@ -106,6 +141,15 @@ const KINDS = {
   taxi: ['way', 1.1, 300, just('taxi')],
   grass: ['cost', 0.35, 40, turns('grass.one', 'grass.more')],
   gravel: ['cost', 0.6, 40, turns('gravel.one', 'gravel.more')],
+  // out of town, and in the middle of it
+  summit: ['quiet', 1.2, 600, turns('summit.one', 'summit.more')],
+  sea: ['quiet', 1.1, 900, turns('sea.one', 'sea.more')],
+  pins: ['quiet', 1.1, 60, just('pins')],
+  narrow: ['loud', 0.9, 30, turns('narrow.one', 'narrow.more')],
+  scramble: ['quiet', 1.2, 200, turns('scramble.one', 'scramble.more')],
+  signal: ['loud', 0.5, 120, just('signal')],
+  work: ['quiet', 0.9, 20, (o) => 'work.' + o.what],
+  rest: ['quiet', 1.1, 600, (o) => 'rest.' + o.what],
   // the weather
   rain: ['way', 0.7, 150, turns('rain.one', 'rain.more')],
   after: ['way', 0.5, 150, turns('after.one', 'after.more')],
@@ -200,7 +244,7 @@ export class Tape {
   where(S = this.sim.me.s) {
     const r = this.sim.net.road(S),
       s = S - r.from
-    return WHERE[r.name].find(([to]) => s < to)[1]
+    return WHERE[r.name]?.find(([to]) => s < to)?.[1]
   }
   write(m) {
     this.last[m.kind] = m.t
@@ -209,6 +253,7 @@ export class Tape {
     m.id = KINDS[m.kind][3](m)
     this.marks.push(m)
     m.no = this.marks.length
+    this.heard?.(m) // (some of them earn a stamp in the car's booklet: book.js)
     // not every one of them flashes: that would be a score
     if (this.t - (this.flashed ?? -99) > 18 || m.v > 1.15) {
       this.flash = { no: m.no, until: this.sim.t + 3.2, from: this.sim.t }
@@ -269,6 +314,12 @@ export class Tape {
     for (const c of S.cars) {
       if (c === me || c.off || c.dir < 0) {
         L.cars.delete(c)
+        // where there is one lane for each way, those who come towards you go by within an arm's length
+        if (c.dir < 0 && !c.side && !c.off && v + c.v > 17 && !hurt) {
+          const [ds, dd] = net.between(s, me.d, c.s, c.d, 12),
+            gap = Math.abs(dd) - WIDE[0] - WIDE[c.type]
+          if (Math.abs(ds) < 3 && gap < 0.55) this.mark('narrow', clamp(1 - gap / 0.55, 0.2, 1), { who: who(c) })
+        }
         continue
       }
       const [ds, dd] = net.between(s, me.d, c.s, c.d, 60)
@@ -370,6 +421,19 @@ export class Tape {
         L.bend = null
       }
     }
+
+    // ---- hairpins, one after the other. A wheel in the grass, and one begins again.
+    if (hurt || S.on.grass > 0.3) L.pins = 0
+    if (r.narrow && Math.abs(f.k) > 0.042) L.pin = (L.pin || 0) + Math.abs(f.k) * v * dt
+    else if (L.pin) {
+      if (L.pin > 1.9) {
+        L.pins = (L.pins || 0) + 1
+        if (L.pins > 2) this.mark('pins', clamp(L.pins / 7, 0.3, 1), { n: L.pins })
+      }
+      L.pin = 0
+    }
+    if (r.top && at > r.top[0] && at < r.top[1]) this.mark('summit', 0.7)
+    if (r.sea && at > r.sea[0] && at < r.sea[1]) this.mark('sea', 0.7)
 
     // ---- a whole tunnel, and the bridge
     const tn = r.tunnels.find(([a, b]) => at >= a && at < b)
@@ -476,8 +540,18 @@ export class Tape {
     if (Math.hypot(...S.head) > 0.12) {
       const p = net.pos(s, me.d, 1),
         a = Math.atan2(f.t[0], -f.t[2]) + me.psi + S.op.ay
-      for (const [name, [x, z, far]] of Object.entries(SIGHTS)) {
+      for (const [name, spot] of Object.entries(SIGHTS)) {
         if (this.seen.includes(name)) continue
+        const [x, z, far] =
+          name === 'dog'
+            ? S.city.dog
+            : name === 'fuji'
+              ? [
+                  p[0] + 3e4 * Math.sin(FUJI),
+                  p[2] - 3e4 * Math.cos(FUJI),
+                  S.day > 0.35 && p[0] < -2300 && p[2] > -8000 && S.weather.lid < 0.4 ? 4e4 : 0,
+                ]
+              : spot
         const dx = x - p[0],
           dz = z - p[2],
           off = Math.abs(Math.atan2(Math.sin(Math.atan2(dx, -dz) - a), Math.cos(Math.atan2(dx, -dz) - a)))
@@ -543,6 +617,10 @@ export class Tape {
     }
   }
 
+  // Two hours fit on one. (While the car drives itself, and while hours go by at the parking area, nothing is recorded.)
+  get full() {
+    return this.t > 7200
+  }
   // How you have been driving lately, from -1, all ease, to 1, all nerve. The company you keep and the hand that holds the
   // camera go by this.
   get temper() {

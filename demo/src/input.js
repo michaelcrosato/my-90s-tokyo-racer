@@ -365,7 +365,8 @@ export class Hands {
       // a dial turns with the finger that drags it
       const n = Math.round((p.x - p.x0 - (p.y - p.y0)) / 22),
         by = n - (p.n || 0)
-      if (by && ['cam', 'sound', 'shake', 'music', 'lang', 'sky', 'wipe'].includes(p.thing)) on.dash.turn(Math.sign(by), false, p.thing)
+      if (by && ['cam', 'sound', 'shake', 'music', 'lang', 'sky', 'wipe', 'clock', 'steer'].includes(p.thing))
+        on.dash.turn(Math.sign(by), false, p.thing)
       p.n = n
     }
   }
@@ -534,9 +535,12 @@ export class Hands {
       if (p.job !== 'drive' || !driving) continue
       finger = true
       const v = Math.max(0, s.me.v),
-        slow = s.yard.near // at the parking area and in the pits one may go as slowly as one likes, and stop
+        slow = s.yard.near || s.city.street, // at the parking area, in the pits and in town one may go as slowly as one likes, and stop
+        // On a road with one lane each way a thumb that just lies there goes no faster than the next bends allow: nobody can hold a hairpin at ninety.
+        r = s.net.road(s.me.s),
+        most = r.two_way(s.me.s - r.from) && on.dash.helped ? s.cap(s.me.s, 4.4, 90) : 90
       this.cruise ||= clamp(v, slow ? 0 : 24, 45)
-      if (slow) this.cruise = Math.min(this.cruise, 7)
+      if (slow) this.cruise = Math.min(this.cruise, s.city.street ? 14 : 7)
       // it is where your finger is that counts, not where it began: past the end the middle comes along
       if (Math.abs(p.x - p.x0) > reach) p.x0 = p.x - Math.sign(p.x - p.x0) * reach
       const dx = (p.x - p.x0) / reach,
@@ -548,9 +552,11 @@ export class Hands {
       } else if (dy < -0.35) {
         brake = clamp((-dy - 0.3) / 0.8, 0, 1)
         this.cruise = clamp(v, slow ? 0 : 8, 90)
-      } else if (slow && v > 9)
+      } else if (s.yard.near && v > 9)
         brake = 0.3 // nobody goes through there as fast as on the road
-      else if (!(slow && (s.yard.rest || this.cruise < 1))) gas = Math.max(gas, clamp((this.cruise - v) * 0.4 + 0.18 + v * 0.004, 0, 1))
+      else if (v > most + 0.8) brake = clamp((v - most) * 0.12, 0, 0.6)
+      else if (!(slow && (s.yard.rest || this.cruise < 1)))
+        gas = Math.max(gas, clamp((Math.min(this.cruise, most) - v) * 0.4 + 0.18 + v * 0.004, 0, 1))
     }
     if (steer && this.last === 'touch' && !finger) this.use('keys')
     I.steer = steer

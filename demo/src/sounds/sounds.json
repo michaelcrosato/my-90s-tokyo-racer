@@ -1,0 +1,380 @@
+{
+  "crash": {
+    "of": "car_crash",
+    "about": "sheet metal gives way, six times",
+    "author": "squareal",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/237375/",
+    "pa": 99.73,
+    "whole": true,
+    "takes": [
+      [0, 0.41],
+      [0.47, 1.072],
+      [1.132, 1.799],
+      [1.859, 2.206],
+      [2.266, 3.433],
+      [3.493, 3.985]
+    ]
+  },
+  "metal": {
+    "of": "impact_metal",
+    "about": "hard hits on metal, five of them",
+    "author": "USC Cinema / Sunset Editorial collection, digitised by Craig Smith",
+    "licence": "CC0-1.0",
+    "source": "https://archive.org/details/SSE_Library_METAL",
+    "pa": 3.159,
+    "whole": true,
+    "takes": [
+      [0, 1.442],
+      [1.502, 1.839],
+      [1.899, 3.051],
+      [3.111, 4.358],
+      [4.418, 5.475]
+    ]
+  },
+  "glass": {
+    "of": "glass_break",
+    "about": "glass breaks, three times",
+    "author": "jsbarrett",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/321139/",
+    "pa": 5.029,
+    "whole": true,
+    "takes": [
+      [0, 0.687],
+      [0.747, 1.359],
+      [1.419, 2.336]
+    ]
+  },
+  "scrape": {
+    "of": "car_scrape",
+    "about": "a car's side along something hard",
+    "author": "Halleck",
+    "licence": "CC-BY-3.0",
+    "source": "https://freesound.org/s/121677/",
+    "pa": 12.7,
+    "loop": [0.02, 4.9, 0.25],
+    "kbps": 32
+  },
+  "squeal": {
+    "of": "tire_squeal",
+    "about": "tyres that howl in a bend",
+    "author": "USC Cinema / Sunset Editorial collection, digitised by Craig Smith",
+    "licence": "CC0-1.0",
+    "source": "https://archive.org/details/SSE_Library_VEHICLES",
+    "pa": 48.87,
+    "whole": true,
+    "loop": [0.1, 4.1]
+  },
+  "skid": {
+    "of": "tire_skid",
+    "about": "tyres that slide and no longer turn: three of them, one into the next",
+    "author": "USC Cinema / Sunset Editorial collection, digitised by Craig Smith",
+    "licence": "CC0-1.0",
+    "source": "https://archive.org/details/SSE_Library_VEHICLES",
+    "pa": 19.9,
+    "join": [
+      [0.32, 2.04],
+      [2.2, 3.4],
+      [3.56, 4.48]
+    ],
+    "loop": [0, 3.44, 0.2],
+    "kbps": 40
+  },
+  "gravel": {
+    "of": "tire_gravel",
+    "about": "a car on gravel",
+    "author": "USC Cinema / Sunset Editorial collection, digitised by Craig Smith",
+    "licence": "CC0-1.0",
+    "source": "https://archive.org/details/SSE_Library_VEHICLES",
+    "pa": 3.994,
+    "loop": [0.6, 5.2, 0.5],
+    "kbps": 32
+  },
+  "drops": {
+    "of": "rain_car",
+    "about": "rain on a car, heard from inside",
+    "author": "blewis20",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/369492/",
+    "pa": 0.4397,
+    "loop": [1.6, 10.4, 0.4],
+    "kbps": 28
+  },
+  "downpour": {
+    "of": "rain_heavy",
+    "about": "heavy rain all around",
+    "author": "presidentevil4zombie",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/241195/",
+    "pa": 0.5766,
+    "whole": true,
+    "loop": [0.1, 6.2726]
+  },
+  "wipers": {
+    "of": "wipers",
+    "about": "four strokes of the wipers, each up to where the rubber flips over",
+    "author": "RutgerMuller",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/50770/",
+    "pa": 0.4363,
+    "takes": [
+      [1.72, 2.27],
+      [2.22, 2.87],
+      [3.78, 4.32],
+      [4.27, 4.88]
+    ],
+    "flips": [0.39, 0.45, 0.38, 0.42],
+    "kbps": 32
+  },
+  "starter": {
+    "of": "car_start",
+    "about": "a starter turns an engine over",
+    "author": "NicoTech",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/404299/",
+    "pa": 1.583,
+    "takes": [[0, 0.88]],
+    "kbps": 32
+  },
+  "thunder": {
+    "of": "thunder_far",
+    "about": "thunder, far away",
+    "author": "mikala_oidua",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/347562/",
+    "pa": 0.7185,
+    "takes": [[0, 10.5, 2.5]],
+    "kbps": 18
+  },
+  "truck horn": {
+    "of": "truck_horn",
+    "about": "the horn of a lorry, twice",
+    "author": "kyles",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/451670/",
+    "pa": 63.34,
+    "takes": [
+      [0, 0.55],
+      [0.63, 1.34]
+    ],
+    "kbps": 40
+  },
+  "horn": {
+    "of": "car_horn",
+    "about": "the horn of a car, twice",
+    "author": "mariadrrs",
+    "licence": "CC-BY-3.0",
+    "source": "https://freesound.org/s/431396/",
+    "pa": 31.59,
+    "takes": [
+      [0, 0.5],
+      [0.565, 1.19]
+    ],
+    "kbps": 40
+  },
+  "waves": {
+    "of": "waves",
+    "about": "waves on a beach",
+    "author": "amholma",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/376796/",
+    "pa": 0.4218,
+    "loop": [3.6, 17.2, 1.2],
+    "kbps": 24
+  },
+  "crickets": {
+    "of": "bed_crickets",
+    "about": "crickets at night",
+    "author": "joanaseabra",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/424871/",
+    "pa": 0.05797,
+    "loop": [2, 7.2, 0.5],
+    "kbps": 26
+  },
+  "cicadas": {
+    "of": "bed_cicadas",
+    "about": "cicadas in the heat",
+    "author": "Phinster",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/243044/",
+    "pa": 0.3651,
+    "loop": [1, 7.2, 0.6],
+    "kbps": 26
+  },
+  "gull": {
+    "of": "bird_gull",
+    "about": "gulls, four calls",
+    "author": "squashy555",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/353416/",
+    "pa": 0.8001,
+    "takes": [
+      [1.06, 1.62, 0.12],
+      [1.84, 2.86, 0.15],
+      [3.12, 3.9, 0.12],
+      [3.94, 6.32, 0.3]
+    ],
+    "kbps": 32
+  },
+  "birds": {
+    "of": "bird_morning",
+    "about": "birds in the morning",
+    "author": "TicAshfield",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/245702/",
+    "pa": 0.09489,
+    "loop": [0.6, 10.2, 0.7],
+    "kbps": 24
+  },
+  "town by day": {
+    "of": "bed_city_day",
+    "about": "a city by day",
+    "author": "ivolipa",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/261344/",
+    "pa": 0.8434,
+    "loop": [6, 18, 1],
+    "kbps": 22
+  },
+  "town by night": {
+    "of": "bed_city_night",
+    "about": "a city at night, its traffic far away",
+    "author": "Joao_Janz",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/473699/",
+    "pa": 0.0798,
+    "loop": [8, 16.4, 1],
+    "kbps": 22
+  },
+  "wind": {
+    "of": "wind_open",
+    "about": "wind over open land",
+    "author": "thearxx08",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/344887/",
+    "pa": 0.2299,
+    "loop": [1, 11, 1],
+    "kbps": 22
+  },
+  "ratchet": {
+    "of": "ratchet",
+    "about": "a spanner with a ratchet, three turns",
+    "author": "xxqmanxx, CapsLok",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/147018/ https://freesound.org/s/181634/",
+    "pa": 0.4351,
+    "takes": [
+      [0.39, 0.73],
+      [1.13, 1.45],
+      [1.51, 1.84]
+    ],
+    "kbps": 48
+  },
+  "lever": {
+    "of": "gear_shift",
+    "about": "a gear lever, four times",
+    "author": "jakobthiesen",
+    "licence": "CC-BY-3.0",
+    "source": "https://freesound.org/s/174853/",
+    "pa": 0.3144,
+    "takes": [
+      [1.364, 1.671],
+      [1.731, 2.118],
+      [2.178, 2.53],
+      [2.59, 2.902]
+    ],
+    "kbps": 40
+  },
+  "shutter": {
+    "of": "door_garage",
+    "about": "a garage door rolls up",
+    "author": "USC Cinema / Sunset Editorial collection, digitised by Craig Smith",
+    "licence": "CC0-1.0",
+    "source": "https://archive.org/details/SSE_Library_DOORS",
+    "pa": 0.7131,
+    "takes": [[1.86, 4.36, 0.12]],
+    "kbps": 36
+  },
+  "click": {
+    "of": "trigger_click",
+    "about": "one small button, five times",
+    "author": "planetcomedy, Phil25",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/334137/ https://freesound.org/s/202909/",
+    "pa": 0.08823,
+    "whole": true,
+    "takes": [
+      [0, 0.04],
+      [0.085, 0.135],
+      [0.17, 0.23],
+      [0.27, 0.33],
+      [0.385, 0.45]
+    ]
+  },
+  "can": {
+    "of": "can_open",
+    "about": "a can is opened",
+    "author": "fuzzpapi, Soundkrampf, nnehls",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/147343/ https://freesound.org/s/218878/ https://freesound.org/s/179266/",
+    "pa": 0.4719,
+    "takes": [[0.6, 0.88]],
+    "kbps": 48
+  },
+  "falls": {
+    "of": "can_kick",
+    "about": "an empty can clatters",
+    "author": "Ayavaron, USC Cinema / Sunset Editorial collection, digitised by Craig Smith",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/126481/ https://archive.org/details/SSE_Library_METAL",
+    "pa": 0.7943,
+    "takes": [[0.2, 0.98]],
+    "kbps": 40
+  },
+  "coin": {
+    "of": "coins",
+    "about": "a coin or two",
+    "author": "14G_Panska_Vagnerova_Adela, Godowan",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/419469/ https://freesound.org/s/235268/",
+    "pa": 0.1151,
+    "takes": [[1.165, 1.42]],
+    "kbps": 48
+  },
+  "car door": {
+    "of": "car_door",
+    "about": "a car door shuts",
+    "author": "agnelowayne",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/170575/",
+    "pa": 1.119,
+    "takes": [[1.445, 1.95]],
+    "kbps": 32
+  },
+  "tape": {
+    "of": "tape_insert",
+    "about": "a cassette: the lock, the way in, and home",
+    "author": "satanicupsman",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/186535/",
+    "pa": 0.1262,
+    "takes": [
+      [4.505, 4.6],
+      [4.67, 5],
+      [5.62, 5.79]
+    ],
+    "kbps": 40
+  },
+  "hose": {
+    "of": "shower",
+    "about": "water under pressure",
+    "author": "anochrist",
+    "licence": "CC0-1.0",
+    "source": "https://freesound.org/s/238950/",
+    "pa": 0.5524,
+    "loop": [1, 5, 0.4],
+    "kbps": 26
+  }
+}

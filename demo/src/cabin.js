@@ -3,10 +3,8 @@ import { uvOf } from './atlas.js'
 import { M, lerp, range, curve, loft, box, block, ball, tube, pipe, turned, settle } from './shapes.js'
 import { surroundings } from './cars.js'
 import { console_ } from './panel.js'
+import { HUB } from './wheel.js'
 
-export const HUB = [0.37, 0.835, -0.3],
-  TILT = 0.42,
-  RIM = 0.178
 export function cabin() {
   const g = new Geo(),
     prof = [
@@ -125,7 +123,7 @@ export function cabin() {
   surroundings(g, [0.115, 0.125, 0.15])
   const ahead = g.i.length
   seats(g)
-  driver(g, xc)
+  head(g, xc)
   settle(g, { from: dash, thin: true, reach: 0.6 })
   // what is in front of the camera, and what only shows when you turn your head
   return [g.build(0, ahead), g.build(ahead)]
@@ -319,32 +317,9 @@ const seats = (g) => {
   }
 }
 
-// The driver: a jacket, and a head that nobody gets to see: the camera puts blocks over it (camera.js), as over everybody else's.
-const driver = (g, x) => {
-  const cloth = { col: [0.026, 0.028, 0.038] },
-    ring = (cx, cy, cz, rx, rz, n = 18, fold = 0) =>
-      range(n, (k) => {
-        const q = -k * Math.PI * 2,
-          r = 1 + fold * Math.sin(q * 5 + cy * 31) * Math.sin(cy * 47 + q)
-        return [cx + Math.cos(q) * rx * r, cy, cz + Math.sin(q) * rz * r]
-      })
-  loft(
-    g,
-    [
-      [0.42, 0.175, 0.13, 0.05],
-      [0.52, 0.18, 0.135, 0.09],
-      [0.62, 0.185, 0.13, 0.12],
-      [0.72, 0.2, 0.128, 0.145],
-      [0.8, 0.215, 0.122, 0.16],
-      [0.87, 0.218, 0.108, 0.168],
-      [0.915, 0.19, 0.095, 0.172],
-      [0.95, 0.125, 0.082, 0.168],
-      [0.975, 0.075, 0.07, 0.158],
-      [1.0, 0.066, 0.066, 0.15],
-    ].map(([y, rx, rz, z]) => ring(x, y, z, rx, rz, 24, 0.035)),
-    CLOTH,
-    { wrap: true, ...cloth },
-  )
+// The driver's head, which nobody gets to see: the camera puts blocks over it (camera.js), as over everybody else's. The rest of the driver is
+// in driver.js, with arms and hands.
+const head = (g, x) => {
   const HEAD = 61,
     skin = { col: [0.36, 0.255, 0.19] },
     hair = { col: [0.014, 0.011, 0.01] },
@@ -364,25 +339,4 @@ const driver = (g, x) => {
     HEAD,
     { wrap: true, ...hair },
   )
-}
-
-// the wheel, built round the hub so that it can turn. The hands on it are in arms.js.
-export function steering() {
-  const g = new Geo(),
-    r = RIM,
-    R = []
-  for (let i = 0; i <= 40; i++) {
-    const a = (i / 40) * Math.PI * 2,
-      ring = []
-    for (let j = 0; j <= 8; j++) {
-      const b = (j / 8) * Math.PI * 2,
-        q = r + 0.0145 * Math.cos(b)
-      ring.push([Math.cos(a) * q, Math.sin(a) * q, 0.0145 * Math.sin(b)])
-    }
-    R.push(ring)
-  }
-  loft(g, R, 53, { wrap: true })
-  for (const a of [0.12, Math.PI - 0.12, -Math.PI / 2]) tube(g, [0, 0, -0.03], [Math.cos(a) * r, Math.sin(a) * r, 0], 0.017, 0.012, 37)
-  tube(g, [0, 0, -0.08], [0, 0, 0.012], 0.05, 0.046, 53)
-  return g.build()
 }

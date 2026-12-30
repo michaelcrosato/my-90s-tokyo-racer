@@ -6,9 +6,9 @@ import { t, lang, dir, fillPage } from './lang.js'
 import { plain } from './osd.js'
 import { joining, Together, Alone } from './together.js'
 import { Attract, NAMES, WAIT } from './attract.js'
-import { MORNING } from './night.js'
 import { PLACES } from './chart.js'
 import { contents } from './manual.js'
+import { Book } from './book.js'
 
 const $ = (s) => document.querySelector(s),
   q = new URLSearchParams(location.hash.slice(1)),
@@ -16,6 +16,7 @@ const $ = (s) => document.querySelector(s),
   coarse = matchMedia('(pointer: coarse)').matches,
   hub = () => globalThis.AIHubSettings // the volumes of 52in1, when the game is played there
 const LEVELS = [2, 3, 4, 6, 8, 12, 16] // exposures per picture
+const book = new Book() // what belongs to the car, and not to a tape
 let D,
   dash,
   hands,
@@ -72,8 +73,8 @@ const loud = () => {
   return {
     car: (s.sound / 7) ** 1.2 * (hub()?.effects ?? 1),
     music: (s.music / 6) ** 1.4 * (hub()?.music ?? 1),
-    wind: D.night.state === 'wind' ? D.rec.search || 0.4 : Math.max(0.8 * D.sim.yard.quick, demo?.on ? D.rec.search : 0),
-    held: D.night.state === 'held' && !D.night.live,
+    wind: D.night.state === 'wind' ? D.rec.search || 0.4 : Math.max(0.8 * D.sim.yard.quick, demo?.on || D.night.goal ? D.rec.search : 0),
+    held: D.night.state === 'held' && !D.night.live && !D.night.easy,
   }
 }
 const mute = () => {
@@ -95,7 +96,7 @@ const lamp = () => {
     out = [0.07, 0.035, 0.008].map((v) => v * sim.lit)
   for (let i = first; i < Math.min(n, first + 24) && L[(n + i) * 4 + 3] < s + 22; i++) {
     const k = i * 4,
-      e = L[k + 3] / (90 + (L[k] - p[0]) ** 2 + (L[k + 1] - p[1]) ** 2 + (L[k + 2] - p[2]) ** 2)
+      e = (L[k + 3] < 0 ? -L[k + 3] : L[k + 3] * sim.dark) / (90 + (L[k] - p[0]) ** 2 + (L[k + 1] - p[1]) ** 2 + (L[k + 2] - p[2]) ** 2)
     for (let c = 0; c < 3; c++) out[c] += (L[(2 * n + i) * 4 + c] * e) / 16
   }
   return out
@@ -159,11 +160,13 @@ const shelve = () => {
 }
 function renew() {
   shelve()
-  D.night.park()
+  D.night.park({ clock: dash.begins })
 }
 // The tape stays in the camera. Whoever comes back tomorrow finds it, and the road, where they left them.
 const leave = () => {
-  if (others || demo?.on || !D || (!D.night.driving && D.night.state !== 'held')) return
+  if (others || demo?.on || !D) return
+  book.keep()
+  if (!D.night.driving && D.night.state !== 'held') return
   if (D.sim.tape.m < 200) return
   store(LEFT, {
     tape: D.sim.tape.pack(),
@@ -179,21 +182,21 @@ const back = () => {
   const o = read(LEFT),
     { sim, net } = D
   // the same night again; and somebody's first one is a night on which it begins to rain
-  sim.weather.seed = Number.isFinite(o?.seed) ? o.seed : sim.weather.soon(Number.isFinite(o?.clock) ? Math.max(0, o.clock) : 0)
-  if (!o || !Number.isFinite(o.S) || !Number.isFinite(o.clock)) return {}
+  sim.weather.seed = Number.isFinite(o?.seed) ? o.seed : sim.weather.soon(Number.isFinite(o?.clock) ? o.clock : dash.begins)
+  if (!o || !Number.isFinite(o.S) || !Number.isFinite(o.clock)) return { clock: dash.begins }
   sim.lot.can = o.can ? 1 : 0 // cold by now
   sim.weather.late = Number.isFinite(o.late) ? o.late : 0
   try {
     sim.tape.unpack(o.tape)
   } catch {
     sim.tape.fresh()
-    return {}
+    return { clock: dash.begins }
   }
-  // It had got light, and the tape was full. Whoever comes back after that comes back for another night.
-  if (o.clock > MORNING) return (shelve(), {})
+  // The tape was full. Whoever comes back after that comes back for another one.
+  if (sim.tape.full) return (shelve(), { clock: dash.begins })
   const r = net.road(o.S),
     there = [...net.roads, net.circuit].includes(r) && o.S >= r.from && o.S < r.from + r.L
-  return { clock: Math.max(0, o.clock), ...(there ? { S: o.S } : {}) }
+  return { clock: o.clock, ...(there ? { S: o.S } : {}) }
 }
 
 // ---------------------------------------------------------------- where to go
@@ -205,9 +208,11 @@ const travel = (name) => {
     r = [...net.roads, net.circuit].find((r) => r.name === name),
     S = r.from + PLACES[name],
     now = garage ? night.from.clock : sim.t + sim.hour,
-    // out to the circuit it is the better part of an hour, and back again; but not so late that the night is over by then
-    far = (r === net.circuit) !== (net.road(garage ? night.from.S : sim.me.s) === net.circuit),
-    clock = now + (far ? Math.max(240, Math.min(55 * 60, MORNING - 25 * 60 - now)) : garage ? 0 : 240)
+    // out to the circuit it is the better part of an hour, to the mountains and the sea not quite as long, and back again
+    way = (q) => (q === net.circuit ? 55 : /hakone|shonan/.test(q.name) ? 40 : 0),
+    was = net.road(garage ? night.from.S : sim.me.s),
+    mins = way(r) === way(was) ? (garage ? 0 : 4) : way(r) + way(was),
+    clock = now + mins * 60
   night.from = { S, clock }
   if (garage) return dash.off()
   dash.stow(false)
@@ -246,7 +251,7 @@ const titles = () => {
   else if (n.state === 'garage') lines = [...(n.t < 4 ? big(t('deck.play') + ' ▶') : []), ...dash.words()]
   else if (n.state === 'start') lines = n.t > 1.4 ? hints() : []
   else if (n.state === 'wind') lines = [...big('▶▶'), ...hints()]
-  else if (n.state === 'held') lines = [...big(t('deck.pause') + ' ❚'), ...dash.words()]
+  else if (n.state === 'held') lines = [...big(n.goal ? (n.goal.way < 0 ? '◀◀' : '▶▶') : t('deck.pause') + ' ❚'), ...dash.words()]
   else if (D.sim.yard.quick > 0.1) lines = big('▶▶')
   else if (D.sim.yard.rest?.t > 2.4 && D.sim.yard.rest.t < 9 && !D.sim.yard.rest.start)
     lines = ['rest.go', 'rest.wind'].map((h) => ({ text: t('hint.' + (hands.last === 'touch' ? 'touch.' : '') + h) }))
@@ -297,6 +302,10 @@ function picture(now, el) {
       gone = D.night.step(dt)
       dash.step(dt)
       others?.step(dt)
+      // the car has come a little further, if it is yours and you drive it
+      const { sim, night } = D
+      if (!sim.stock && night.state === 'drive' && !sim.auto && !sim.yard.rest)
+        book.roll(Math.max(0, sim.me.v) * dt, sim.gas || 0, sim.weather.rain > 0.1)
     })
     acc -= T
     steps++
@@ -382,7 +391,15 @@ function loop(now) {
     tapes,
     renew,
     travel,
-    manual: (tall) => contents(hands.last, (a) => hands.label(a), t, tall),
+    manual: (tall) => contents(hands.last, (a) => hands.label(a), t, tall, book),
+    book,
+    // they are done with it
+    fit: (changes, shop) => {
+      book.fit(changes)
+      if (changes.jobs.includes('coffee')) D.sim.lot.can = 1
+      book.dress(D.sim)
+      D.sim.tape.mark('work', 0.8, { what: shop })
+    },
     words: fillPage,
     shiver: () => hands.rumble(0.7, 0.5, 160),
     start: key,
@@ -413,6 +430,9 @@ function loop(now) {
     },
   })
   dash.apply()
+  D.book = book
+  D.sim.tape.heard = (m) => !D.sim.stock && !D.sim.auto && book.moment(m) && D.sim.events.push('stamp')
+  D.sim.visited = (shop) => book.visit(shop, D.sim.t + D.sim.hour)
   demo = D.demo = new Attract(D, {
     others: () => !!others,
     changed: () => hands.clear(),
@@ -456,6 +476,8 @@ function loop(now) {
   } else if (q.has('play')) others = D.others = new Alone(D, q.get('play'))
   else if (q.has('hold') || q.has('road')) D.night.road()
   else D.night.park(back())
+  // (whoever is compared with others drives what they drive)
+  book.dress(D.sim, !!others)
   D.advance(1 / 60, (dt) => {
     D.night.step(dt)
     dash.step(dt)

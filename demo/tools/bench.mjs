@@ -1,6 +1,6 @@
 // How fast is it here? node tools/bench.mjs [exposures] [width x height] [part of a place's name]
-// Opens the built page's own code in Chrome, on the graphics card if it can be reached, and times one picture at a dozen places, from the
-// cheapest to the dearest. Then what the driving itself costs, without a picture. Run `npm run build` first, or `npm run bench`.
+// Opens the built page's own code in Chrome, on the graphics card if it can be reached, and times one picture at some twenty places, by
+// night and by day. Then what the driving itself costs, without a picture. Run `npm run build` first, or `npm run bench`.
 import { open, page } from './browser.mjs'
 import { load } from './sim.mjs'
 const [N = '16', size = '1920x1080', only = ''] = process.argv.slice(2),
@@ -10,12 +10,15 @@ const [N = '16', size = '1920x1080', only = ''] = process.argv.slice(2),
 // ---- the driving. A second of it is worked out over and over, for the car and everybody else on the road.
 {
   const { net, make } = await load()
-  for (const [name, from] of [
+  for (const [name, from, hour] of [
     ['the city, with its traffic', net.loop.from + 600],
     ['the parking area, with its people', net.park.from + net.park.lot.from + 60],
     ['the circuit', net.circuit.from + 600],
+    ['the street, with everybody on foot', net.street.from + net.street.city.cross - 60, 18],
+    ['the pass', net.roads.find((r) => r.name === 'hakone').from + 5000],
   ]) {
     const S = make()
+    if (hour) S.hour = hour * 3600 - 10031 - S.t
     S.jump(from)
     for (let i = 0; i < 600; i++) S.step(1 / 60)
     const t = performance.now()
@@ -46,6 +49,13 @@ const PLACES = {
   'the circuit, the hairpin': { r: 'circuit', s: 742 },
   'the circuit in the rain': { r: 'circuit', s: 742, rain: true },
   'the circuit, the long straight': { r: 'circuit', s: 1450 },
+  'Inner Loop at noon': { r: 'loop', s: 560, h: 12 },
+  'Shibuya, the big crossing': { r: 'street', s: 1514, h: 20 },
+  'Shibuya at noon': { r: 'street', s: 1514, h: 12 },
+  'the street, further down': { r: 'street', s: 1900, h: 22 },
+  'the pass at night': { r: 'hakone', s: 5200 },
+  'the pass at noon': { r: 'hakone', s: 5200, h: 12 },
+  'the coast at noon': { r: 'shonan', s: 900, h: 12 },
 }
 const { browser, page: p, errors, card } = await open(page('test.html'), { width, height })
 console.log(`\n${card}, ${width} x ${height}, ${N} exposures`)
@@ -53,7 +63,7 @@ await p.evaluate((n) => window.go({ N: n }), +N)
 const all = []
 for (const [name, at] of Object.entries(PLACES)) {
   if (!name.includes(only)) continue
-  const ms = await p.evaluate(async ({ r, s, rain }) => {
+  const ms = await p.evaluate(async ({ r, s, rain, h = 3 }) => {
     const D = window.D,
       { sim: S, net } = D,
       road = [...net.roads, net.circuit].find((q) => q.name === r),
@@ -61,6 +71,7 @@ for (const [name, at] of Object.entries(PLACES)) {
       T = 1 / 60
     S.weather.mode = rain ? 'rain' : 'dry'
     D.night.road({ S: road.from + s, clock: 0 })
+    if (h !== 3) D.night.clock(h * 3600)
     S.weather.settle(0)
     const one = async () => {
       const t = performance.now()

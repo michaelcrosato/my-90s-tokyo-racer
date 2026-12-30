@@ -1,6 +1,6 @@
 import { FOLK, HAS } from './ways.js'
 import { Stop, people, LOT_ROW } from './stop.js'
-import { way_out, HALF, WIDE, STEP } from './turns.js'
+import { STEP } from './turns.js'
 
 // Who is at the parking area tonight, and what goes on there. You stay in your car: you pull in, and after a moment the engine is off and
 // the window down. Somebody brings a coffee, a friend backs into a bay, engines are looked at, and sooner or later a patrol car rolls
@@ -132,6 +132,7 @@ export class Lot extends Stop {
       r = net.park
     super(sim, r, r.lot.from)
     this.long = r.lot.to - r.lot.from
+    this.lanes = [-1.9, 2.4]
     this.mid = net.pos(this.from + 115, 0, 0)
     this.can = 0 // is there a can on your dashboard?
     this.nights = 0
@@ -239,6 +240,12 @@ export class Lot extends Stop {
     return me.d < -5.2 && Math.abs(me.psi) < 0.35 && at > 56 && at < 180
   }
 
+  // everybody here whom nobody has parked for good
+  get movers() {
+    const { me, friend } = this.sim
+    return [me, friend, ...this.cars.filter((o) => o.way || o.parked === 'aisle')]
+  }
+
   // ---------------------------------------------------------------- your own car
   // Nobody at the wheel: over to the kerb and stop there, and later out again. Says where to steer, how fast, and how far it is to go.
   aim(me) {
@@ -256,128 +263,14 @@ export class Lot extends Stop {
     return { d: -1.72 - 4.73 * sm(this.stop - 52, this.stop - 14, at), v: Math.min(v, Math.sqrt(2 * 0.9 * Math.max(0, far))), far }
   }
 
-  // Left alone all askew when it is time to go, or stuck, it gets out of there as anybody would. From the lane on it knows the way.
-  leads(dt) {
-    const { me, drive: D, auto, friend, net } = this.sim
-    if (me.way && (!auto || me.idle > 8)) {
-      // somebody has woken up; or there is no getting through, and it has to think again
-      me.way = null
-      D.u = me.v
-      return false
-    }
-    if (!me.way) {
-      this.halt = auto && this.near && !this.rest && Math.abs(D.u) < 0.3 ? (this.halt || 0) + dt : 0
-      const first = this.leaving && auto && !this.off
-      if (first) this.off = true
-      if (!(first && (Math.abs(me.psi) > 0.12 || me.d > 2.8)) && this.halt < 3) return false
-      this.halt = 0
-      const legs = way_out(
-        [this.at(me), me.d, me.psi],
-        (at) => net.walls(this.road, at + this.road.lot.from),
-        [friend, ...this.cars.filter((o) => o.way || o.parked === 'aisle')]
-          .filter((o) => !o.off && !o.out && Math.abs(o.v) < 0.3 && this.on(o, 40))
-          .map((o) => [this.at(o), o.d, o.psi || 0, HALF[o.type] + 0.2, WIDE[o.type] + 0.2]),
-        [-1.9, 2.4],
-      )
-      if (!legs?.length) return false
-      this.send(
-        me,
-        legs.map((o, i) => ({ ...o, top: o.back ? 1.6 : 2.6, wait: 0.5, out: !i && me.d > 2.8 })), // out of a bay only if nobody comes
-        () => {
-          this.sim.line = { d: me.d, v: 0, lane: -1.72 }
-          me.lane = -1.72
-          me.psi = turn(me.psi)
-        },
-      )
-      me.go = me.idle = 0
-    }
-    const leg = me.way[0],
-      i = Math.min(leg.P.length - 2, Math.floor(me.along / STEP)),
-      wheel = D.wheel
-    this.move(me, dt)
-    me.idle = me.go < 0.05 && me.pause <= 0 ? me.idle + dt : 0
-    D.roll_at(Math.abs(me.v))
-    // and the steering wheel turns with it
-    D.wheel = ease(wheel, ((leg.P[i + 1][2] - leg.P[i][2]) / STEP) * (leg.back ? -2.5 : 2.5), 5, dt)
-    return true
-  }
-
   // ---------------------------------------------------------------- cars that move
-  // legs: [{ P, back, top, roll }]: a way, whether it goes backwards, how fast at most, and whether it rolls on into the next one
-  send(c, legs, then = null) {
-    Object.assign(c, { way: legs, along: 0, then, off: false, stuck: 0, pause: 0, lamp: 1, revs: 900 })
-  }
   // before it leaves its bay: does anybody come down the aisle?
   coming(at, c) {
-    const { me, friend } = this.sim
-    return [me, friend, ...this.cars.filter((o) => o.way || o.parked === 'aisle')].some((o) => {
+    return this.movers.some((o) => {
       if (o === c || o.off || o.d > 5.5 || o.d < -4) return false
       const a = this.at(o) - at
       return a > -16 && a < 9 && (Math.abs(o.v) > 0.4 || a > -3)
     })
-  }
-  // is there something on the next metres of its way?
-  blocked(c, leg) {
-    const { me, friend } = this.sim,
-      others = [me, friend, ...this.cars.filter((o) => o.way || o.parked === 'aisle')]
-    for (let far = 2.4; far < 7.5; far += 1.2) {
-      const p = leg.P[Math.round((c.along + far) / STEP)]
-      if (!p) return false
-      for (const o of others) {
-        if (o === c || o.off || !this.on(o, 30)) continue
-        const a = p[0] - this.at(o),
-          b = p[1] - o.d,
-          psi = o.psi || 0,
-          along = a * Math.cos(psi) + b * Math.sin(psi),
-          across = -a * Math.sin(psi) + b * Math.cos(psi)
-        if (Math.abs(along) < 3.3 && Math.abs(across) < 1.95) return true
-      }
-    }
-    return false
-  }
-  move(c, dt) {
-    const { sim } = this
-    if (c.pause > 0) {
-      c.pause -= dt
-      c.v = c.go = 0
-      return
-    }
-    const leg = c.way[0],
-      left = (leg.P.length - 1) * STEP - c.along,
-      stop = this.blocked(c, leg) || (leg.out && c.along < 0.6 && this.coming(this.at(c), c))
-    let to = leg.roll ? leg.top : Math.min(leg.top, Math.sqrt(2 * 1.1 * Math.max(0, left)) + 0.12)
-    if (stop) to = 0
-    // whoever stands in the way hears about it
-    c.stuck = stop && c.go < 0.2 ? c.stuck + dt : 0
-    if (c.stuck > 5) {
-      c.stuck = -9
-      sim.events.push('horn')
-    }
-    const was = c.go
-    c.go += clamp(to - c.go, -4.5 * dt, (leg.pull || 1.5) * dt)
-    c.along += c.go * dt
-    const i = Math.min(leg.P.length - 1.001, c.along / STEP),
-      a = leg.P[Math.floor(i)],
-      b = leg.P[Math.ceil(i)],
-      w = i - Math.floor(i)
-    c.s = this.from + a[0] + (b[0] - a[0]) * w
-    c.d = a[1] + (b[1] - a[1]) * w
-    c.psi = a[2] + (b[2] - a[2]) * w
-    c.v = leg.back ? -c.go : c.go
-    c.brake = ease(c.brake, c.go < was - 0.4 * dt || (c.go < 0.1 && !c.pause) ? 1 : 0, 9, dt)
-    c.revs = ease(c.revs || 0, 900 + 420 * c.go, 5, dt)
-    // backing in with all its indicators going: that is how it is done
-    c.flash = leg.back
-    if (left > 0.04 && c.along < (leg.P.length - 1) * STEP) return
-    c.way.shift()
-    c.along = 0
-    c.pause = c.way[0]?.wait || 0
-    if (c.way.length) return
-    c.way = null
-    c.go = c.v = 0
-    c.flash = false
-    c.brake = 0
-    c.then?.()
   }
   // where on the way down one can turn up without standing in somebody else
   ramp() {

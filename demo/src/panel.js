@@ -4,8 +4,9 @@ import { M, range, loft, box, block, ball, tube, pipe, turned, quad } from './sh
 
 // The middle of the dashboard: a radio, a cassette slot, three dials from the heater and a row of switches. There is no menu in
 // this game, so these are its settings. What a thing does is what it would do in a car of the time, as far as that goes: the radio
-// is the music, and on its other knob you tune in a language. The clock has a weather glass on one side, which here says what the
-// weather is to be, and the wipers on the other. All of it is drawn once on one sheet, lit from behind.
+// is the music, and on its other knob you tune in a language. The clock is put right with its two little buttons, and then it is that late:
+// the light outside goes by it. On one side of it is a weather glass, which here says what the weather is to be, and on the other the
+// wipers. At the very bottom is a dial for how quick the steering is. All of it is drawn once on one sheet, lit from behind.
 //
 // A place on the panel is u, metres to the right of its middle, and v, metres down from its upper edge. It leans back a little.
 const O = [0, 0.868, -0.41],
@@ -33,6 +34,8 @@ export const TRAY = {
   map: { p: [-0.189, 0.849, -0.404], n: [0.09, 0.46, 0.883], size: [0.1, 0.195, 0.013] },
   // (the card of the tape comes out of the slot with it, folded, lying on it)
   card: { p: at(0.03, 0.13, -0.03), n: D.map((v) => -v), size: [0.075, 0.053, 0.001] },
+  // (and an order sheet comes in through the window, from whoever stands there: city.js)
+  order: { p: [0.72, 1.02, -0.2], n: [-0.62, 0.42, 0.66], size: [0.3, 0.2125, 0.004] },
 }
 // The slot the tape is in: a place on the line it comes out along, and which way its long side, the upper edge of its label and the
 // label look while it is in there.
@@ -51,29 +54,40 @@ export const THINGS = {
   full: { u: 0.0855, v: 0.284, r: 0.026 },
   gears: { p: [0.004, 0.66, -0.21], r: 0.06, zoom: 46, lean: [0, 0.02, 0.09] },
   book: { p: TRAY.book.p, r: 0.085, zoom: 40, lean: [-0.08, -0.02, 0.02] },
-  // high up, so the hand has to come from further below, or it would hide them
-  sky: { u: -0.082, v: 0.031, r: 0.026, turn: 58, steps: 3, from: [0.1, -0.17, 0.1], lean: [-0.03, -0.02, 0.05] },
-  wipe: { u: 0.082, v: 0.031, r: 0.026, turn: 62, steps: 4, from: [0.08, -0.17, 0.1], lean: [-0.03, -0.02, 0.05] },
+  sky: { u: -0.082, v: 0.031, r: 0.026, turn: 58, steps: 3, lean: [-0.03, -0.02, 0.05] },
+  wipe: { u: 0.082, v: 0.031, r: 0.026, turn: 62, steps: 4, lean: [-0.03, -0.02, 0.05] },
   map: { p: TRAY.map.p, r: 0.085, zoom: 44, lean: [-0.05, -0.02, 0.03] },
+  clock: { u: 0, v: 0.028, r: 0.036, from: [0.1, -0.17, 0.1], lean: [0, -0.02, 0.05] },
+  steer: { u: -0.0655, v: 0.342, r: 0.034, turn: 60, steps: 5, zoom: 36, lean: [-0.03, 0.02, 0.09] },
 }
 export const NAMES = Object.keys(THINGS),
   LIGHTS = NAMES.length + 1 // one for each, and the first for everything else
 for (const t of Object.values(THINGS)) {
-  // where finger and thumb take it
-  t.hold = t.p ? null : at(t.u + 0.005, t.v + 0.007, t.turn === undefined ? 0.008 : 0.013)
+  // where finger and thumb take it, or where one finger presses it
+  t.hold = t.p ? null : t.turn === undefined ? at(t.u + 0.005, t.v + 0.007, 0.008) : at(t.u, t.v, 0.011)
   t.p ||= at(t.u, t.v)
   t.zoom ||= t.v < 0.17 ? 31 : 34
   t.lean ||= [0.02, -0.1, 0.05]
 }
+// and how thick it is there
+for (const [wide, ...names] of [
+  [0.025, 'music', 'lang', 'steer'],
+  [0.0216, 'sky', 'wipe'],
+  [0.037, 'cam', 'sound', 'shake'],
+  [0.008, 'key'],
+])
+  for (const n of names) THINGS[n].wide = wide
+THINGS.clock.hold = at(0.0425, 0.0275, 0.008) // on its buttons
 THINGS.key.hold = [KEY[0], KEY[1], KEY[2] + 0.03]
 THINGS.gears.hold = [0.004, 0.712, -0.214]
 THINGS.gears.from = [0.1, 0.06, 0.13]
-THINGS.key.from = [0.1, -0.08, 0.16]
-// one takes them by the edge
+THINGS.key.from = [-0.055, -0.07, 0.16] // round the left side of the wheel
+// one lays a finger on them, on the right and low down, where there is nothing to read
 for (const n of ['book', 'map']) {
-  const { p, size } = TRAY[n]
-  THINGS[n].from = [0.17, -0.07, 0.13]
-  THINGS[n].hold = [p[0] + size[0] / 2, p[1] - 0.02, p[2] + 0.016]
+  const { p, n: out, size } = TRAY[n],
+    l = Math.hypot(out[1], out[2]),
+    up = [0, out[2] / l, -out[1] / l]
+  THINGS[n].hold = p.map((v, i) => v + (i ? 0 : size[0] * 0.24) - up[i] * size[1] * 0.3 + out[i] * (size[2] / 2 + 0.002))
 }
 const light = (name) => NAMES.indexOf(name) + 1 // 0 is the light behind everything else
 
@@ -96,6 +110,7 @@ export function console_(g) {
     [0.12, 0.162],
     [0.172, 0.258],
     [0.264, 0.304],
+    [0.312, 0.374],
   ]) {
     const e = 0.112,
       ring = (o, w) => [at(-e - o, v0 - o, w), at(e + o, v0 - o, w), at(e + o, v1 + o, w), at(-e - o, v1 + o, w), at(-e - o, v0 - o, w)]
@@ -105,12 +120,34 @@ export function console_(g) {
   face(-0.112, 0.052, 0.112, 0.112, 0, 0.0007)
   face(-0.112, 0.12, 0.112, 0.162, 0, 0.0007)
   face(-0.112, 0.172, 0.112, 0.258, 0, 0.0007)
+  face(-0.112, 0.312, 0.112, 0.374, 0, 0.0007)
   // what belongs to one thing hangs on a light of its own
-  for (const n of ['music', 'lang', 'cam', 'sound', 'shake']) {
+  for (const n of ['music', 'lang', 'cam', 'sound', 'shake', 'steer']) {
     const t = THINGS[n],
-      e = t.v < 0.17 ? 0.0285 : 0.036
-    face(t.u - e, t.v - e, t.u + e, t.v + (t.v < 0.17 ? 0.0285 : 0.042), light(n), 0.0012)
+      e = t.v < 0.17 ? 0.0285 : n === 'steer' ? 0.03 : 0.036
+    face(t.u - e, t.v - e, t.u + (n === 'steer' ? 0.062 : e), t.v + (t.v < 0.17 ? 0.0285 : n === 'steer' ? 0.03 : 0.042), light(n), 0.0012)
   }
+  // the lighter, and the lid of the ashtray, which nobody in this car opens
+  turned(
+    g,
+    [
+      [0.0125, 0],
+      [0.0125, 0.003],
+      [0.0108, 0.0042],
+      [0.0092, 0.0036],
+      [0.0088, 0.0095],
+      [0.0005, 0.0102],
+    ].map(([r, z]) => [r, z]),
+    at(0.0265, 0.343),
+    59,
+    {
+      n: 20,
+      along: 'z',
+      col: [0.02, 0.02, 0.021],
+    },
+  )
+  quad(g, at(0.052, 0.366, 0.0022), at(0.106, 0.366, 0.0022), at(0.106, 0.321, 0.0034), at(0.052, 0.321, 0.0034), 53)
+
   for (const n of ['sky', 'wipe']) {
     const { u, v } = THINGS[n]
     face(u - 0.0285, v - 0.0235, u + 0.0285, v + 0.0195, light(n), 0.0012)
@@ -166,7 +203,8 @@ export function console_(g) {
   box(g, -0.41, -0.131, 0.75, 0.78, -0.43, -0.355, 54, trim)
 }
 
-const CAN = [-0.255, 0.9265, -0.655]
+const CAN = [-0.255, 0.9265, -0.655],
+  CHARM = [-0.222, 1.258, -0.405] // where it hangs from: the upper edge of the windscreen
 
 // ---------------------------------------------------------------- what moves
 // one heap of triangles; each part knows which corners are its own and what it turns round
@@ -225,6 +263,29 @@ export function moving() {
   knob('sky', 0.0108, 0.012, 12)
   knob('wipe', 0.0108, 0.012, 12)
   for (const n of ['cam', 'sound', 'shake']) knob(n, 0.0185, 0.017, 12)
+  knob('steer', 0.0155, 0.015, 12)
+  // the two buttons that put the clock right
+  part('clock', at(0.0425, 0.028), () => {
+    for (const v of [0.0212, 0.0348]) {
+      const u = 0.0425,
+        E = (e, w) => [
+          at(u - 0.0058 + e, v - 0.0048 + e, w),
+          at(u + 0.0058 - e, v - 0.0048 + e, w),
+          at(u + 0.0058 - e, v + 0.0048 - e, w),
+          at(u - 0.0058 + e, v + 0.0048 - e, w),
+          at(u - 0.0058 + e, v - 0.0048 + e, w),
+        ]
+      loft(g, [E(0, 0.0004), E(0, 0.0034), E(0.0008, 0.0042)], 59, { wrap: true, col: [0.013, 0.013, 0.014] })
+      g.quad(
+        ...[3, 2, 1, 0].map((i) => E(0.0008, 0.0042)[i]),
+        under(u - 0.005, v - 0.004, u + 0.005, v + 0.004),
+        [FACE, 0, 1.2, light('clock')],
+        [1, 1, 1],
+        1,
+        N,
+      )
+    }
+  })
   // switches that rock: lit symbol, dark cap
   for (const n of ['help', 'buzz', 'view', 'full']) {
     const { u, v } = THINGS[n]
@@ -293,6 +354,42 @@ export function moving() {
       [0.0028, 0.0041, 0.057, 0.065],
     ])
       quad(g, face(u1, v0), face(u0, v0), face(u0, v1), face(u1, v1), 59, { col: [0.075, 0.03, 0.012] })
+  })
+  // A charm from a shrine, for whoever has asked for one (can.js): a small bag of red brocade on a string, off to the left, where it hides nothing
+  part('charm', CHARM, () => {
+    const [x, y, z] = CHARM,
+      gold = { col: [0.52, 0.36, 0.09] },
+      low = y - 0.058
+    for (const s of [-1, 1])
+      tube(g, [x + s * 0.0006, y, z], [x + s * 0.0042, low + 0.006, z], 0.0008, 0.0008, 59, { n: 5, col: [0.62, 0.58, 0.46] })
+    block(g, [x, low + 0.004, z], [0.0066, 0.0038, 0.0036], 0.003, 59, { e: 2, ...gold })
+    block(g, [x, low - 0.0265, z], [0.0172, 0.0262, 0.0044], 0.0042, 59, { col: [0.37, 0.016, 0.02] })
+    // what is woven into it: a panel, and a pattern of small squares
+    quad(
+      g,
+      [x - 0.0052, low - 0.046, z + 0.0047],
+      [x + 0.0052, low - 0.046, z + 0.0047],
+      [x + 0.0052, low - 0.01, z + 0.0047],
+      [x - 0.0052, low - 0.01, z + 0.0047],
+      59,
+      gold,
+    )
+    quad(
+      g,
+      [x - 0.0034, low - 0.043, z + 0.005],
+      [x + 0.0034, low - 0.043, z + 0.005],
+      [x + 0.0034, low - 0.013, z + 0.005],
+      [x - 0.0034, low - 0.013, z + 0.005],
+      59,
+      { col: [0.6, 0.57, 0.48] },
+    )
+    for (let i = 0; i < 5; i++)
+      for (const s of [-1, 1]) {
+        const a = x + s * 0.0112,
+          b = low - 0.0105 - i * 0.0082,
+          e = 0.0021
+        quad(g, [a, b - e, z + 0.0047], [a + e, b, z + 0.0047], [a, b + e, z + 0.0047], [a - e, b, z + 0.0047], 59, gold)
+      }
   })
   // the key: a flat black head, and a tag on a ring that says which button turns it
   const [kx, ky, kz] = KEY
@@ -527,6 +624,32 @@ const icons = {
     g.lineTo(-0.34, -0.3)
     g.stroke()
   },
+  // a steering wheel with three spokes, and the way it is turned
+  wheel: (g) => {
+    g.beginPath()
+    g.arc(0, 0, 0.62, 0, 7)
+    g.stroke()
+    g.beginPath()
+    g.arc(0, 0, 0.17, 0, 7)
+    g.fill()
+    for (const a of [0.12, Math.PI - 0.12, Math.PI / 2]) {
+      g.beginPath()
+      g.moveTo(Math.cos(a) * 0.16, Math.sin(a) * 0.16)
+      g.lineTo(Math.cos(a) * 0.6, Math.sin(a) * 0.6)
+      g.stroke()
+    }
+    for (const s of [-1, 1]) {
+      g.beginPath()
+      g.arc(0, 0, 0.96, -Math.PI / 2 + s * 0.3, -Math.PI / 2 + s * 0.95, s < 0)
+      g.stroke()
+      const a = -Math.PI / 2 + s * 1.02
+      g.beginPath()
+      g.moveTo(Math.cos(a) * 0.76, Math.sin(a) * 0.76)
+      g.lineTo(Math.cos(a) * 1.16, Math.sin(a) * 1.16)
+      g.lineTo(Math.cos(a + s * 0.24) * 0.96, Math.sin(a + s * 0.24) * 0.96)
+      g.fill()
+    }
+  },
   eject: (g) => {
     g.beginPath()
     g.moveTo(0, -0.62)
@@ -621,6 +744,23 @@ export class Panel {
       g.arc(X(T.shake.u + Math.sin(a) * 0.0265), Y(T.shake.v - Math.cos(a) * 0.0265), 3 + i * 2.6, 0, 7)
       g.fill()
     }
+    // how quick the steering is: marks that get longer
+    for (let i = 0; i < 5; i++) {
+      const a = ((-60 + 30 * i) * Math.PI) / 180,
+        r = [0.0205, 0.0222 + i * 0.0011]
+      g.strokeStyle = AMBER
+      g.lineWidth = 4 + i * 1.1
+      g.beginPath()
+      g.moveTo(X(T.steer.u + Math.sin(a) * r[0]), Y(T.steer.v - Math.cos(a) * r[0]))
+      g.lineTo(X(T.steer.u + Math.sin(a) * r[1]), Y(T.steer.v - Math.cos(a) * r[1]))
+      g.stroke()
+    }
+    icon('wheel', T.steer.u + 0.046, T.steer.v, 0.0165)
+    // hours and minutes
+    g.fillStyle = AMBER
+    g.font = `700 25px ${SANS}`
+    g.fillText('H', X(0.0425), Y(0.0214))
+    g.fillText('M', X(0.0425), Y(0.035))
     icon('sound', T.sound.u, T.sound.v + 0.0305, 0.0105)
     icon('hand', T.shake.u, T.shake.v + 0.0305, 0.0125)
     icon('note', T.music.u - 0.0195, T.music.v + 0.0165, 0.0075)
@@ -768,6 +908,11 @@ export class Panel {
       name,
       N.map((v) => -v * a),
     )
+  }
+  // the lever stands in its gate, and in third, fourth or reverse while you change gear yourself; g is null if the gearbox does it
+  gear(g) {
+    const w = g === null ? [0, 0, 0.12] : [g < 0 ? 0.16 : g % 2 ? -0.13 : 0.13, 0, -0.1 - (g < 3 ? -0.05 : g < 5 ? 0 : 0.06)]
+    this.put('gears', w, undefined, 18)
   }
   rock(name, on) {
     this.put(name, [on ? 0.14 : -0.14, 0, 0], undefined, 22)
