@@ -129,6 +129,7 @@ Commit `night-tape.html` together with the source it was built from.
 |---|---|
 | `demo/src/` | the source, on three.js. The folder is called `demo` because that is what it once was |
 | `demo/src/lines.json`, `translations/` | every word players read, and the nine translations |
+| `demo/src/gecam/`, `sounds/` | the heart of the sound, from my-gecam, and the recordings with who made them |
 | `demo/night-tape.html` | the built page. `npm run build` writes it; never edit it |
 | `demo/tools/` | take pictures, films and sound recordings of it. Each file starts with how to use it |
 | `demo/NOTES.md` | how a picture is made, what mattered most, and the traps. Read it before changing the look |
@@ -143,9 +144,14 @@ Commit `night-tape.html` together with the source it was built from.
 - **The parking area** costs less than the long tunnel does, measured in software: 650 to 780 ms for a picture that takes 670 to 720 on the loop and 850 in the tunnel. Everywhere else a picture costs what it did, and is the same to the dot, but for a few dozen of them.
 - **The circuit** costs less than the city, except along the pits, which cost about as much as the loop: 290 to 440 ms in software for a picture of its bends and straights, 595 to 630 along the boxes, 650 on the loop and 870 in the long tunnel.
 - **The road map, the booklet and the card of the tape** cost the road nothing: on it not a dot has changed. While one is open the night stands still.
-- **Not tried yet:** the road map, the booklet and the tape in the driver's hand on anything but software; the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. Nobody has said how it sounds through speakers. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
+- **Not tried yet:** the road map, the booklet and the tape in the driver's hand on anything but software; the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. The steering was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
+- **The sound** is new since 2026-12-30: engines, tyres and tunnels as in my-gecam, and recordings for a crash or the rain. It was measured and compared with my-gecam's, but nobody has listened to it yet, on speakers or on a phone.
 - **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: full daylight, and shadows.
 
 ## Whose work is inside
 
-[three.js](https://threejs.org) (MIT), and a subset of Noto Sans JP for the signs (SIL Open Font License 1.1, [demo/src/OFL.txt](demo/src/OFL.txt)). For sessions, [52in1's client](https://52in1.com/lib/hub/session.js) is in it unchanged (MIT, [demo/src/aihub/LICENSE.txt](demo/src/aihub/LICENSE.txt)). All three notices travel inside the built page, and `lang.js` follows the example in its language guide. Everything else was made for this project.
+[three.js](https://threejs.org) (MIT), and a subset of Noto Sans JP for the signs (SIL Open Font License 1.1, [demo/src/OFL.txt](demo/src/OFL.txt)). For sessions, [52in1's client](https://52in1.com/lib/hub/session.js) is in it unchanged (MIT, [demo/src/aihub/LICENSE.txt](demo/src/aihub/LICENSE.txt)). `lang.js` follows the example in its language guide.
+
+The engines, the tyres and the recorders you hear are computed by the sound core of gecam (Apache License 2.0, [demo/src/gecam/LICENSE.txt](demo/src/gecam/LICENSE.txt)), with small changes that each file names. The recordings come from its library, and most of them are in the public domain (CC0). Three are not, and may be used if their authors are named ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)): the [scraping metal](https://freesound.org/s/121677/) by Halleck, the [car horn](https://freesound.org/s/431396/) by mariadrrs and the [gear lever](https://freesound.org/s/174853/) by jakobthiesen, each of them cut. [sounds.json](demo/src/sounds/sounds.json) names everybody.
+
+All of these notices travel inside the built page. Everything else was made for this project.

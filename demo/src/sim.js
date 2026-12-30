@@ -1220,6 +1220,7 @@ export class Sim {
   }
   bang(k, what) {
     if (this.t - (this.lastBang || -9) > 0.12) {
+      this.struck = { hard: k, what } // (what it sounds like depends on it)
       this.events.push(what === 'car' ? 'crash' : 'scrape')
       this.lastBang = this.t
     }
