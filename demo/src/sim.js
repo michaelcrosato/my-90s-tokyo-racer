@@ -1204,7 +1204,7 @@ export class Sim {
     this.gear = D.gear
     this.gas = D.gas
     if (this.yard.rest) this.rpm = this.yard.rest.rpm || 0
-    this.steer = clamp(D.wheel * 15, -2.6, 2.6)
+    this.steer = D.wheel * 15
     this.slip = Math.max(...D.on.map((t) => t.slip))
     const [ax, ay] = D.felt
     this.acc = ease(this.acc || 0, ax, 9, dt)

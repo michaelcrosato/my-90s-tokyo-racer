@@ -52,9 +52,8 @@ export const THINGS = {
   full: { u: 0.0855, v: 0.284, r: 0.026 },
   gears: { p: [0.004, 0.66, -0.21], r: 0.06, zoom: 46, lean: [0, 0.02, 0.09] },
   book: { p: TRAY.book.p, r: 0.085, zoom: 40, lean: [-0.08, -0.02, 0.02] },
-  // high up, so the hand has to come from further below, or it would hide them
-  sky: { u: -0.082, v: 0.031, r: 0.026, turn: 58, steps: 3, from: [0.1, -0.17, 0.1], lean: [-0.03, -0.02, 0.05] },
-  wipe: { u: 0.082, v: 0.031, r: 0.026, turn: 62, steps: 4, from: [0.08, -0.17, 0.1], lean: [-0.03, -0.02, 0.05] },
+  sky: { u: -0.082, v: 0.031, r: 0.026, turn: 58, steps: 3, lean: [-0.03, -0.02, 0.05] },
+  wipe: { u: 0.082, v: 0.031, r: 0.026, turn: 62, steps: 4, lean: [-0.03, -0.02, 0.05] },
   map: { p: TRAY.map.p, r: 0.085, zoom: 44, lean: [-0.05, -0.02, 0.03] },
   clock: { u: 0, v: 0.028, r: 0.036, from: [0.1, -0.17, 0.1], lean: [0, -0.02, 0.05] },
   steer: { u: -0.0655, v: 0.342, r: 0.034, turn: 60, steps: 5, zoom: 36, lean: [-0.03, 0.02, 0.09] },
@@ -62,22 +61,31 @@ export const THINGS = {
 export const NAMES = Object.keys(THINGS),
   LIGHTS = NAMES.length + 1 // one for each, and the first for everything else
 for (const t of Object.values(THINGS)) {
-  // where finger and thumb take it
-  t.hold = t.p ? null : at(t.u + 0.005, t.v + 0.007, t.turn === undefined ? 0.008 : 0.013)
+  // where finger and thumb take it, or where one finger presses it
+  t.hold = t.p ? null : t.turn === undefined ? at(t.u + 0.005, t.v + 0.007, 0.008) : at(t.u, t.v, 0.011)
   t.p ||= at(t.u, t.v)
   t.zoom ||= t.v < 0.17 ? 31 : 34
   t.lean ||= [0.02, -0.1, 0.05]
 }
+// and how thick it is there
+for (const [wide, ...names] of [
+  [0.025, 'music', 'lang', 'steer'],
+  [0.0216, 'sky', 'wipe'],
+  [0.037, 'cam', 'sound', 'shake'],
+  [0.008, 'key'],
+])
+  for (const n of names) THINGS[n].wide = wide
 THINGS.clock.hold = at(0.0425, 0.0275, 0.008) // on its buttons
 THINGS.key.hold = [KEY[0], KEY[1], KEY[2] + 0.03]
 THINGS.gears.hold = [0.004, 0.712, -0.214]
 THINGS.gears.from = [0.1, 0.06, 0.13]
-THINGS.key.from = [0.1, -0.08, 0.16]
-// one takes them by the edge
+THINGS.key.from = [-0.055, -0.07, 0.16] // round the left side of the wheel
+// one lays a finger on them, on the right and low down, where there is nothing to read
 for (const n of ['book', 'map']) {
-  const { p, size } = TRAY[n]
-  THINGS[n].from = [0.17, -0.07, 0.13]
-  THINGS[n].hold = [p[0] + size[0] / 2, p[1] - 0.02, p[2] + 0.016]
+  const { p, n: out, size } = TRAY[n],
+    l = Math.hypot(out[1], out[2]),
+    up = [0, out[2] / l, -out[1] / l]
+  THINGS[n].hold = p.map((v, i) => v + (i ? 0 : size[0] * 0.24) - up[i] * size[1] * 0.3 + out[i] * (size[2] / 2 + 0.002))
 }
 const light = (name) => NAMES.indexOf(name) + 1 // 0 is the light behind everything else
 
@@ -861,6 +869,11 @@ export class Panel {
       name,
       N.map((v) => -v * a),
     )
+  }
+  // the lever stands in its gate, and in third, fourth or reverse while you change gear yourself; g is null if the gearbox does it
+  gear(g) {
+    const w = g === null ? [0, 0, 0.12] : [g < 0 ? 0.16 : g % 2 ? -0.13 : 0.13, 0, -0.1 - (g < 3 ? -0.05 : g < 5 ? 0 : 0.06)]
+    this.put('gears', w, undefined, 18)
   }
   rock(name, on) {
     this.put(name, [on ? 0.14 : -0.14, 0, 0], undefined, 22)

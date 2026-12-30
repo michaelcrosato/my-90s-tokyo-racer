@@ -14,6 +14,7 @@ import {
   vec3,
   vec4,
   float,
+  int,
   instanceIndex,
   screenCoordinate,
 } from 'three/tsl'
@@ -21,6 +22,7 @@ import { ROWS, GHOSTS } from './sim.js'
 import { PANE, BLADES } from './weather.js'
 import { FOLK_ROW } from './ways.js'
 import { LIGHTS } from './panel.js'
+import { BEND, LIMB, STUFF, SLOPES, LIMBS } from './limbs.js'
 import { uvOf } from './atlas.js'
 import { WIDE as SKY_W, HIGH as SKY_H } from './sky.js'
 import { SUN_FAR } from './sun.js'
@@ -512,7 +514,7 @@ const FOLK = /* wgsl */ `
     case 46: { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); if (t.r < 0.3) { discard; return vec4f(0.0); } alb = t.rgb * tint; rough = 0.8; ret = 0.004; break; }
     case 49: { // something in their hands that glows; and an umbrella of clear plastic, which some of the exposures see through
       if (dat.z < 0.0) { let edge = 1.0 - abs(dot(N, V)); if (pick < 0.80 - 0.45 * edge * edge) { discard; return vec4f(0.0); } alb = tint * 0.5; rough = 0.2; f0 = 0.05; } else { emi = tint * dat.z; alb = vec3f(0.05); } break; }`
-const surfaceFn = (cases, shade = '', more = []) =>
+const surfaceFn = (cases, shade = '', more = [], first = '') =>
   wgslFn(
     /* wgsl */ `
 fn surface(P: vec3f, Nin: vec3f, uv: vec2f, dat: vec4f, tint: vec3f, loc: vec3f, ext: vec4f, cam: vec3f,
@@ -531,7 +533,7 @@ fn surface(P: vec3f, Nin: vec3f, uv: vec2f, dat: vec4f, tint: vec3f, loc: vec3f,
   // night, and leaf how much of the light comes through it
   var skin = vec3f(-1.0); var lift = 1.0; var leaf = 0.0;
   let pick = eye.x + (fract(f32(i32(at.x) & 3) * 0.7548 + f32(i32(at.y) & 3) * 0.5698 + time * 7.31) - 0.5) * 0.3 * eye.y;     // which share of the exposures this one belongs to
-
+${first}
   if (m >= 30 && m < 50 && ext.w > 1.5 && pick < 0.52) { discard; return vec4f(0.0); }     // a car from another tape: only half of the exposures have seen it
   switch (m) {
 ${cases}
@@ -691,6 +693,7 @@ const mobRow = wgslFn(
 const brolly = wgslFn(
   /* wgsl */ `fn brolly(k: f32) -> vec3f { return select(select(select(vec3f(0.80, 0.86, 0.84), vec3f(0.05, 0.05, 0.055), k > 2.5), vec3f(0.05, 0.08, 0.20), k > 3.5), vec3f(0.42, 0.05, 0.06), k > 4.5); }`,
 )
+const limbFn = wgslFn(LIMB, [wgsl(BEND)])
 const mulFn = wgslFn(/* wgsl */ `fn mulPos(M: mat4x4f, p: vec4f) -> vec3f { return (M * p).xyz; }`)
 
 // a wiper lies on the glass and turns round its foot. In its own space x runs along it, y across, z off the glass.
@@ -702,7 +705,7 @@ fn wipe(p: vec3f, which: f32, up: f32, n: f32) -> vec3f {
 }`)
 
 export const MAXN = 16
-export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex, noiseTex, panelTex, paperTex }) {
+export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex, noiseTex, panelTex, paperTex, limbTex }) {
   const u = {
     time: uniform(0),
     cnt: uniform(new THREE.Vector4(0, 0, 0, nLamps)),
@@ -763,6 +766,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     noi: texture(noiseTex),
     panel: texture(panelTex),
     paper: texture(paperTex),
+    limb: texture(limbTex),
   }
   const kinds = {
     world: surfaceFn(WORLD),
@@ -771,6 +775,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     folk: surfaceFn(FOLK),
     cabin: surfaceFn(CABIN + SHINY + CARS),
     paper: surfaceFn(PAPER, 'past *= handed(P, A.xyz, dynT);', [HAND]),
+    limbs: surfaceFn(LIMBS, '', [wgsl(STUFF)], SLOPES),
   }
   const surf = (kind, o) =>
     kinds[kind]({
@@ -962,6 +967,33 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     },
     cabin = ours('cabin'),
     paper = ours('paper')
+  // the driver's arms, and the wheel they hold: arms.js says how they lie, limbs.js what that means for every point of them
+  const limbs = base(),
+    limb = (what) =>
+      limbFn({
+        p0: aP,
+        n0: aN,
+        uv: aUv,
+        dat: aDat,
+        w: attribute('bone', 'vec4'),
+        b: attribute('kin', 'vec4'),
+        zone: attribute('zone', 'float'),
+        what: int(what),
+        T: T.limb,
+      }),
+    lp = limb(0),
+    lc = mulFn({ M, p: vec4(lp.xyz, 1) })
+  limbs.positionNode = lc
+  limbs.fragmentNode = surf('limbs', {
+    P: varying(lc),
+    N: varying(mulFn({ M, p: vec4(limb(1).xyz, 0) })),
+    uv: varying(aUv),
+    dat: varying(vec4(aDat.x, u.camS, aDat.z, aDat.w)),
+    tint: varying(aCol),
+    loc: varying(lp.xyz),
+    ext: vec4(u.camTun, 0, 0, 1),
+    bake: varying(lp.w),
+  })
   // and the wipers, which go to and fro on the outside of its windscreen
   const wipers = base()
   const wp = mulFn({ M, p: vec4(wipeFn({ p: aP, which: aDat.y, up: u.wipe.element(cameraIndex), n: float(0) }), 1) })
@@ -1003,7 +1035,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     // your own car, while the camera sits in it: nobody sees it, but its shadow runs along beside it
     own: cast(mulFn({ M: u.carM.element(0), p: vec4(aP, 1) })),
   }
-  return { u, T, world, sky, cars, folk, mob, cabin, paper, wipers, skyMap, casts, casting }
+  return { u, T, world, sky, cars, folk, mob, cabin, paper, limbs, wipers, skyMap, casts, casting }
 }
 
 export function noiseTexture(size = 256) {
