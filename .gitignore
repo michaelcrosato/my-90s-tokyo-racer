@@ -2,6 +2,8 @@
 reference/
 node_modules/
 demo/.build/
+# working copies Claude Code makes when it does several jobs side by side
+.claude/worktrees/
 # what the tools write when they aren't told where
 /demo/*.png
 /demo/*.rgb
