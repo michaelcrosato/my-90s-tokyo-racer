@@ -565,10 +565,16 @@ export class Recorder {
     for (let i = 0; i < 6; i++) this.run(this.qDown[i], this.dn[i])
     for (let i = 4; i >= 0; i--) this.run(this.qUp[i], this.up[i])
     const e = 1 - this.ei
-    // when it gets light, the picture may get lighter as well; and a sheet of paper is white. (Film has little contrast up there, so on film
+    // The night on an expressway is darker than any gain makes up for, and so is the picture. When it gets light the picture may get lighter as well, and
+    // in the middle of town, where there is ten times as much of it; and a sheet of paper is white. (Film has little contrast up there, so on film
     // it is kept a little darker, or thin writing gets lost.)
     const paper = this.device === 'film' ? 1.1 : 2.6
-    u.meter.value.set(S.meter[0] * (1 + 4 * S.day) * (1 + paper * S.page), S.meter[1], S.meter[2], this.fresh ? 1 : 0)
+    u.meter.value.set(
+      S.meter[0] * (1 + 4 * S.day) * (1 + 2.8 * S.city.glow) * (1 + paper * S.page),
+      S.meter[1],
+      S.meter[2],
+      this.fresh ? 1 : 0,
+    )
     u.wb.value.set(dt, ...(this.balance || WHITE))
     const real = 1 / sh.u.eaway.value.w
     // (by day it has to close a long way. And if the measure is another one than a field ago, that alone changes nothing.)

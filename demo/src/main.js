@@ -140,9 +140,9 @@ export async function start(canvas, opt = {}) {
       // a moment worth finding again: it flashes a few times, stays a second, and is gone
       const m = sim.tape.flash,
         on = m && (sim.t - m.from > 1.5 || (sim.t - m.from) % 0.5 < 0.32)
-      // (whoever films a page of the book, or a card, has switched it off, or it would be in the way)
+      // (whoever films a paper has switched it off, or it would be in the way)
       rec.stamp(
-        papers.open && papers.kind !== 'map'
+        papers.open
           ? []
           : [
               (h < 12 ? 'AM ' : 'PM ') + (h % 12 || 12) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()),

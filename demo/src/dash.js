@@ -638,26 +638,12 @@ export class Dash {
       this.take('order')
     }
     sim.page += ((this.sheet ? 1 : 0) - sim.page) * Math.min(1, dt * 6)
-    const to = this.sheet === 'map' && papers.spots.find((s) => s.name === this.place),
-      line = this.sheet === 'order' && this.order && papers.spots.find((s) => s.name.startsWith(this.order.spot))
-    if (line) {
-      // the finger comes from the right and lies at the edge of the paper, next to the line it is about: it hides nothing there
-      const F = papers.frame
-      sim.reach =
-        papers.p > 0.35 && this.hooks.hands() !== 'touch'
-          ? {
-              at: papers.spot(0.982, line.v + 0.012, 0.006),
-              from: [0, 1, 2].map((i) => F.x[i] * 0.86 - F.y[i] * 0.34 + F.z[i] * 0.3),
-              twist: 0,
-              near: this.busy ? 1 : 0.5,
-              point: 1,
-            }
-          : LAP
-    }
+    const to = this.sheet === 'map' && papers.spots.find((s) => s.name === this.place)
     if (to) {
       const F = papers.frame,
-        right = clamp((to.u - 0.66) / 0.18, 0, 1), // at the right edge it comes from below, or nobody would see it
-        tip = papers.spot(to.u + to.w * (0.26 - 0.4 * right), to.v + to.h * 0.52, 0.007),
+        right = clamp((to.u - 0.66) / 0.18, 0, 1), // at the right edge it comes from below, or nobody would see it,
+        low = clamp((to.v + to.h * 0.5 - 0.88) / 0.05, 0, 1) * (1 - right), // and at the lower one from the right
+        tip = papers.spot(to.u + to.w * (0.26 - 0.4 * right + 0.27 * low), to.v + to.h * (0.52 - 0.42 * low), 0.007),
         mid = papers.spot(to.u, to.v),
         k = Math.min(1, dt * 9)
       this.lit = this.lit ? this.lit.map((v, i) => v + (mid[i] - v) * k) : mid
@@ -673,14 +659,15 @@ export class Dash {
         papers.p > 0.35 && this.hooks.hands() !== 'touch'
           ? {
               at: tip,
-              from: [0, 1, 2].map((i) => F.x[i] * (0.55 - 0.42 * right) - F.y[i] * (0.72 + 0.14 * right) + F.z[i] * 0.44),
+              from: [0, 1, 2].map(
+                (i) => F.x[i] * (0.55 - 0.42 * right + 0.33 * low) - F.y[i] * (0.72 + 0.14 * right - 0.48 * low) + F.z[i] * 0.44,
+              ),
               twist: 0,
               near: this.busy ? 1 : 0.5,
               point: 1,
             }
           : LAP
-    } else if (line) void 0
-    else if (this.sheet) sim.reach = LAP
+    } else if (this.sheet) sim.reach = LAP
     else if (out || key) {
       const n = key ? 'key' : this.at,
         q = THINGS[n]
