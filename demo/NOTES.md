@@ -1,6 +1,6 @@
 # Night Tape: a night on four roads, filmed by an old camcorder
 
-A proof that a game can look like the stills in `reference/`, that it can feel like a car, and that it needs no menu. Open `night-tape.html` in Chrome, and turn the key. The left dial of the dashboard switches between camcorder, 16 mm film and no camera at all. Compare those: the 3D is plain (390,000 points for the roads and the city, no outside models, photos or sounds), and most of the realism comes from the simulated camera.
+A proof that a game can look like the stills in `reference/`, that it can feel like a car, and that it needs no menu. Open `night-tape.html` in Chrome, and turn the key. The left dial of the dashboard switches between camcorder, 16 mm film and no camera at all. Compare those: the 3D is plain (390,000 points for the roads and the city, no outside models or photos), and most of the realism comes from the simulated camera.
 
 `npm install && npm run build` builds it from `src/`, on three.js 0.188.
 
@@ -11,7 +11,7 @@ A proof that a game can look like the stills in `reference/`, that it can feel l
 3. **Light** (`shade.js`): real units, lamps in candela and surfaces in cd/m². Headlights have a sharp upper edge. Paint, signs and plates throw light back to where it came from. Lacquer, glass and chrome mirror every lamp, sharply, wherever the ray they send on passes it.
 4. **Lens and sensor** (`camera.js`): distortion, colour fringes, glare, streaks from a wiped windscreen, vertical smear, exposure that reacts late, noise that grows with gain, highlights that clip, colour that fades in the dark.
 5. **Tape**: about 3 MHz for brightness and a sixth of that for colour, ringing edges, jittering lines, dropouts, a torn bottom line. Then two fields, a sixtieth of a second apart, are woven into one picture.
-6. **Sound** (`audio.js`): all synthesised, then recorded through a small microphone with a pumping level, little bass, little treble and hiss. The car radio (`radio.js`) has one tune, played by code as well, and goes through the same microphone. With no camera in between, loud and quiet are only evened out a little, as ears do.
+6. **Sound** (`audio.js`, `studio.js`): your engine is computed, stroke by stroke, and so are tyres, wind and what walls make of them. Everything is as loud as it would be and comes through the body of the car, and then it is recorded: by a camcorder with its small microphone, its level control and its tape, on the optical track of a 16 mm film, or by nothing but ears, which only even it out a little. The car radio (`radio.js`) has one tune, played by code, and goes through the same microphone. More under [The sound](#the-sound).
 
 16 mm film uses the same scene with a 1/48 s shutter at 24 frames, then grain, glare, gate weave and scratches.
 
@@ -99,7 +99,7 @@ A change to an English line means the nine others too. Whole sentences only: a m
 - **A drop is much too close to be sharp.** It takes light away from where it would have gone and puts light from somewhere else in its place, as a soft disc as wide as the lens makes it. With no camera it is sharp, and turns the street upside down.
 - **Wet tyres** answer almost as dry ones do at an easy pace, get to their best sooner and are past it sooner. `tools/rain.mjs` holds them to 58 m from 100 km/h (42 m dry) and 0.65 g (0.91 dry). On standing water at 180 they begin to swim.
 - **What it costs,** drawn in software: 6 to 9% more on tape, 11 to 15% on film, 20 to 25% with no camera. A dry night costs what it did, and is the same picture to the dot, but for the wipers that now lie at the foot of the glass.
-- **Its sound** is taps, each with a tone of its own, 46 a second to be heard one by one and 1,500 a second for the roar, in two loops. The wipers get louder with the rain, or the level control would swallow them.
+- **Its sound** is two recordings, rain on a car and a downpour all around it, louder the faster you go, the hiss of the wheel arches, and four strokes of real wipers, played as slowly as ours go. The wipers get louder with the rain, or the level control would swallow them. Now and then there is thunder, far away.
 
 ## The parking area
 
@@ -115,7 +115,7 @@ At the foot of the big bridge, on a road of its own (`park` in `roads.js`), beca
 - **Blocks over every head.** A head writes a number into the scene's fourth channel (4 far off, 5 close, 6 in your own car), and after the exposures have been averaged a pass in `camera.js` makes one colour of every cell that has some of it. So a head behind a car stays behind it, and nobody has to be followed. Large heads get 40 cells to the height of the picture, small ones 80, and what is smaller than a third of a cell gets none: it has no face to hide.
 - **Its light** was half as strong at first as the lamps of such places were (1 kW of mercury, about 9,000 candela), and everything drowned on tape. Windows and vending machines shine to all sides (`deep: -1`), or people in front of them would be black.
 - **The can** (`can.js`) leans in a bend, slides at 4.4 m/s² and is gone at 6.6.
-- **Its sound** is made on the way there: six throats that open 104 to 224 times a second, with three resonances each that wander from vowel to vowel, and one more through a horn on a roof. Nobody says anything, and one hears what they mean.
+- **Its voices** are made on the way there: six throats that open 104 to 224 times a second, with three resonances each that wander from vowel to vowel, and one more through a horn on a roof. Nobody says anything, and one hears what they mean. The doors, a starter and the can that falls are recordings, and whoever can't leave the pedal alone has an engine that is computed.
 
 ## The circuit
 
@@ -181,6 +181,21 @@ You get there by driving for two hours, or by standing at the parking area, or i
 
 `src/jp.woff2` holds only the characters that are used. For more: Google's `NotoSansJP[wght].ttf`, set to weight 700 with fonttools and cut down to the old characters plus the new ones.
 
+## The sound
+
+Until 2026-12-30 every sound was a loop or a burst of noise, made with the nodes every browser has. The owner liked the sound of his my-gecam better, so the heart of it runs in here now (`src/gecam`, Apache License 2.0; every file says at its top what is different).
+
+- **It runs on a thread of its own.** `studio.js` writes gecam's three functions into a text and loads that as an audio worklet, from a `data:` address, or from a `blob:` one where the first is forbidden. With every picture the desk in `studio.js` says who is where and how loud. Where a page may do neither, or the studio breaks down, or it needs nearly all the time there is for twelve seconds, `plain.js` takes over: the old chain of nodes.
+- **Loudness is real,** in pascal, because a level control can only do what it does if it gets what it would get. At 90 km/h there are 70 dB in the car, with the foot down 80 to 87, a switch on the dashboard makes 55 and a wreck 100. On the tape all of that is about equally loud. After a crash the rest is gone for a second or two, and in the quiet garage one hears the tubes hum.
+- **Your engine** is a straight six with two turbos: every cylinder that fires sends a pulse down its own pipe. It follows `sim.rpm` and `sim.gas`, and lets go while a gear is changed. You hear it from two places, the exhaust behind you and the engine in front, and sheet metal and felt take 7 to 9 dB of it and most of its treble. What is fitted to the car can change its voice: `sim.voice = { open, mute, spl, valve, lag }` stands in for numbers of the spec (`gecam/engines.js`).
+- **Walls answer.** One that is close, a lorry beside you and a roof throw your own noise back at you. A tunnel goes on for 1.7 seconds, the garage for one, the open road not at all.
+- **The others** are heard as they are out there: how far away, on which side, and with a note that drops by a seventh of its height as they go by. A shut car takes 11 dB off them. The five loudest are played from a few turns of their engines, made on the way out of the garage; what those turn at follows from how fast they drive. Only the car that is filmed from behind is computed in full.
+- **The joints of the expressway** come from the picture and not from a clock: at `joint` the front wheels are on it, and the back wheels when the car has come 2.6 m further.
+- **Recordings** are for what nobody can compute: a crash, glass, metal along a wall, tyres, gravel, rain, waves, insects, a city. `src/sounds/sounds.json` says who made each of them and under which licence, `node tools/sounds.mjs path/to/my-gecam` cuts them out again, and the build puts the names into the page. How hard something was hit (`sim.struck`) decides which of them are heard.
+- **What there is to hear out there** can be told with `sim.air = { sea, crickets, cicadas, birds, town, crowd, wind }`, each from 0 to 1, as it is outside. The car lets in what a car lets in, and the window goes down where there is something to hear and you are in no hurry. Crickets are louder than in life, or an engine would drown them.
+- **Small things are still made here,** out of noise and oscillators: paper, the motor that carries a tape, a ship, the people. They go into the same microphone, on two ways: `near` is in the car, `far` is out there. What you do yourself (`hand`) is turned up on the road, or you would not hear it.
+- **All of it was measured, because I can't listen.** At the same speed and load, the page and gecam's own files differ by 0.2 to 0.4 dB in the average third of an octave. Through four gears the note stays within 0.4% of the rev counter. It takes 14 to 19% of one core of a 2.1 GHz server that has other things to do as well, more than a third of that for the tape.
+
 ## What mattered most
 
 - **Measuring instead of judging by eye.** The first versions looked good to me and were about twice as bright as the stills, with about twice the noise. Comparing the same spots fixed it (brightness from 0 to 255):
@@ -221,6 +236,11 @@ You get there by driving for two hours, or by standing at the parking area, or i
 - In WGSL a parameter called `tan` hides the function `tan`.
 - A reflection looked up in sixteen steps shows them, as contour lines, as soon as something as thin as a neon tube is reflected. Every pixel begins somewhere else now, and what is looked up has been blurred sideways as well.
 - A wet tyre that is simply weaker everywhere makes a car that runs wide at walking pace. The modelled player found that, not I.
+- In an `OfflineAudioContext` a message to a worklet is not in step with the sound, which is rendered much faster than it plays. `hear` waits for an answer from over there after every picture (`meet`).
+- A lorry 75 m away was as loud as one right beside you: walls and hall got all of its engine, however far off it was, and sent it back. What is farther away than a place reaches gives it less and less now.
+- With gecam's level control a switch in the quiet garage was as loud on the tape as the tape can be, because it turned everything up that is above 46 dB. It begins at 55 now.
+- The valve of the turbo never opened. It waited for the throttle to drop from one sixteenth sample to the next, and the studio had smoothed that away before.
+- Once the radio had been switched on, `speaker` was a part of it and no longer the function of that name, and the patrol car's loudspeaker would have ended every picture in an error.
 - A speed is less than nothing when you back up, and a fractional power of that is not a number. The sound took one, and every picture ended in an error. Only the hub's test noticed, because none here had ever backed up with the sound on. Now one does.
 - `src/aihub/session.js` may not be reformatted: the hub compares it byte for byte.
 - `from` is a reserved word in WGSL, and so is `target`.
@@ -237,7 +257,7 @@ You get there by driving for two hours, or by standing at the parking area, or i
 
 - Chrome needs all of these: `--enable-unsafe-webgpu --enable-features=Vulkan --use-webgpu-adapter=swiftshader --use-vulkan=swiftshader --use-angle=swiftshader`. With fewer, it finds an adapter that dies later. `tools/shot.mjs` takes pictures this way.
 - **About five times faster:** Dawn, Chrome's WebGPU engine, running in Node on Mesa's software driver, with no browser (`tools/stage.mjs`, `tools/film.mjs`). A field with 8 exposures took about 2 seconds instead of 9 on two CPU cores. It's also a second driver, so it catches shaders that only work by luck on the first.
-- `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram. `film.mjs` writes down what happened next to its film, and with that `hear.mjs` records the sound to go with it.
+- `tools/hear.mjs` records the sound to a file, faster than real time. Check levels and a spectrogram. With `{ bare: true }` there is no recorder: 1 is then 20 pascal at the microphone, or 120 dB. `{ plain: true }` is a browser without the studio. `film.mjs` writes down what happened next to its film, and with that `hear.mjs` records the sound to go with it.
 - `tools/car.mjs` walks round one car.
 - `npm run check` opens the built page, draws with each camera, over the back seat, in the rain, in the garage, with the road map open, with the tape taken out, at the parking area, in the pits, in the morning and upright, and fails on an error in the console or a picture without lamps in it. At the same time `tools/controls.mjs` tries every control with a stand-in controller, keys, a mouse and fingers, and reads the words in three test languages. It does that in five parts side by side, in a browser each, which took it from two and a half minutes to one.
 - `npm test` needs no picture: the words (`tools/words.mjs`), the fullest card of a tape there can be, in ten languages (`tools/card.mjs`, which also draws one flat, to look at), the road test of `tools/handling.mjs`, the weather, the wipers and the same again on a wet road (`tools/rain.mjs`), the short jobs (`tools/rounds.mjs`), a visit to the parking area (`tools/parking.mjs`), how to get out of there (`tools/turns.mjs`), an hour at the circuit (`tools/laps.mjs`), the scenes that play by themselves (`tools/attract.mjs`), and `tools/night.mjs`, which drives half an hour in fast forward, by itself, with random hands, and with a modelled player who sees the road a fifth of a second late and has a shaky thumb.

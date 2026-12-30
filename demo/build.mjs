@@ -3,6 +3,19 @@ import { build } from 'esbuild'
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 process.chdir(fileURLToPath(new URL('.', import.meta.url)))
+// What has to go along with the sound: who recorded what, and the licence of what comes from gecam (src/gecam).
+const sounds = JSON.parse(fs.readFileSync('src/sounds/sounds.json', 'utf8')),
+  LICENCES = {
+    'CC0-1.0': 'in the public domain (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/)',
+    'CC-BY-3.0': 'under Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/)',
+  },
+  credits = Object.entries(LICENCES)
+    .map(([id, words]) => {
+      const of = Object.values(sounds).filter((o) => o.licence === id)
+      return `Recordings ${words}:\n${of.map((o) => `  ${o.about}: ${o.author}, ${o.source}${o.whole ? '' : ' (cut)'}`).join('\n')}`
+    })
+    .join('\n'),
+  heard = `\n/*!\n${credits}\n*/\n/*!\n${fs.readFileSync('src/gecam/LICENSE.txt', 'utf8').trimEnd()}\n*/`
 const js = async (entry) => {
   const r = await build({
     entryPoints: [entry],
@@ -11,11 +24,12 @@ const js = async (entry) => {
     format: 'iife',
     write: false,
     target: 'chrome121',
-    loader: { '.woff2': 'dataurl' },
+    loader: { '.woff2': 'dataurl', '.opus': 'base64' },
     logLevel: 'error',
     legalComments: 'eof', // the licences of what is bundled go along, at the end of the script
   })
-  return r.outputFiles[0].text.replace(/<\/script/g, '<\\/script')
+  const text = r.outputFiles[0].text
+  return (text + (text.includes('gecam') ? heard : '')).replace(/<\/script/g, '<\\/script')
 }
 // the words, in the two blocks lang.js reads: the English lines, and every translation that is there
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8')),
