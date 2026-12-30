@@ -424,6 +424,7 @@ export class Sim {
   twoWay(S) {
     const r = this.net.road(S)
     if (r.narrow) return S - r.from > r.narrow[0] + 24 && S - r.from < r.narrow[1] - 24
+    if (r.pair) return S - r.from > r.pair[0] + 30 && S - r.from < r.pair[1] - 30
     if (!r.both) return false
     if (r.ring) return true
     const s = S - r.from

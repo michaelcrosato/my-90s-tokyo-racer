@@ -15,7 +15,7 @@ const CELL = 64,
 export class Land {
   constructor(net) {
     this.net = net
-    this.roads = net.roads.filter((r) => r.ground)
+    this.roads = net.roads.filter((r) => r.ground && !r.city)
     this.paper = new Map() // where the roads are, on squared paper
     this.far = [] // and a few points of them, for whatever is a long way off
     for (const r of this.roads)

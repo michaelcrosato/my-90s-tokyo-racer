@@ -148,7 +148,7 @@ export function makeWorld(net) {
     },
     dress = (r) => DRESS[r.name] || {},
     // is the other carriageway beside this one?
-    two = (r, s) => r.ring || (r.both && s > r.tunnels[0][1] && s < r.tunnels[1][0]),
+    two = (r, s) => (r.pair ? s > r.pair[0] && s < r.pair[1] : r.ring || (r.both && s > r.tunnels[0][1] && s < r.tunnels[1][0])),
     sodium = (r, s) => has(dress(r).orange, s),
     rail = (r, s) => has(dress(r).rail, s),
     // the parking area is no road: it is built by hand (parking.js)
@@ -545,6 +545,7 @@ export function makeWorld(net) {
     link: ['toTowers', 'toCity'],
     park: ['toPark', 'onBay'],
     hakone: ['toHakone', 'toCity'],
+    street: ['toShibuya', 'toCity'],
   }
   for (const f of forks) {
     const [l, r] = SAY[f.road.name]

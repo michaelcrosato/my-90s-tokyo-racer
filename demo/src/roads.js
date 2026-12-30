@@ -536,6 +536,76 @@ export function makeRoads() {
     seams.push({ road: country, into: rest })
   }
 
+  // An ordinary street. Off the loop in the east, down, and back under it; then straight through the middle of town as a broad avenue with
+  // somebody else's side beside it, over the crossing where everybody crosses at once, past five places that do something for a car or
+  // its driver, under the loop again in the west, and down into the tunnel of the bayshore line. There are lights, and one waits for them.
+  const street = branch(
+    'street',
+    loop,
+    100,
+    bay,
+    580,
+    [
+      [1116, 290],
+      [1122, 372],
+      [1102, 452],
+      [1042, 508],
+      [960, 522],
+      [860, 506],
+      [720, 440],
+      [600, 352],
+      [480, 272],
+      [340, 206],
+      [200, 168],
+      [60, 152],
+      [-80, 150],
+      [-220, 152],
+      [-360, 160],
+      [-500, 177],
+      [-640, 202],
+      [-760, 230],
+      [-870, 256],
+      [-960, 272],
+      [-1040, 274],
+      [-1110, 252],
+      [-1152, 200],
+      [-1160, 130],
+      [-1142, 66],
+    ],
+    [
+      [0, 11],
+      [130, 10.4],
+      [440, -3.4],
+      [-330, -3.4],
+      [-130, -3.6],
+      [-1, -8],
+    ],
+    { run: 40, apart: true, ease: 0.5, wild: [260, 300] },
+  )
+  {
+    const near = (x) => {
+      let i = Math.round(500 / DS)
+      while (i < street.n - 1 && street.px[i] > x) i++
+      return i * DS
+    }
+    // where it has another side to it, where it lies on the ground, and where the lights are: the second of them is the big one
+    street.pair = [near(800), near(-800)]
+    street.ground = [470, street.L - 170]
+    street.city = {
+      cross: near(48),
+      lights: [near(560), near(48), near(-330), near(-690)],
+      // the forecourts on the left: from where to where, and how far back they go
+      shops: [
+        ['gas', near(420), 46],
+        ['tyres', near(-96), 34],
+        ['tune', near(-196), 34],
+        ['body', near(-430), 34],
+        ['store', near(-540), 34],
+      ].map(([name, at, long]) => ({ name, from: at, to: at + long, deep: -15.5 })),
+    }
+    street.verge = () => [0, 0]
+  }
+
   // Where the night begins: a garage under a block of flats, with a shutter at its end and a ramp up to the street. It is a road
   // like the others, only that it leads nowhere: what comes after it is another cut.
   const garage = new Road(
@@ -621,6 +691,14 @@ export function makeRoads() {
         [a, b] = r.lot.free
       if (k)
         return [(1 - k) * (lines[0] - KERB) + k * r.lot.left, at > a && at < b ? r.lot.deep : (1 - k) * (lines[1] + KERB) + k * r.lot.right]
+    }
+    if (r.city) {
+      // a forecourt opens like a mouth, and closes again
+      const f = r.city.shops.find((q) => s > q.from - 9 && s < q.to + 9)
+      if (f) {
+        const k = sm(f.from - 9, f.from, s) * (1 - sm(f.to, f.to + 9, s))
+        return [(lines[0] - KERB) * (1 - k) + f.deep * k, lines[1] + KERB]
+      }
     }
     if (r.ground && s > r.ground[0] && s < r.ground[1]) {
       const [a, b] = r.verge(s)
