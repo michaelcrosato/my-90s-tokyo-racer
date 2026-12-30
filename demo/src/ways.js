@@ -3,7 +3,7 @@
 export const FOLK = 16, // so many at once
   FOLK_ROW = 92 // where they stand in the table
 // what somebody may have on them, each a bit of one number
-export const HAS = { smoke: 1, can: 2, umbrella: 4, video: 8, baton: 16, long: 32, cap: 64, crew: 128, torch: 256 }
+export const HAS = { smoke: 1, can: 2, umbrella: 4, video: 8, baton: 16, long: 32, cap: 64, crew: 128, torch: 256, board: 512 }
 export const UP = 2.05 // how far the whole arm is bent when it holds an umbrella
 
 // arms: how far forward, how far out, how much the elbow is bent, and how far the hand is turned in. legs: each thigh forward, each knee
@@ -109,6 +109,8 @@ export const WAYS = {
     const a = Math.max(0, wave(t, 5.2, k * 7))
     return { ...WAYS.stand(t, k), R: [2.5 + 0.3 * a, 0.18, 0.5 + 0.3 * a, 0], L: [0.5, 0.2, 1.4, 0.4] }
   },
+  // thank you very much, and drive carefully
+  bow: (t, k) => ({ ...WAYS.stand(t, k), lean: 0.62, look: [0, 0.25], L: [0.5, 0.02, 0.1, 0.05], R: [0.5, 0.02, 0.1, 0.05] }),
   // waves the traffic through with a stick that glows
   baton: (t, k) => ({ ...WAYS.stand(t, k), R: [1.15 + 0.62 * wave(t, 3.1, k), 0.32, 0.32, -0.1] }),
   walk: (t, k, step = t * 5.6) => {

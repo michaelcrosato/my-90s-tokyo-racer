@@ -585,7 +585,8 @@ export function makeWorld(net) {
       [380, 'm400'],
       [0, null],
     ]) {
-      const s = f.at - back + (back ? 0 : 18),
+      // (on the loop it may be before the place where the counting begins)
+      const s = f.from.ring ? (f.at - back + (back ? 0 : 18) + f.from.L) % f.from.L : f.at - back + (back ? 0 : 18),
         on = back ? f.from : f.road
       if (f.from.tunnel(s)) continue
       if (back)

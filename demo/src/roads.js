@@ -529,6 +529,12 @@ export function makeRoads() {
     country.ease = 0.6
     rest.ease = 0.72
     country.apart = rest.apart = true
+    // where one is on top of it, and where one comes round a bend and there is the sea
+    let high = 0
+    for (let i = 0; i < country.n; i++) if (country.py[i] > country.py[high]) high = i
+    country.top = [high * DS - 160, high * DS + 160]
+    country.sea = [country.L - 1250, country.L - 700]
+    rest.sea = [260, 900]
     rest.gate = end - sea
     rest.narrow = [-1e9, rest.gate - 30]
     roads.push(rest)
@@ -592,6 +598,7 @@ export function makeRoads() {
     street.pair = [near(800), near(-800)]
     street.ground = [470, street.L - 170]
     street.city = {
+      wide: 9, // half of how wide the street is that crosses at the big crossing
       cross: near(48),
       lights: [near(560), near(48), near(-330), near(-690)],
       // the forecourts on the left: from where to where, and how far back they go
@@ -847,6 +854,7 @@ export function makeRoads() {
     loop,
     garage,
     park,
+    street,
     circuit,
     road,
     at,

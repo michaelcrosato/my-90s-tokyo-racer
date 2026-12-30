@@ -9,7 +9,8 @@ import { Arms } from './arms.js'
 import { Panel } from './panel.js'
 import { Papers } from './papers.js'
 import { Sim, SLOTS, NOBODY, TABLE } from './sim.js'
-import { person } from './folk.js'
+import { person, passer } from './folk.js'
+import { CROWD } from './crowd.js'
 import { FOLK } from './ways.js'
 import { Recorder, FAR } from './camera.js'
 import { Night } from './night.js'
@@ -31,8 +32,10 @@ export async function start(canvas, opt = {}) {
     world = makeWorld(net),
     atlas = await makeAtlas(),
     dyn = new Float32Array(8 * TABLE * 4),
-    dynTex = new THREE.DataTexture(dyn, 8, TABLE, THREE.RGBAFormat, THREE.FloatType)
-  dynTex.needsUpdate = true
+    dynTex = new THREE.DataTexture(dyn, 8, TABLE, THREE.RGBAFormat, THREE.FloatType),
+    many = new Float32Array(4 * CROWD * 4),
+    mobTex = new THREE.DataTexture(many, 4, CROWD, THREE.RGBAFormat, THREE.FloatType)
+  dynTex.needsUpdate = mobTex.needsUpdate = true
   const panel = new Panel(),
     papers = new Papers(net),
     sh = makeShading({
@@ -40,6 +43,7 @@ export async function start(canvas, opt = {}) {
       cellTex: world.cellTex,
       nLamps: world.nLamps,
       dynTex,
+      mobTex,
       atlasTex: atlas,
       noiseTex: noiseTexture(),
       panelTex: panel.sheet,
@@ -97,7 +101,8 @@ export async function start(canvas, opt = {}) {
     for (let slot = first; slot < first + count; slot++) close.push([add(fine, sh.cars(slot), { frustumCulled: false, count: 1 }), slot])
     far[name] = add(model(false), sh.cars(SLOTS[name + 'Far'][0]), { frustumCulled: false, count: 2 })
   }
-  const folk = add(person(), sh.folk, { frustumCulled: false, count: FOLK, visible: false })
+  const folk = add(person(), sh.folk, { frustumCulled: false, count: FOLK, visible: false }),
+    mob = add(passer(), sh.mob, { frustumCulled: false, count: 2, visible: false })
   let learn = 3
   const parts = world.chunks.map((g) => add(g, sh.world)),
     hills = world.hills.map(([g, from, to]) => Object.assign(add(g, sh.world), { from, to }))
@@ -109,6 +114,7 @@ export async function start(canvas, opt = {}) {
   for (const [m, slot] of close) shadows.add(m.geometry, sh.casting.cars(slot), m)
   for (const name in far) shadows.add(far[name].geometry, sh.casting.cars(SLOTS[name + 'Far'][0]), far[name])
   shadows.add(folk.geometry, sh.casting.folk, folk)
+  shadows.add(mob.geometry, sh.casting.mob, mob)
   const own = shadows.add(coupe(false), sh.casting.own)
   own.frustumCulled = false
   const slats = world.shutter.attributes.position.array.slice()
@@ -240,7 +246,14 @@ export async function start(canvas, opt = {}) {
       for (const [mesh, slot] of close) mesh.visible = dyn[(slot * 8 + 7) * 4] !== NOBODY
       for (const name in far) far[name].count = sim.plain[name]
       // (people are drawn at the very start as well, far below the road, so that the graphics card knows them before you arrive)
-      folk.visible = sim.yard.here || learn-- > 0
+      folk.visible = sim.yard.here || learn > 0
+      mob.visible = sim.city.here || learn > 0
+      if (sim.city.here) {
+        mob.count = Math.max(2, sim.city.many(many, sim.frame(sim.cam).p, sim.tall))
+        for (let i = sim.city.crowd.n; i < 2; i++) many[i * 16 + 1] = -900
+        mobTex.needsUpdate = true
+      }
+      learn--
       dynTex.needsUpdate = true
       stamp()
     },

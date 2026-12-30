@@ -18,6 +18,7 @@ const sounds = JSON.parse(fs.readFileSync('src/sounds/sounds.json', 'utf8')),
   heard = `\n/*!\n${credits}\n*/\n/*!\n${fs.readFileSync('src/gecam/LICENSE.txt', 'utf8').trimEnd()}\n*/`
 const js = async (entry) => {
   const r = await build({
+    absWorkingDir: process.cwd(), // (it would take the folder that node was started in)
     entryPoints: [entry],
     bundle: true,
     minify: true,

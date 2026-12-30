@@ -26,11 +26,10 @@ const KERB = 0.15, // how high the pavement is
   MID = [4.2, 5.0],
   RIGHT = 13.4,
   FAR = 18.4 // and on the right
-export const WIDE = 9 // half as wide as the street that crosses at the big crossing
 
 export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC, TUBE }) {
   const r = net.roads.find((q) => q.city),
-    { cross, lights, shops } = r.city,
+    { cross, lights, shops, wide: WIDE } = r.city,
     [P0, P1] = r.pair,
     { rnd, rr, pick } = dice(1010),
     at = (s, d, y = 0) => pos(r, s, d, y),
@@ -416,7 +415,8 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
     face(s0 - 0.08, WALK - 26, WALK, h.base, h.base + 5, SHOP, [0, 5, 26, 0], 0.77, 1)
     face(s0 - 0.35, WALK - 22, WALK - 3, h.base + 9.5, h.base + 22.5, SCREEN, [0, 0, 1, 1], 1500)
     face(s0 - 0.3, WALK - 22.6, WALK - 2.4, h.base + 8.9, h.base + 23.1, STEEL, [0, 0, 1, 1], 0)
-    lamp(r, s0 - 3, WALK - 12, 13, 900, 7, false, [0.75, 0.88, 1], 0)
+    // (such a wall gives off more light than all the street lamps round it)
+    lamp(r, s0 - 4, WALK - 12, 15, 15000, 8, false, [0.72, 0.86, 1], 0).deep = -1
     face(s0 - 0.3, WALK - 25.4, WALK - 23.2, h.base + 7, h.base + 26, LIT, uvOf('v6'), 380)
     const k = house(s0, s0 + 22, FAR, 24, 10, { kind: 0, col: [0.7, 0.7, 0.74], low: 4.6 })
     face(s0 - 0.08, FAR, FAR + 24, k.base, k.base + 4.6, SHOP, [0, 4.6, 24, 0], 0.31, 1)
@@ -435,7 +435,7 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
     ])
       face(s0 - 0.4, FAR + a, FAR + a + 2.8, k.base + 8, k.base + 19.2, LIT, uvOf(n), 360)
     face(s0 - 0.4, FAR + 15, FAR + 23.6, k.base + 22.5, k.base + 30, SCREEN, [0, 0, 1, 1], 1100, 1)
-    lamp(r, s0 - 3, FAR + 9, 13, 700, 6, false, [1, 0.8, 0.66], 0)
+    lamp(r, s0 - 4, FAR + 10, 15, 9000, 7, false, [1, 0.78, 0.7], 0).deep = -1
     // the round tower, a little further on
     const R = 8.6,
       s = cross + 74,

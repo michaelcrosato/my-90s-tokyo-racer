@@ -669,6 +669,28 @@ fn folk(p0: vec3f, dat: vec4f, row: i32, n: f32, dynT: texture_2d<f32>) -> vec3f
 }`,
   [joints],
 )
+// The many (crowd.js): the same joints, and only one thing to do with them. Their table has four numbers four times for each.
+const mobFn = wgslFn(
+  /* wgsl */ `
+fn mob(p0: vec3f, dat: vec4f, row: i32, n: f32, mobT: texture_2d<f32>) -> vec3f {
+  let A = textureLoad(mobT, vec2i(0, row), 0); let B = textureLoad(mobT, vec2i(1, row), 0); let has = i32(B.w + 0.5) % 16; let w = i32(dat.w + 0.5);
+  if (w > 0 && ((has >> u32(w - 1)) & 1) == 0) { return vec3f(0.0, -900.0, 0.0); }
+  var p = p0; let k = i32(dat.y + 0.5); let o = 1.0 - n; let left = (k & 1) == 0; let sd = select(1.0, -1.0, left); let q = B.x + select(0.0, 3.14159, left); let s = sin(q); let c = cos(q); let m = B.y;
+  if (k >= 2 && k <= 5) { let S = vec3f(0.202 * sd, 1.41, 0.0) * o; let E = vec3f(0.225 * sd, 1.13, 0.0) * o; let up = !left && (has & 1) == 1; let bag = left && (has & 4) == 4;
+    if (k >= 4) { p = swing(p, E, select(0.28 + 0.16 * m * max(-s, 0.0), 1.9, up) * select(1.0, 0.3, bag)); } p = swing(p, S, select(-0.44 * m * s * select(1.0, 0.35, bag), 0.32, up)); p = aside(p, S, select(0.07, -0.18, up) * sd); }
+  if (k >= 6) { if (k >= 8) { p = swing(p, vec3f(0.0, 0.49, 0.0) * o, -(0.08 + m * (0.06 + 0.75 * max(c, 0.0) * select(0.5, 1.0, s < 0.6)))); } p = swing(p, vec3f(0.0, 0.93, 0.0) * o, 0.47 * m * s + 0.02); }
+  if (k <= 5) { p = round_(p, vec3f(0.0), 0.09 * m * sin(B.x)); p = swing(p, vec3f(0.0, 0.93, 0.0) * o, -0.05 * m); }
+  p.y -= 0.022 * m * abs(sin(B.x)) * o; p *= mix(B.z, 1.0, n); let u = cos(A.w); let v = sin(A.w); return A.xyz * o + vec3f(u * p.x - v * p.z, p.y, v * p.x + u * p.z);
+}`,
+  [joints],
+)
+const mobRow = wgslFn(
+  /* wgsl */ `fn mobAt(row: i32, col: i32, mobT: texture_2d<f32>) -> vec4f { return textureLoad(mobT, vec2i(col, row), 0); }`,
+)
+// what colour somebody's umbrella is: clear plastic, black, navy, red
+const brolly = wgslFn(
+  /* wgsl */ `fn brolly(k: f32) -> vec3f { return select(select(select(vec3f(0.80, 0.86, 0.84), vec3f(0.05, 0.05, 0.055), k > 2.5), vec3f(0.05, 0.08, 0.20), k > 3.5), vec3f(0.42, 0.05, 0.06), k > 4.5); }`,
+)
 const mulFn = wgslFn(/* wgsl */ `fn mulPos(M: mat4x4f, p: vec4f) -> vec3f { return (M * p).xyz; }`)
 
 // a wiper lies on the glass and turns round its foot. In its own space x runs along it, y across, z off the glass.
@@ -680,7 +702,7 @@ fn wipe(p: vec3f, which: f32, up: f32, n: f32) -> vec3f {
 }`)
 
 export const MAXN = 16
-export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseTex, panelTex, paperTex }) {
+export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex, noiseTex, panelTex, paperTex }) {
   const u = {
     time: uniform(0),
     cnt: uniform(new THREE.Vector4(0, 0, 0, nLamps)),
@@ -877,11 +899,42 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
       P: varying(p),
       N: varying(folkFn({ p0: aN, dat: aDat, row, n: float(1), dynT: T.dynT })),
       uv: varying(aUv),
-      dat: varying(vec4(aDat.x, get(6).w, aDat.z, get(2).z.div(512).floor())),
+      dat: varying(vec4(aDat.x, get(6).w, aDat.z, get(2).z.div(1024).floor())),
       tint: varying(
         is(0).select(
           get(6).xyz,
           is(1).select(get(7).xyz, is(2).select(vec3(0.36, 0.255, 0.19), is(3).select(vec3(0.014, 0.011, 0.01).mul(get(7).w), aCol))),
+        ),
+      ),
+      loc: varying(aP),
+      ext: vec4(0, 0, 0, 1),
+      bake: varying(attribute('zone', 'float')),
+    })
+  }
+  // and everybody else in town
+  const mob = base(),
+    mobT = texture(mobTex)
+  {
+    const row = instanceIndex.toInt(),
+      get = (col) => mobRow({ row, col, mobT }),
+      p = mobFn({ p0: aP, dat: aDat, row, n: float(0), mobT }),
+      is = (k) => aDat.z.sub(k).abs().lessThan(0.5)
+    mob.positionNode = p
+    mob.fragmentNode = surf('folk', {
+      P: varying(p),
+      N: varying(mobFn({ p0: aN, dat: aDat, row, n: float(1), mobT })),
+      uv: varying(aUv),
+      dat: varying(vec4(aDat.x, get(2).w, is(5).select(float(-1), float(0)), get(1).w.div(16).floor())),
+      tint: varying(
+        is(0).select(
+          get(2).xyz,
+          is(1).select(
+            get(3).xyz,
+            is(2).select(
+              vec3(0.36, 0.255, 0.19),
+              is(3).select(vec3(0.014, 0.011, 0.01).mul(get(3).w.mod(8)), is(5).select(brolly({ k: get(3).w.div(8).floor() }), aCol)),
+            ),
+          ),
         ),
       ),
       loc: varying(aP),
@@ -946,10 +999,11 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, atlasTex, noiseT
       return cast(carPosFn({ p: q, row, tau: float(0), dynT: T.dynT }))
     },
     folk: cast(folkFn({ p0: aP, dat: aDat, row: instanceIndex.toInt().add(FOLK_ROW), n: float(0), dynT: T.dynT })),
+    mob: cast(mobFn({ p0: aP, dat: aDat, row: instanceIndex.toInt(), n: float(0), mobT })),
     // your own car, while the camera sits in it: nobody sees it, but its shadow runs along beside it
     own: cast(mulFn({ M: u.carM.element(0), p: vec4(aP, 1) })),
   }
-  return { u, T, world, sky, cars, folk, cabin, paper, wipers, skyMap, casts, casting }
+  return { u, T, world, sky, cars, folk, mob, cabin, paper, wipers, skyMap, casts, casting }
 }
 
 export function noiseTexture(size = 256) {

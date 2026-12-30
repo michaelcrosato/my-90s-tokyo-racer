@@ -535,9 +535,9 @@ export class Hands {
       if (p.job !== 'drive' || !driving) continue
       finger = true
       const v = Math.max(0, s.me.v),
-        slow = s.yard.near // at the parking area and in the pits one may go as slowly as one likes, and stop
+        slow = s.yard.near || s.city.street // at the parking area, in the pits and in town one may go as slowly as one likes, and stop
       this.cruise ||= clamp(v, slow ? 0 : 24, 45)
-      if (slow) this.cruise = Math.min(this.cruise, 7)
+      if (slow) this.cruise = Math.min(this.cruise, s.city.street ? 14 : 7)
       // it is where your finger is that counts, not where it began: past the end the middle comes along
       if (Math.abs(p.x - p.x0) > reach) p.x0 = p.x - Math.sign(p.x - p.x0) * reach
       const dx = (p.x - p.x0) / reach,
@@ -549,7 +549,7 @@ export class Hands {
       } else if (dy < -0.35) {
         brake = clamp((-dy - 0.3) / 0.8, 0, 1)
         this.cruise = clamp(v, slow ? 0 : 8, 90)
-      } else if (slow && v > 9)
+      } else if (s.yard.near && v > 9)
         brake = 0.3 // nobody goes through there as fast as on the road
       else if (!(slow && (s.yard.rest || this.cruise < 1))) gas = Math.max(gas, clamp((this.cruise - v) * 0.4 + 0.18 + v * 0.004, 0, 1))
     }

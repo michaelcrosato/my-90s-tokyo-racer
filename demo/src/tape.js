@@ -56,9 +56,40 @@ const WHERE = {
     [2110, 'last'],
     [9999, 'line'],
   ],
+  hakone: [
+    [520, 'west'],
+    [1000, 'gate'],
+    [2450, 'fields'],
+    [5300, 'up'],
+    [6150, 'pass'],
+    [9150, 'descent'],
+    [9999, 'shore'],
+    [99999, 'shore'],
+  ],
+  shonan: [
+    [1560, 'shore'],
+    [2130, 'cape'],
+    [3900, 'village'],
+    [9999, 'dunes'],
+  ],
+  street: [
+    [1480, 'avenue'],
+    [1640, 'crossing'],
+    [9999, 'shops'],
+  ],
 }
 // the names on the signs
-export const SIGNS = { loop: '都心環状線', bay: '湾岸線', towers: '新宿線', link: '横羽線', park: '大黒PA', circuit: '紫峰サーキット' }
+export const SIGNS = {
+  loop: '都心環状線',
+  bay: '湾岸線',
+  towers: '新宿線',
+  link: '横羽線',
+  park: '大黒PA',
+  circuit: '紫峰サーキット',
+  hakone: '箱根峠',
+  shonan: '湘南海岸',
+  street: '渋谷',
+}
 // worth turning your head for: x, z, and from how far you can see it
 const SIGHTS = {
   tower: [-1430, 620, 1000],
@@ -106,6 +137,14 @@ const KINDS = {
   taxi: ['way', 1.1, 300, just('taxi')],
   grass: ['cost', 0.35, 40, turns('grass.one', 'grass.more')],
   gravel: ['cost', 0.6, 40, turns('gravel.one', 'gravel.more')],
+  // out of town, and in the middle of it
+  summit: ['quiet', 1.2, 600, turns('summit.one', 'summit.more')],
+  sea: ['quiet', 1.1, 900, turns('sea.one', 'sea.more')],
+  pins: ['quiet', 1.1, 60, just('pins')],
+  narrow: ['loud', 0.9, 30, turns('narrow.one', 'narrow.more')],
+  scramble: ['quiet', 1.2, 200, turns('scramble.one', 'scramble.more')],
+  signal: ['loud', 0.5, 120, just('signal')],
+  work: ['quiet', 0.9, 20, (o) => 'work.' + o.what],
   // the weather
   rain: ['way', 0.7, 150, turns('rain.one', 'rain.more')],
   after: ['way', 0.5, 150, turns('after.one', 'after.more')],
@@ -200,7 +239,7 @@ export class Tape {
   where(S = this.sim.me.s) {
     const r = this.sim.net.road(S),
       s = S - r.from
-    return WHERE[r.name].find(([to]) => s < to)[1]
+    return WHERE[r.name]?.find(([to]) => s < to)?.[1]
   }
   write(m) {
     this.last[m.kind] = m.t
@@ -269,6 +308,12 @@ export class Tape {
     for (const c of S.cars) {
       if (c === me || c.off || c.dir < 0) {
         L.cars.delete(c)
+        // where there is one lane for each way, those who come towards you go by within an arm's length
+        if (c.dir < 0 && !c.side && !c.off && v + c.v > 17 && !hurt) {
+          const [ds, dd] = net.between(s, me.d, c.s, c.d, 12),
+            gap = Math.abs(dd) - WIDE[0] - WIDE[c.type]
+          if (Math.abs(ds) < 3 && gap < 0.55) this.mark('narrow', clamp(1 - gap / 0.55, 0.2, 1), { who: who(c) })
+        }
         continue
       }
       const [ds, dd] = net.between(s, me.d, c.s, c.d, 60)
@@ -370,6 +415,19 @@ export class Tape {
         L.bend = null
       }
     }
+
+    // ---- hairpins, one after the other. A wheel in the grass, and one begins again.
+    if (hurt || S.on.grass > 0.3) L.pins = 0
+    if (r.narrow && Math.abs(f.k) > 0.042) L.pin = (L.pin || 0) + Math.abs(f.k) * v * dt
+    else if (L.pin) {
+      if (L.pin > 1.9) {
+        L.pins = (L.pins || 0) + 1
+        if (L.pins > 2) this.mark('pins', clamp(L.pins / 7, 0.3, 1), { n: L.pins })
+      }
+      L.pin = 0
+    }
+    if (r.top && at > r.top[0] && at < r.top[1]) this.mark('summit', 0.7)
+    if (r.sea && at > r.sea[0] && at < r.sea[1]) this.mark('sea', 0.7)
 
     // ---- a whole tunnel, and the bridge
     const tn = r.tunnels.find(([a, b]) => at >= a && at < b)

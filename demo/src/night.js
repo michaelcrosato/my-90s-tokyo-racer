@@ -208,14 +208,15 @@ export class Night {
   lapse(dt) {
     const { sim: S, rec } = this.D,
       { yard: lot, weather: W, input: I } = S,
-      want = lot.rest && !lot.rest.start && lot.rest.t > 0.8 && I.steer > 0.45 && !this.firm && !this.live
+      // (or somebody is working on your car: then it is over sooner than one thinks)
+      want = lot.rest && !lot.rest.start && ((lot.rest.t > 0.8 && I.steer > 0.45) || lot.busy) && !this.firm && !this.live
     if (!want && !lot.quick) return 0
     if (want && !lot.quick) S.events.push('wind')
     lot.quick = clamp(lot.quick + (want ? dt / 0.6 : -dt / 0.4), 0, 1)
     const quick = soft(lot.quick),
       n = 1 + Math.round((FAST - 1) * quick),
       up = W.glass.up,
-      more = dt * HOURS * quick * quick
+      more = lot.busy ? (dt * lot.busy) / 2.4 : dt * HOURS * quick * quick
     let first = null
     for (let i = 0; i < n; i++) {
       S.step(dt)
