@@ -24,7 +24,13 @@ import { Sky } from './sky.js'
 import { Shadows } from './sun.js'
 
 export async function start(canvas, opt = {}) {
-  const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: 'high-performance', forceWebGL: false }),
+  const renderer = new THREE.WebGPURenderer({
+      canvas,
+      antialias: false,
+      depth: false,
+      powerPreference: 'high-performance',
+      forceWebGL: false,
+    }),
     ready = renderer.init(), // the graphics card takes a moment to answer, and in the meantime the driver gets a pair of hands
     arms = new Arms()
   await ready

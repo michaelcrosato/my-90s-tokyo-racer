@@ -1,5 +1,7 @@
 import * as THREE from 'three/webgpu'
-import { wgsl, wgslFn, texture, sampler, uniform, screenCoordinate } from 'three/tsl'
+import { wgsl, wgslFn, texture, sampler, float, vec2, screenCoordinate } from 'three/tsl'
+import { Board, vec } from './board.js'
+import { Lab } from './lab.js'
 import { MAXN } from './shade.js'
 import { block_letters, Deck } from './osd.js'
 import { fnLift, fnTall, fnWet, fnGlass } from './wet.js'
@@ -198,30 +200,34 @@ export class Recorder {
     this.sets = {}
     this.learn = true // a kind of camera goes through all it can do once, before it is needed
     this.safe = [0, 0, 0, 0] // how much of the picture a notch or a rounded corner covers: top, right, bottom, left
-    this.u = {
-      t: uniform(0),
-      size: uniform(new THREE.Vector2()),
-      grid: uniform(new THREE.Vector4()),
-      lens: uniform(new THREE.Vector4()),
-      shape: uniform(new THREE.Vector4(4 / 3, 1, 1, 1)), // the aspect, what the corner counts for, and how much more it sees than 4:3 does
-      out: uniform(new THREE.Vector2()),
-      opt: uniform(new THREE.Vector4()),
-      sig: uniform(new THREE.Vector4()),
-      cue: uniform(new THREE.Vector4()),
-      meter: uniform(new THREE.Vector4()),
-      wb: uniform(new THREE.Vector4()),
-      lim: uniform(new THREE.Vector3()),
-      shift: uniform(new THREE.Vector2()),
+    // the numbers all of the steps go by (board.js)
+    this.board = new Board({
+      t: 0,
+      real: 1, // how much one in the picture is in the world (sun.js: the measure goes with the light)
+      size: vec(0, 0),
+      grid: vec(0, 0, 0, 0),
+      lens: vec(0, 0, 0, 0),
+      shape: vec(4 / 3, 1, 1, 1), // the aspect, what the corner counts for, and how much more it sees than 4:3 does
+      out: vec(0, 0),
+      opt: vec(0, 0, 0, 0),
+      sig: vec(0, 0, 0, 0),
+      cue: vec(0, 0, 0, 0),
+      meter: vec(0, 0, 0, 0),
+      wb: vec(0, 0, 0, 0),
+      lim: vec(0, 0, 0),
+      shift: vec(0, 0),
       // for the rain: half of what the lens sees, which way is up from the road, and where the camera is in the car
-      cone: uniform(new THREE.Vector2(1, 1)),
-      up: uniform(new THREE.Vector3(0, 1, 0)),
-      eye: [0, 1, 2, 3].map(() => uniform(new THREE.Vector3())),
-      water: uniform(new THREE.Vector4()),
-      drops: uniform(new THREE.Vector4()),
-      cell: uniform(new THREE.Vector2(12, 6)), // how big the blocks over a face are, in dots
-      eyes: uniform(new THREE.Vector2(0.075, 0)), // how much eyes make of the light, with no camera in between
-      real: uniform(1), // how much one in the picture is in the world (sun.js: the measure goes with the light)
-    }
+      cone: vec(1, 1),
+      up: vec(0, 1, 0),
+      eye: [vec(0, 0, 0), 4],
+      water: vec(0, 0, 0, 0),
+      drops: vec(0, 0, 0, 0),
+      cell: vec(12, 6), // how big the blocks over a face are, in dots
+      eyes: vec(0.075, 0), // how much eyes make of the light, with no camera in between
+      steps: [vec(1, 1), 6], // how large the smaller and smaller pictures are that the glare is made of
+    })
+    this.u = this.board.u
+    this.lab = new Lab(renderer, this.board)
     // how much had come down when each piece of the windscreen was last wiped
     this.wiped = new THREE.DataTexture(new Float32Array(BINS), BINS, 1, THREE.RedFormat, THREE.FloatType)
     this.wiped.needsUpdate = true
@@ -306,11 +312,9 @@ export class Recorder {
     put(S.fine, W, Math.ceil(H / S.by))
     put(S.tall, Math.ceil(W / 4), Math.ceil(H / S.by / 4))
     S.pre.forEach((t, i) => put(t, ...sz[i]))
-    S.p2.forEach((v, i) => v.value.set(...sz[i]))
     if (d === 'none') return
     S.dn.forEach((t, i) => put(t, ...sz[i]))
     S.up.forEach((t, i) => put(t, ...sz[i]))
-    S.v2.forEach((v, i) => v.value.set(...sz[i]))
     put(S.str, ...sz[1])
     put(S.smr, W, 1)
     put(S.sen, W, H)
@@ -318,17 +322,17 @@ export class Recorder {
     put(S.frame, W, H)
   }
 
-  pass(node) {
+  // One of the steps. live: the textures in it that somebody draws on now and then.
+  pass(node, live = []) {
     const m = new THREE.NodeMaterial()
     m.fragmentNode = node
     m.depthTest = m.depthWrite = false
     m.fog = false
     m.lights = false
-    return new THREE.QuadMesh(m)
+    return Object.assign(new THREE.QuadMesh(m), { live })
   }
   run(q, t) {
-    this.r.setRenderTarget(t)
-    q.render(this.r)
+    this.lab.run(q, t)
   }
   // the targets and passes of one kind of camera, made the first time it is picked up
   build(d) {
@@ -337,7 +341,7 @@ export class Recorder {
       [W, H] = this.dots(d),
       S = { W, H, cols, rows },
       p = screenCoordinate.xy,
-      u = this.u,
+      u = this.board.n,
       tx = (t) => texture(t.texture),
       deck = texture(this.deckT)
     S.atlas = target(W * cols, H * rows, { depthBuffer: true, depthTexture: new THREE.DepthTexture(W * cols, H * rows, THREE.FloatType) })
@@ -354,13 +358,12 @@ export class Recorder {
       S.Q1 = target(W, H)
       S.fine = target(W, Math.ceil(H / S.by))
       S.tall = target(Math.ceil(W / 4), Math.ceil(H / S.by / 4))
-      S.p2 = sz.map((a) => uniform(new THREE.Vector2(...a)))
       S.pre = sz.map((s) => target(...s))
       const q0 = tx(S.Q0),
         q1 = tx(S.Q1),
         fine = tx(S.fine),
         m = S.pre.map(tx)
-      S.qLift = this.pass(fnLift({ p, src: q0, by: uniform(S.by) }))
+      S.qLift = this.pass(fnLift({ p, src: q0, by: float(S.by) }))
       S.qTall = this.pass(fnTall({ p, src: fine }))
       S.qWet = this.pass(
         fnWet({
@@ -378,7 +381,7 @@ export class Recorder {
       )
       S.qPre = sz.map((_, i) => {
         const a = i ? tx(S.pre[i - 1]) : q1
-        return this.pass(fnDown({ p, src: a, sm: sampler(a), size: S.p2[i] }))
+        return this.pass(fnDown({ p, src: a, sm: sampler(a), size: u.steps(i) }))
       })
       S.qGlass = this.pass(
         fnGlass({
@@ -394,34 +397,33 @@ export class Recorder {
           cone: u.cone,
           lens: u.lens,
           shape: u.shape,
-          O: u.eye[0],
-          X: u.eye[1],
-          Y: u.eye[2],
-          Z: u.eye[3],
+          O: u.eye(0),
+          X: u.eye(1),
+          Y: u.eye(2),
+          Z: u.eye(3),
           w: u.water,
           k: u.drops,
         }),
+        [this.wiped],
       )
     }
     if (d === 'none') {
       const s = tx(S.R0)
-      S.qShow = this.pass(fnPlain({ p, out: u.out, f: s, sm: sampler(s), deck, eyes: u.eyes }))
+      S.qShow = this.pass(fnPlain({ p, out: u.out, f: s, sm: sampler(s), deck, eyes: u.eyes }), [this.deckT])
       return S
     }
-    const sz = this.steps(),
-      v2 = (a) => uniform(new THREE.Vector2(...a))
-    S.v2 = sz.map(v2)
+    const sz = this.steps()
     S.dn = sz.map((s) => target(...s))
     S.up = sz.slice(0, 5).map((s) => target(...s))
     S.qDown = sz.map((s, i) => {
       const a = tx(i ? S.dn[i - 1] : S.R0)
-      return this.pass(fnDown({ p, src: a, sm: sampler(a), size: S.v2[i] }))
+      return this.pass(fnDown({ p, src: a, sm: sampler(a), size: u.steps(i) }))
     })
     const wt = [0.3, 0.22, 0.17, 0.13, 0.1, 0.08]
     S.qUp = sz.slice(0, 5).map((s, i) => {
       const hi = tx(S.dn[i]),
         lo = tx(i === 4 ? S.dn[5] : S.up[i + 1])
-      return this.pass(fnUp({ p, hi, lo, sm: sampler(hi), size: S.v2[i], w: v2([wt[i], i === 4 ? wt[5] : 1]) }))
+      return this.pass(fnUp({ p, hi, lo, sm: sampler(hi), size: u.steps(i), w: vec2(wt[i], i === 4 ? wt[5] : 1) }))
     })
     S.expA = [target(1, 1), target(1, 1)]
     for (const e of S.expA) e.texture.minFilter = e.texture.magFilter = THREE.NearestFilter
@@ -434,7 +436,7 @@ export class Recorder {
     if (d === 'tape') {
       S.str = target(...sz[1])
       const s1 = tx(S.dn[1])
-      S.qStreak = this.pass(fnStreak({ p, src: s1, sm: sampler(s1), size: S.v2[1], shift: u.shift, shape: u.shape }))
+      S.qStreak = this.pass(fnStreak({ p, src: s1, sm: sampler(s1), size: u.steps(1), shift: u.shift, shape: u.shape }))
       S.smr = target(W, 1)
       S.qSmear = [0, 1].map((i) => this.pass(fnSmear({ p, src, expT: tx(S.expA[i]), size: u.size })))
       S.sen = target(W, H)
@@ -455,20 +457,21 @@ export class Recorder {
             k: u.opt,
             real: u.real,
           }),
+          [this.osdT],
         ),
       )
       S.f = [target(W, H), target(W, H)]
       S.qTape = this.pass(fnTape({ p, src: tx(S.sen), size: u.size, t: u.t, k: u.sig, cue: u.cue }))
       const a = tx(S.f[0]),
         b = tx(S.f[1])
-      S.qShow = this.pass(fnShow({ p, out: u.out, f0: a, f1: b, sm: sampler(a), size: u.size, deck }))
+      S.qShow = this.pass(fnShow({ p, out: u.out, f0: a, f1: b, sm: sampler(a), size: u.size, deck }), [this.deckT])
     } else {
       S.frame = target(W, H)
       S.qFilm = [0, 1].map((i) =>
         this.pass(fnFilm({ p, src, glareT: gl, expT: tx(S.expA[i]), sm: sampler(src), size: u.size, t: u.t, k: u.opt })),
       )
       const s = tx(S.frame)
-      S.qShow = this.pass(fnFilmShow({ p, out: u.out, f: s, sm: sampler(s), deck }))
+      S.qShow = this.pass(fnFilmShow({ p, out: u.out, f: s, sm: sampler(s), deck }), [this.deckT])
     }
     return S
   }
@@ -477,8 +480,10 @@ export class Recorder {
     const S = (this.sets[device] ||= this.build(device))
     if (device !== this.device) this.fresh = true
     Object.assign(this, S, { device, N, n: device === 'none' ? Math.min(this.plain, N >= 12 ? 4 : N >= 6 ? 2 : 1) : N })
+    this.lab.forget()
     this.u.size.value.set(S.W, S.H)
     this.u.grid.value.set(S.cols, S.rows, this.n, 0)
+    this.steps().forEach((q, i) => this.u.steps.array[i].set(...q))
     // glass lets a share of the exposures through; this spreads that share evenly over the time the shutter is open
     const order = Array.from({ length: this.n }, (_, i) => i).sort((a, b) => ((a * 0.618034) % 1) - ((b * 0.618034) % 1))
     order.forEach((i, rank) => this.sh.u.eye.array[i].set((rank + 0.5) / this.n, 1 / this.n))
@@ -543,6 +548,7 @@ export class Recorder {
     cam.matrixWorld.copy(c0.matrixWorld)
     cam.matrixWorldInverse.copy(c0.matrixWorldInverse)
     cam.projectionMatrix.copy(c0.projectionMatrix)
+    this.lab.flush()
     sh.board.fill()
     this.r.setRenderTarget(this.atlas)
     this.r.render(this.scene, cam)
@@ -557,6 +563,28 @@ export class Recorder {
       faces = S.yard.here || this.fresh || Math.abs(S.op.turn || 0) > 0.3 || !!GLANCES[S.op.look],
       last = faces ? this.B0 : this.R0
     if (faces) this.u.cell.value.set(Math.max(2, Math.round(this.W / (HEADS * this.aspect))), Math.max(2, Math.round(this.H / HEADS)))
+    // The night on an expressway is darker than any gain makes up for, and so is the picture. When it gets light the picture may get lighter as well, and
+    // in the middle of town, where there is ten times as much of it; and a sheet of paper is white. (Film has little contrast up there, so on film
+    // it is kept a little darker, or thin writing gets lost.)
+    const { device, fresh } = this,
+      paper = device === 'film' ? 1.1 : 2.6,
+      real = 1 / sh.u.eaway.value.w
+    u.meter.value.set(S.meter[0] * (1 + 4 * S.day) * (1 + 2.8 * S.city.glow) * (1 + paper * S.page), S.meter[1], S.meter[2], fresh ? 1 : 0)
+    u.wb.value.set(dt, ...(this.balance || WHITE))
+    // (by day it has to close a long way. And if the measure is another one than a field ago, that alone changes nothing.)
+    if (device !== 'none') {
+      u.lim.value.set(real / 60000, S.maxGain * real, real / u.real.value)
+      u.real.value = real
+    }
+    u.shift.value.set(S.glass[0], S.glass[1])
+    if (device === 'tape') u.opt.value.set(0.085, 0.02 * S.screen, 0.001, 1)
+    else u.opt.value.set(0.1, 0, 0, 1 - 0.45 * S.day) // (by day nobody has to push it)
+    u.sig.value.set(1, S.jolt, 0.85, 1)
+    u.cue.value.set(this.search, (this.t * 0.0131) % 1, this.still, 0)
+    this.fresh = false
+
+    // ---- and now one step after the other
+    this.lab.begin()
     this.run(this.qResolve, rainy ? this.Q0 : last)
     if (rainy) {
       this.run(this.qLift, this.fine)
@@ -566,42 +594,19 @@ export class Recorder {
       this.run(this.qGlass, last)
     }
     if (faces) this.run(this.qBlocks, this.R0)
-    if (this.device === 'none') return void (this.fresh = false)
+    if (device === 'none') return
     for (let i = 0; i < 6; i++) this.run(this.qDown[i], this.dn[i])
     for (let i = 4; i >= 0; i--) this.run(this.qUp[i], this.up[i])
     const e = 1 - this.ei
-    // The night on an expressway is darker than any gain makes up for, and so is the picture. When it gets light the picture may get lighter as well, and
-    // in the middle of town, where there is ten times as much of it; and a sheet of paper is white. (Film has little contrast up there, so on film
-    // it is kept a little darker, or thin writing gets lost.)
-    const paper = this.device === 'film' ? 1.1 : 2.6
-    u.meter.value.set(
-      S.meter[0] * (1 + 4 * S.day) * (1 + 2.8 * S.city.glow) * (1 + paper * S.page),
-      S.meter[1],
-      S.meter[2],
-      this.fresh ? 1 : 0,
-    )
-    u.wb.value.set(dt, ...(this.balance || WHITE))
-    const real = 1 / sh.u.eaway.value.w
-    // (by day it has to close a long way. And if the measure is another one than a field ago, that alone changes nothing.)
-    u.lim.value.set(real / 60000, S.maxGain * real, real / u.real.value)
-    u.real.value = real
-    this.fresh = false
     this.run(this.qMeter[e], this.expA[e])
     this.ei = e
-    if (this.device === 'tape') {
-      u.shift.value.set(S.glass[0], S.glass[1])
+    if (device === 'tape') {
       this.run(this.qStreak, this.str)
       this.run(this.qSmear[e], this.smr)
-      u.opt.value.set(0.085, 0.02 * S.screen, 0.001, 1)
       this.run(this.qSensor[e], this.sen)
-      u.sig.value.set(1, S.jolt, 0.85, 1)
-      u.cue.value.set(this.search, (this.t * 0.0131) % 1, this.still, 0)
       this.run(this.qTape, this.f[this.parity])
       this.parity ^= 1
-    } else {
-      u.opt.value.set(0.1, 0, 0, 1 - 0.45 * S.day) // (by day nobody has to push it)
-      this.run(this.qFilm[e], this.frame)
-    }
+    } else this.run(this.qFilm[e], this.frame)
   }
   // What the rain needs to know about this picture. Says whether there is anything of it to be seen.
   rain(S, c, tanX, tanY) {
@@ -614,8 +619,8 @@ export class Recorder {
     u.up.value.set(...S.net.at(S.cam.s).u).transformDirection(c.matrixWorldInverse)
     const [ay, ap, ar, x, y, z] = S.cur.a,
       M = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(ap, -ay, ar, 'YXZ'))
-    u.eye[0].value.set(x, y, z)
-    M.extractBasis(u.eye[1].value, u.eye[2].value, u.eye[3].value)
+    u.eye.array[0].set(x, y, z)
+    M.extractBasis(u.eye.array[1], u.eye.array[2], u.eye.array[3])
     u.water.value.set(glass.water, glass.free, glass.flow, weather.rain)
     // how far a drop on the glass is smeared, with the lens looking at something else
     const near = 0.62
@@ -629,9 +634,13 @@ export class Recorder {
     return this.device === 'tape' ? [0.3, 0.0022, 0.42] : this.device === 'film' ? [0.05, 0, 0.3] : [0, 0, 0]
   }
   show(w, h) {
-    this.u.out.value.set(w, h)
-    this.r.setRenderTarget(null)
-    this.qShow.render(this.r)
+    const { value: out } = this.u.out
+    if (out.x !== w || out.y !== h) {
+      out.set(w, h)
+      this.lab.begin()
+    }
+    this.run(this.qShow, null)
+    this.lab.flush()
   }
   // Which way a point of the window lies, from 0 to 1 across and down, as the camera sees it: right, up, and 1 ahead.
   ray(x, y, fov) {
