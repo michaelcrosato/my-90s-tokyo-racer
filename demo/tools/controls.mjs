@@ -1,24 +1,30 @@
 // Tries every control in the built page, with a stand-in controller, real keys, a mouse and fingers: node tools/controls.mjs
 // Nothing is drawn for it, so it needs no graphics card. It also takes the tape out, and looks at the words in three test languages.
-// It has parts, and runs them at the same time, each in a browser of its own. The name of one runs only that: hands, places, papers,
-// tapes, town or words. SAY=1 tells every step as it goes.
+// It has parts, and runs them side by side, each in a browser of its own, but no more at once than this machine has cores for: on one that is
+// too busy a tap takes so long that it is none. The name of one runs only that: hands, town, words, places, papers, tapes, older, kept or lost.
+// SAY=1 tells every step as it goes.
 import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { open } from './browser.mjs'
-const PARTS = ['hands', 'places', 'papers', 'tapes', 'town', 'words'],
+const PARTS = ['hands', 'town', 'words', 'places', 'papers', 'tapes', 'older', 'kept', 'lost'], // (the long ones first)
   part = process.argv[2]
 if (!PARTS.includes(part)) {
-  const all = await Promise.all(
-    PARTS.map(
-      (name) =>
-        new Promise((done) => {
-          const c = spawn(process.execPath, [fileURLToPath(import.meta.url), name])
-          let said = ''
-          for (const out of [c.stdout, c.stderr]) out.on('data', (d) => (said += d))
-          c.on('close', (code) => done({ name, code, said: said.trim().split('\n') }))
-        }),
-    ),
-  )
+  const run = (name) =>
+      new Promise((done) => {
+        const c = spawn(process.execPath, [fileURLToPath(import.meta.url), name])
+        let said = ''
+        for (const out of [c.stdout, c.stderr]) out.on('data', (d) => (said += d))
+        c.on('close', (code) => done({ name, code, said: said.trim().split('\n') }))
+      }),
+    queue = [...PARTS],
+    all = [],
+    // (one core is for the pictures that check.mjs draws meanwhile)
+    next = async () => {
+      while (queue.length) all.push(await run(queue.shift()))
+    }
+  await Promise.all(Array.from({ length: Math.max(2, availableParallelism() - 1) }, next))
   let good = 0
   for (const { name, code, said } of all) {
     const [, n] = said.at(-1).match(/^✓ controls, \w+: (\d+)$/) || []
@@ -30,12 +36,13 @@ if (!PARTS.includes(part)) {
   process.exit(bad ? 1 : 0)
 }
 const FILE = new URL('../night-tape.html', import.meta.url).href,
+  EMPTY = new URL('../src/page.html', import.meta.url).href,
   giveUp = setTimeout(() => {
     console.log('✗ controls: gave up after three minutes')
     process.exit(2)
   }, 180000)
 // (a page with nothing on it tells whether there is WebGPU as well as the whole game does)
-const { browser, page: p, errors } = await open(new URL('../src/page.html', import.meta.url).href, { width: 1200, height: 675 })
+const { browser, page: p, errors } = await open(EMPTY, { width: 1200, height: 675 })
 let bad = 0,
   good = 0
 const t0 = Date.now()
@@ -49,6 +56,9 @@ const ok = (what, right, more = '') => {
 }
 await p.addInitScript(() => {
   window.felt = []
+  let since = 0
+  addEventListener('pointerdown', () => (since = performance.now()), true)
+  addEventListener('pointerup', () => (window.stayed = performance.now() - since), true)
   window.pad = {
     connected: true,
     mapping: 'standard',
@@ -125,10 +135,12 @@ const spot = (n) =>
       }
     return null
   }, n)
-// the same, once the camera has got there and stands still: on a slow machine that takes a while
+// the same, once the camera has got there and stands still: on a slow machine that takes a while. (Whoever looks for something is somebody, and the
+// tape doesn't begin to play by itself.)
 const found = async (n) => {
   let was = null
   for (let i = 0; i < 60; i++) {
+    await S(() => D.hands.on.stir())
     const q = await spot(n)
     if (q && was && Math.hypot(q[0] - was[0], q[1] - was[1]) < 4) return q
     was = q
@@ -139,7 +151,17 @@ const found = async (n) => {
 const taken = () => S(() => D.dash.sheet),
   leaf = () => S(() => D.dash.leaf)
 const cdp = await p.context().newCDPSession(p),
-  touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id = 0]) => ({ x, y, id })) })
+  touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id = 0]) => ({ x, y, id })) }),
+  // A finger that stays for almost half a second doesn't tap (input.js), and on a machine that is busy this one sometimes does. Then it tries again.
+  tap = async (at) => {
+    for (let i = 0; at && i < 8; i++) {
+      await touch('touchStart', at)
+      await p.waitForTimeout(30)
+      await touch('touchEnd')
+      await wait(50)
+      if (await S(() => window.stayed < 449)) return
+    }
+  }
 // into the parking area, and stand still
 const pull_in = async () => {
   await S(() => {
@@ -153,6 +175,45 @@ const pull_in = async () => {
   return until(() => D.sim.lot.rest?.t > 1 && D.sim.engine === 0, 15000)
 }
 const later = () => S(() => D.sim.t + D.sim.hour)
+// What is in the storage before the page opens, and what is there once it is closed. (An empty page of the same address can see it.)
+const KEYS = ['car', 'shelf', 'tape'].map((n) => 'night-tape.' + n),
+  put = async (kept) => {
+    await p.goto(EMPTY)
+    await S((kept) => {
+      localStorage.clear()
+      for (const k in kept) localStorage.setItem(k, kept[k])
+    }, kept)
+  },
+  left = async () => {
+    await p.goto(EMPTY)
+    return S(() => ({ ...localStorage }))
+  },
+  // what a page hears when it is taken away, from 52in1 or from a browser. (Here it stays, so that one can go on with it.)
+  closing = () =>
+    S(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      dispatchEvent(new Event('pagehide'))
+      delete document.hidden
+      return { ...localStorage }
+    }),
+  only = (kept) => Object.fromEntries(KEYS.filter((k) => k in kept).map((k) => [k, kept[k]])),
+  same = (a, b) => JSON.stringify(only(a)) === JSON.stringify(only(b)),
+  // the key, and no waiting for the shutter
+  off = async () => {
+    await press(0)
+    for (let i = 0; i < 40 && (await state()) !== 'drive'; i++) await press(0, 30)
+    return (await state()) === 'drive'
+  },
+  // somebody has the wheel, and something happens that is worth remembering
+  moment = (kind = 'summit') =>
+    S((kind) => {
+      Object.assign(D.sim, { auto: false, idle: 0 })
+      D.sim.tape.last = {}
+      D.sim.tape.mark(kind, 0.7)
+      D.sim.tape.write(D.sim.tape.waiting)
+      D.sim.tape.waiting = null
+    }, kind)
 
 const parts = {
   async hands() {
@@ -455,14 +516,10 @@ const parts = {
     await touch('touchEnd')
     await wait(1700)
     ok('let go: it drives itself', await has(() => D.sim.auto))
-    await touch('touchStart', [300, 640])
-    await wait(30)
-    await touch('touchEnd')
+    await tap([300, 640])
     await wait(700)
     ok('a tap on the dashboard: held', (await state()) === 'held' && (await said()).includes('Tap'), await said())
-    await touch('touchStart', await spot('key'))
-    await wait(30)
-    await touch('touchEnd')
+    await tap(await spot('key'))
     await wait(100)
     ok('a tap on the key: on', (await state()) === 'drive')
     ok('what is set is kept', await has(() => JSON.parse(localStorage.getItem('night-tape.set')).cam === 'tape'))
@@ -544,12 +601,7 @@ const parts = {
         9900,
         'back again with a full tape: it is on the shelf, and it is another night',
         () =>
-          D.night.from.clock === 0 &&
-          D.sim.day < 0.05 &&
-          !D.sim.tape.m &&
-          !D.sim.lot.can &&
-          !localStorage.getItem('night-tape.tape') &&
-          JSON.parse(localStorage.getItem('night-tape.shelf')).at(-1).km > 6,
+          D.night.from.clock === 0 && D.sim.day < 0.05 && !D.sim.tape.m && !D.sim.lot.can && D.dash.hooks.tapes().list.at(-3).card.km > 6,
       ],
     ]) {
       await S((clock) => {
@@ -751,13 +803,6 @@ const parts = {
     await p.setViewportSize({ width: 390, height: 844 })
     await load()
     await wait(400)
-    const tap = async (at) => {
-      if (!at) return
-      await touch('touchStart', at)
-      await wait(40)
-      await touch('touchEnd')
-      await wait(40)
-    }
     const first = {}
     for (const n of ['key', 'music', 'book', 'map']) first[n] = await spot(n)
     ok('upright, the first picture has all one needs', Object.values(first).every(Boolean), JSON.stringify(first))
@@ -990,19 +1035,12 @@ const parts = {
     // ---- on a phone held upright
     await p.setViewportSize({ width: 390, height: 844 })
     await fresh('#n=2')
-    const tap = async (at) => {
-        if (!at) return
-        await touch('touchStart', at)
-        await wait(40)
-        await touch('touchEnd')
-        await wait(40)
-      },
-      swipe = async (from, to) => {
-        await touch('touchStart', [from, 560])
-        for (let i = 1; i < 5; i++) await touch('touchMove', [from + ((to - from) * i) / 4, 560])
-        await touch('touchEnd')
-        await wait(500)
-      }
+    const swipe = async (from, to) => {
+      await touch('touchStart', [from, 560])
+      for (let i = 1; i < 5; i++) await touch('touchMove', [from + ((to - from) * i) / 4, 560])
+      await touch('touchEnd')
+      await wait(500)
+    }
     await wait(400)
     await tap(await found('eject'))
     ok('a tap on the button: the tape', await out())
@@ -1114,13 +1152,6 @@ const parts = {
     // ---- and a finger, on a phone held upright
     await p.setViewportSize({ width: 390, height: 844 })
     await load('', '#n=2&road')
-    const tap = async (at) => {
-      if (!at) return
-      await touch('touchStart', at)
-      await wait(40)
-      await touch('touchEnd')
-      await wait(60)
-    }
     ok('tomorrow it still has them on', (await fitted('tyres')) === 'tyres.rs' && (await has(() => D.sim.drive.car.grip > 1.0)))
     await stop('store')
     await tap([200, 200])
@@ -1150,6 +1181,253 @@ const parts = {
     )
     await touch('touchEnd')
     await p.setViewportSize({ width: 1200, height: 675 })
+  },
+  async kept() {
+    // ---- the first night: what is only looked at is not kept, and what is played is
+    await put({})
+    await load()
+    await wait(100)
+    await S(() => D.dash.press('book'))
+    ok('nothing is kept of somebody who only looks', same(await closing(), {}))
+    await press(1)
+    await press(1)
+    ok('off', await off())
+    ok('and nothing yet of somebody who has only just left', same(await S(() => ({ ...localStorage })), {}))
+    await S(() => {
+      const { dash, night, sim, net, book } = D
+      dash.press('cam')
+      dash.turn(-3, false, 'sound')
+      dash.turn(-1, false, 'sky')
+      night.road({ S: net.roads.find((r) => r.name === 'hakone').from + 3000, clock: 36000 })
+      sim.tape.m = 6400
+      sim.tape.t = 420
+      book.km = 6.4
+    })
+    await moment()
+    const now = await S(() => ({ ...localStorage })),
+      tape = JSON.parse(now['night-tape.tape'])
+    ok(
+      'what is worth remembering is kept at once',
+      tape.tape.n === 1 &&
+        tape.tape.marks[0].id === 'summit.one' &&
+        tape.road === 'hakone' &&
+        'pass' in JSON.parse(now['night-tape.car']).stamps,
+      now['night-tape.tape'],
+    )
+    await S(() => D.book.fit({ parts: { tyres: 'tyres.rs' }, jobs: [] }))
+    ok('and so is what was put on the car', await has(() => JSON.parse(localStorage['night-tape.car']).fitted.tyres === 'tyres.rs'))
+    const at = await S(() => [D.sim.me.s, D.sim.t + D.sim.hour]),
+      first = await left()
+    // ---- the page was closed without a word. The next day
+    const goes_on = (a) => {
+      const { sim, night, dash, book } = D
+      return (
+        Math.abs(night.from.S - a[0]) < 30 &&
+        Math.abs(night.from.clock - a[1]) < 5 &&
+        sim.tape.n === 1 &&
+        Math.abs(sim.tape.m - 6400) < 60 &&
+        book.fitted.tyres === 'tyres.rs' &&
+        sim.drive.car.grip > 1 &&
+        dash.set.sky === 'dry' &&
+        sim.weather.mode === 'dry'
+      )
+    }
+    await load()
+    ok('the next day it goes on from there', await S(goes_on, at), await S(() => JSON.stringify([D.night.from, D.sim.tape.m, D.dash.set])))
+    ok('with the dashboard as it was', await has(() => D.dash.set.cam === 'film' && D.dash.set.sound === 4))
+    await wait(300)
+    await closing()
+    ok('whoever only looks in leaves it as it was', same(await left(), first))
+    // ---- another device: it has what hub:saves names, and nothing else
+    await put(only(first))
+    await load()
+    ok('on another device it goes on from the same place', await S(goes_on, at), await S(() => JSON.stringify([D.night.from, D.dash.set])))
+    ok('and the dashboard is the one of that device', await has(() => D.dash.set.cam === 'tape' && D.dash.set.sound === 7))
+    await S(() => D.dash.turn(1, false, 'sky'))
+    ok(
+      'the weather is chosen for all of them, even before one drives off',
+      await has(() => D.dash.set.sky === 'change' && JSON.parse(localStorage['night-tape.car']).night.sky === 'change'),
+    )
+    ok('and off', await off())
+    const next = JSON.parse((await S(() => ({ ...localStorage })))['night-tape.tape'])
+    ok('with the same tape', next.no === 1 && next.tape.n === 1 && next.road === 'hakone', JSON.stringify(next))
+    // ---- a new one: the old one goes on the shelf, and out of the camera only after that
+    await press(8)
+    await until(() => D.dash.sheet === 'card' && D.papers.p === 1)
+    await press(3)
+    ok(
+      'a new tape: the old one is on the shelf',
+      await until(() => !localStorage['night-tape.tape'] && JSON.parse(localStorage['night-tape.shelf'])[0].no === 1, 4000),
+    )
+    await put({ ...only(first), 'night-tape.shelf': (await left())['night-tape.shelf'] })
+    await load()
+    ok(
+      'if the page was gone in between, it is not there twice',
+      await has(
+        () =>
+          !D.sim.tape.m &&
+          D.dash.hooks
+            .tapes()
+            .list.map((q) => q.no)
+            .join() === '1,2,2',
+      ),
+      await S(() =>
+        D.dash.hooks
+          .tapes()
+          .list.map((q) => q.no)
+          .join(),
+      ),
+    )
+    // ---- a tape that is full is over
+    await put({ ...first, 'night-tape.tape': first['night-tape.tape'].replace(/"t":\d+/, '"t":7300') })
+    await load()
+    ok(
+      'nobody goes on with a tape that is full',
+      await has(
+        () =>
+          !D.sim.tape.m &&
+          D.night.from.clock === 0 &&
+          D.dash.hooks
+            .tapes()
+            .list.map((q) => q.no)
+            .join() === '1,2,2',
+      ),
+    )
+    const before = await closing()
+    ok(
+      'and that is not written down yet',
+      JSON.parse(before['night-tape.tape']).tape.t >= 7300 && !before['night-tape.shelf'],
+      JSON.stringify(only(before)).slice(0, 700),
+    )
+    await off()
+    const after = await left()
+    ok('until somebody plays', !after['night-tape.tape'] && JSON.parse(after['night-tape.shelf']).length === 1)
+    await put({})
+  },
+  async lost() {
+    // ---- nothing of what is there can be read
+    const x = Object.fromEntries(KEYS.map((k) => [k, 'x']))
+    await put(x)
+    await load()
+    await wait(100)
+    ok('it opens all the same', (await state()) === 'garage' && /Turn the key/.test(await said()), await said())
+    await press(0)
+    ok(
+      'the key: first there is a question',
+      (await state()) === 'garage' &&
+        /can't be read any more: your car, .*, the earlier tapes, and the tape in the camera ✕ Start that part over ○ Leave/.test(
+          await said(),
+        ),
+      await said(),
+    )
+    await press(5)
+    await press(9)
+    ok('R1 and Options are no answer', (await state()) === 'garage' && /Start that part over/.test(await said()), await said())
+    await press(1)
+    ok('○: it stays as it is', /Turn the key/.test(await said()), await said())
+    await p.keyboard.press('Enter')
+    await wait(60)
+    ok('Enter: the same question', /Enter Start that part over Esc Leave/.test(await said()), await said())
+    await p.keyboard.press('ArrowDown')
+    await S(() => D.dash.focus('key'))
+    await wait(60)
+    ok('somewhere else with the hand: no', /Turn the key/.test(await said()), await said())
+    await tap(await found('key'))
+    ok('a finger on the key: the question', /Tap the key to start that part over/.test(await said()), await said())
+    await tap([200, 60])
+    ok('beside it: no', /Tap the key to drive off/.test(await said()), await said())
+    ok('and all of it is still there', same(await closing(), x))
+    await tap(await found('key'))
+    await tap(await found('key'))
+    ok('on the key twice: yes', (await state()) === 'start', await state())
+    ok('then it goes', same(await S(() => ({ ...localStorage })), {}))
+    ok('and off', await off())
+    await S(() => {
+      D.sim.tape.m = 900
+      D.book.km = 0.9
+    })
+    await moment('sea')
+    const good = await left()
+    ok(
+      'what is kept from then on is good again',
+      [KEYS[0], KEYS[2]].every((k) => JSON.parse(good[k]).v),
+      JSON.stringify(only(good)),
+    )
+    // ---- one of them is from a newer build
+    const newer = { [KEYS[0]]: good[KEYS[0]], [KEYS[2]]: JSON.stringify({ v: 99, reel: [1, 2, 3] }) }
+    await put(newer)
+    await load()
+    await press(0)
+    ok(
+      'something from a newer build: the question says so',
+      /comes from a newer version of the game: the tape in the camera\. Loading the page again/.test(await said()),
+      await said(),
+    )
+    ok('and the rest is there', await has(() => D.book.km > 0.8 && 'sea' in D.book.stamps))
+    await S(() => D.dash.press('map'))
+    await until(() => D.papers.p === 1)
+    await S(() => D.dash.press('bay'))
+    ok('it is asked on the way to a place as well', await until(() => D.dash.sheet === null && D.dash.asks !== null, 4000))
+    ok('and stays', same(await left(), newer))
+    // ---- a storage with no room in it
+    await put({})
+    await load()
+    await S(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('Full', 'QuotaExceededError')
+      }
+    })
+    ok('no room for it: off', await off())
+    await S(() => {
+      D.sim.tape.m = 6400
+      D.book.km = 6.4
+      D.dash.turn(1, true, 'cam')
+    })
+    await moment()
+    await wait(200)
+    ok('and nobody notices', (await state()) === 'drive' && (await has(() => D.sim.tape.n === 1 && !D.dash.asks)))
+    await put({})
+  },
+  async older() {
+    // ---- what earlier builds have kept, written by themselves (tools/saves.mjs)
+    const dir = new URL('saves/', import.meta.url)
+    for (const file of fs.readdirSync(dir).sort()) {
+      const { left: where, kept } = JSON.parse(fs.readFileSync(new URL(file, dir), 'utf8')),
+        had = kept[KEYS[2]] && JSON.parse(kept[KEYS[2]]),
+        car = kept[KEYS[0]] && JSON.parse(kept[KEYS[0]]),
+        tapes = JSON.parse(kept[KEYS[1]] || '[]').length
+      await put(kept)
+      await load()
+      const there = () =>
+          S(() => {
+            const r = D.net.road(D.night.from.S)
+            return {
+              ...{ road: r.name, at: D.night.from.S - r.from, clock: D.night.from.clock, m: D.sim.tape.m, n: D.sim.tape.n },
+              ...{ tapes: D.dash.hooks.tapes().list.length, tyres: D.book.fitted.tyres, stamps: Object.keys(D.book.stamps).length },
+            }
+          }),
+        // (whoever doesn't wait for the tape to be wound on begins some hundred metres before that)
+        right = (q, far) =>
+          q.tapes === tapes + 2 &&
+          (had
+            ? q.road === where[0] && Math.abs(q.at - where[1]) < far && Math.abs(q.clock - had.clock) < 9 && Math.abs(q.m - had.tape.m) < 60
+            : !q.m) &&
+          (!had || q.n >= had.tape.marks.length) &&
+          (!car || (q.tyres === car.fitted.tyres && q.stamps >= Object.keys(car.stamps).length)),
+        a = await there()
+      ok(`${file}: it goes on from there`, right(a, 1), JSON.stringify(a))
+      const as_it_was = same(await closing(), kept),
+        drove = await off(),
+        now = await left()
+      await load()
+      const b = await there()
+      ok(
+        `${file}: and once more, now that this build has kept it`,
+        as_it_was && drove && right(b, 500) && [KEYS[0], KEYS[2]].every((k) => !kept[k] || JSON.parse(now[k]).v > 1),
+        JSON.stringify([as_it_was, drove, b]),
+      )
+    }
+    await put({})
   },
   async words() {
     // ---- nobody there: the tape plays by itself, until somebody is

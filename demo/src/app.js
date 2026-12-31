@@ -9,6 +9,7 @@ import { Attract, NAMES, WAIT } from './attract.js'
 import { PLACES } from './chart.js'
 import { contents } from './manual.js'
 import { Book } from './book.js'
+import { Saves, FORM } from './saves.js'
 
 const $ = (s) => document.querySelector(s),
   q = new URLSearchParams(location.hash.slice(1)),
@@ -16,7 +17,8 @@ const $ = (s) => document.querySelector(s),
   coarse = matchMedia('(pointer: coarse)').matches,
   hub = () => globalThis.AIHubSettings // the volumes of 52in1, when the game is played there
 const LEVELS = [2, 3, 4, 6, 8, 12, 16] // exposures per picture
-const book = new Book() // what belongs to the car, and not to a tape
+const saves = new Saves(), // what was kept, and what will be
+  book = new Book(saves.read('car'), (o, by_hand) => saves.write('car', o, by_hand)) // what belongs to the car, and not to a tape
 let D,
   dash,
   hands,
@@ -120,83 +122,91 @@ const awake = async () => {
 }
 
 // ---------------------------------------------------------------- the tape comes out
-const SHELF = 'night-tape.shelf',
-  LEFT = 'night-tape.tape',
-  read = (k) => {
-    try {
-      return JSON.parse(localStorage.getItem(k))
-    } catch {
-      return null // no storage here: then nothing is kept, and that is all
-    }
-  },
-  store = (k, v) => {
-    try {
-      if (v === null) localStorage.removeItem(k)
-      else localStorage.setItem(k, JSON.stringify(v))
-    } catch {
-      /* as above */
-    }
-  },
-  shelf = () => (Array.isArray(read(SHELF)) ? read(SHELF) : []).filter((c) => c && Array.isArray(c.marks) && Array.isArray(c.way))
+let due = [], // what goes on the shelf as soon as somebody plays, and there is room
+  out = false // and the one that was in the camera is out of it
 // All the tapes there are, as the dashboard hands them out: the last ones from the shelf, tonight's, and a new one.
+const shelf = () => [...(saves.read('shelf') || []), ...due],
+  // (a card from a newer build stays where it is, but here nobody can read it)
+  legible = (c) => Array.isArray(c?.marks) && c.marks.every(Boolean) && Array.isArray(c.way) && !(c.v > FORM)
 const tapes = () => {
-  const past = shelf().map((c, i) => ({ no: c.no ?? i + 1, card: c })),
-    no = (past.at(-1)?.no ?? 0) + 1,
+  const all = shelf().map((c, i) => ({ no: Number.isInteger(c?.no) ? c.no : i + 1, card: c })),
+    no = Math.max(0, ...all.map((q) => q.no)) + 1,
     card = D.sim.tape.card(),
     // (one with nothing on it isn't kept, and the next one gets its number)
-    list = [...past.slice(-11), { no, card }, { no: card.km > 1 ? no + 1 : no, card: null }]
+    list = [...all.filter((q) => legible(q.card)).slice(-11), { no, card }, { no: card.km > 1 ? no + 1 : no, card: null }]
   return { list, now: list.length - 2 }
 }
 // This tape goes on the shelf. A new one is another night, with another weather.
 const shelve = () => {
   const { tape, weather, lot } = D.sim,
     { list, now } = tapes(),
-    c = { ...list[now].card, no: list[now].no }
-  if (c.km > 1) store(SHELF, [...shelf(), c].slice(-40))
+    { no, card } = list[now]
+  if (card.km > 1) due.push({ v: FORM, no, ...card })
+  out = true
   tape.fresh()
-  store(LEFT, null)
   weather.seed = Math.floor(Math.random() * 1e5)
   lot.can = weather.late = 0
 }
-function renew() {
-  shelve()
-  D.night.park({ clock: dash.begins })
+// Something begins here, and from then on it is kept. If something was kept that can't be read, the deck asks first whether that may go.
+const begin = (then) => {
+  if (!saves.begin()) return dash.ask(() => (saves.begin(true), then()))
+  then()
 }
+const renew = () =>
+  begin(() => {
+    shelve()
+    keep()
+    D.night.park({ clock: dash.begins })
+  })
 // The tape stays in the camera. Whoever comes back tomorrow finds it, and the road, where they left them.
-const leave = () => {
-  if (others || demo?.on || !D) return
+// This writes down everything there is to go on with, as it is now: whenever there is something worth remembering, every ten seconds, and when the
+// page goes. (As long as nobody plays, and if there is nothing new, nothing happens: saves.js.)
+const keep = () => {
+  if (others || demo?.on || !D || !saves.playing) return
+  const { night, sim, net } = D,
+    { tape, me, weather, lot } = sim,
+    { sky, clock } = dash.set,
+    r = net.road(me.s),
+    tenth = (x) => Math.round(x * 10) / 10
+  book.night = { sky, clock }
   book.keep()
-  if (!D.night.driving && D.night.state !== 'held') return
-  if (D.sim.tape.m < 200) return
-  store(LEFT, {
-    tape: D.sim.tape.pack(),
-    S: D.sim.me.s,
-    d: D.sim.me.d,
-    clock: D.sim.t + D.sim.hour,
-    seed: D.sim.weather.seed,
-    can: D.sim.lot.can,
-    late: D.sim.weather.late,
+  // First on to the shelf, and only then out of the camera: whatever happens in between, it is still somewhere.
+  if (due.length && !saves.write('shelf', shelf().slice(-40))) return
+  due = []
+  if (out && saves.write('tape', null)) out = false
+  // (what is on it after a few metres nobody would miss)
+  if (tape.m < 200 || !(night.driving || night.state === 'held')) return
+  saves.write('tape', {
+    ...{ v: FORM, no: tapes().list.at(-2).no, tape: tape.pack() },
+    ...{ road: r.name, at: tenth(me.s - r.from), S: tenth(me.s), d: tenth(me.d), clock: tenth(sim.t + sim.hour) },
+    ...{ seed: weather.seed, can: lot.can, late: tenth(weather.late) },
   })
 }
+// Where was that? A place is the name of a road and how far along it. It used to be one number along all the roads, and then more roads came: where
+// the pass begins now, the circuit was until December 30.
+const spot = ({ road, at, S, tape }) => {
+  const { net } = D,
+    all = [...net.roads, net.circuit],
+    moved = !road && S >= 25200 && S < 25200 + net.circuit.L && tape.roads?.at(-1) === 'circuit',
+    r = road ? all.find((q) => q.name === road) : moved ? net.circuit : net.road(S),
+    s = road ? at : S - (moved ? 25200 : r.from)
+  return all.includes(r) && s >= 0 && s < r.L ? r.from + s : null
+}
 const back = () => {
-  const o = read(LEFT),
-    { sim, net } = D
+  const { tape, weather, lot } = D.sim
+  let o = saves.read('tape')
+  // (it is on the shelf already: the page was gone before it was out of the camera)
+  if (o?.no && shelf().some((c) => c?.no === o.no)) [o, out] = [null, true]
   // the same night again; and somebody's first one is a night on which it begins to rain
-  sim.weather.seed = Number.isFinite(o?.seed) ? o.seed : sim.weather.soon(Number.isFinite(o?.clock) ? o.clock : dash.begins)
-  if (!o || !Number.isFinite(o.S) || !Number.isFinite(o.clock)) return { clock: dash.begins }
-  sim.lot.can = o.can ? 1 : 0 // cold by now
-  sim.weather.late = Number.isFinite(o.late) ? o.late : 0
-  try {
-    sim.tape.unpack(o.tape)
-  } catch {
-    sim.tape.fresh()
-    return { clock: dash.begins }
-  }
+  weather.seed = Number.isFinite(o?.seed) ? o.seed : weather.soon(o ? o.clock : dash.begins)
+  if (!o) return { clock: dash.begins }
+  lot.can = o.can ? 1 : 0 // cold by now
+  weather.late = Number.isFinite(o.late) ? o.late : 0
+  tape.unpack(o.tape)
   // The tape was full. Whoever comes back after that comes back for another one.
-  if (sim.tape.full) return (shelve(), { clock: dash.begins })
-  const r = net.road(o.S),
-    there = [...net.roads, net.circuit].includes(r) && o.S >= r.from && o.S < r.from + r.L
-  return { clock: o.clock, ...(there ? { S: o.S } : {}) }
+  if (tape.full) return (shelve(), { clock: dash.begins })
+  const S = spot(o)
+  return { clock: o.clock, ...(S === null ? {} : { S }) }
 }
 
 // ---------------------------------------------------------------- where to go
@@ -221,13 +231,15 @@ const travel = (name) => {
   night.wind()
 }
 // somebody turns the key
-const key = () => {
-  // on a phone every bit of the screen counts
-  if (hands.last === 'touch' && window.top === window && !document.fullscreenElement)
-    document.documentElement.requestFullscreen?.().catch(() => {})
-  awake()
-  D.night.key()
-}
+const key = () =>
+  begin(() => {
+    // on a phone every bit of the screen counts
+    if (hands.last === 'touch' && window.top === window && !document.fullscreenElement)
+      document.documentElement.requestFullscreen?.().catch(() => {})
+    awake()
+    keep()
+    D.night.key()
+  })
 // ---------------------------------------------------------------- what the video deck writes on the picture
 const DEMO = { pad: 'demo.pad', keys: 'demo.keys', touch: 'demo.touch' }
 const HINTS = {
@@ -313,7 +325,15 @@ function picture(now, el) {
   if (acc > T) acc = 0
   late += ((steps > 1 ? 1 : 0) - late) * 0.04
   if (hands.touch.size) moved = performance.now() // a hand that rests on something is somebody as well
-  if (!demo.on && !others && !dash.sheet && D.night.state === 'garage' && D.night.t > WAIT && performance.now() - moved > WAIT * 1000)
+  if (
+    !demo.on &&
+    !others &&
+    !dash.sheet &&
+    !dash.asks &&
+    D.night.state === 'garage' &&
+    D.night.t > WAIT &&
+    performance.now() - moved > WAIT * 1000
+  )
     demo.loop()
   titles()
   const t0 = performance.now()
@@ -393,6 +413,7 @@ function loop(now) {
     travel,
     manual: (tall) => contents(hands.last, (a) => hands.label(a), t, tall, book),
     book,
+    lost: () => saves.lost,
     // they are done with it
     fit: (changes, shop) => {
       book.fit(changes)
@@ -431,8 +452,15 @@ function loop(now) {
   })
   dash.apply()
   D.book = book
-  D.sim.tape.heard = (m) => !D.sim.stock && !D.sim.auto && book.moment(m) && D.sim.events.push('stamp')
-  D.sim.visited = (shop) => book.visit(shop, D.sim.t + D.sim.hour)
+  // whatever is worth remembering is worth keeping, at once
+  D.sim.tape.heard = (m) => {
+    if (!D.sim.stock && !D.sim.auto && book.moment(m)) D.sim.events.push('stamp')
+    keep()
+  }
+  D.sim.visited = (shop) => {
+    if (book.visit(shop, D.sim.t + D.sim.hour)) D.sim.events.push('stamp')
+    keep()
+  }
   demo = D.demo = new Attract(D, {
     others: () => !!others,
     changed: () => hands.clear(),
@@ -443,6 +471,7 @@ function loop(now) {
     if (demo.on) return // nobody is playing
     if (state === 'drive') {
       awake()
+      if (saves.begin()) keep()
       if (!D.played) {
         D.played = true
         dispatchEvent(new Event('52in1:playing'))
@@ -452,7 +481,7 @@ function loop(now) {
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      leave()
+      keep()
       // nobody is watching the road
       if (D.night.driving && !D.sim.auto && !demo.on) D.night.hold(true)
       snd?.c.suspend()
@@ -463,9 +492,9 @@ function loop(now) {
       awake()
     }
   })
-  addEventListener('pagehide', leave)
+  addEventListener('pagehide', keep)
   document.addEventListener('fullscreenchange', () => dash.apply())
-  setInterval(leave, 10000)
+  setInterval(keep, 10000)
   // The first picture takes a moment, because the graphics card has to learn all of this first: the garage, and the road behind it.
   const dealt = joining && (await joining)
   if (dealt) {
