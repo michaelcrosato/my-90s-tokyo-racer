@@ -6,6 +6,7 @@
 // roofs, much too high to count.
 import { load } from './sim.mjs'
 const { lib, net, make } = await load("export { makeWorld } from './world.js'"),
+  { DRUMS } = lib,
   world = lib.makeWorld(net),
   CELL = 8,
   LOW = 0.25, // (grass at the edge of a country road is a hand high)
@@ -145,6 +146,34 @@ for (const f of net.forks)
       if (!felt) ghosts.push(name)
       if (S.me.v < 5) stuck.push(name)
     }
+// Whoever has come to stand in one of them, facing any way, is pushed out of it.
+const caught = []
+for (const f of net.forks.slice(0, 2))
+  for (const [q, x] of DRUMS)
+    for (let k = 0; k < 8; k++)
+      for (const beside of [-0.6, 0.6]) {
+        const S = make(),
+          psi = (k * Math.PI) / 4,
+          c = Math.cos(psi),
+          s = Math.sin(psi)
+        S.jump(f.from.from + f.at + q + s * beside, x + c * beside)
+        S.friend.off = true
+        S.cars.forEach((o) => o !== S.me && (o.off = true))
+        Object.assign(S.me, { s: f.from.from + f.at + q + s * beside, d: x + c * beside, psi })
+        S.drive.u = S.drive.w = S.drive.r = 0
+        const deep = () => {
+          const a = f.from.from + f.at + q - S.me.s,
+            b = x - S.me.d,
+            [C, D] = [Math.cos(S.me.psi), Math.sin(S.me.psi)],
+            [e, g] = [a * C + b * D, b * C - a * D]
+          return 0.27 - Math.hypot(e - Math.min(2.15, Math.max(-2.1, e)), g - Math.min(0.84, Math.max(-0.84, g)))
+        }
+        const before = deep()
+        for (let i = 0; i < 60; i++) for (let j = 0; j < 4; j++) S.drums(1 / 240)
+        if (before < 0.02 || deep() > 0.02)
+          caught.push(`${f.road.name} ${q}, turned ${k * 45}°, ${beside}: ${before.toFixed(2)} -> ${deep().toFixed(2)}`)
+      }
 tell(!ghosts.length, 'the drums at an exit are solid', ghosts.length ? `not for ${ghosts.slice(0, 4).join(' | ')}` : `${runs} runs`)
 tell(!stuck.length, 'and nobody gets stuck there', stuck.slice(0, 4).join(' | '))
-process.exit(wrong.length || across.size || bare.length || open.length || ghosts.length || stuck.length ? 1 : 0)
+tell(!caught.length, 'or stays in one, whichever way they face', caught.slice(0, 4).join(' | '))
+process.exit(wrong.length || across.size || bare.length || open.length || ghosts.length || stuck.length || caught.length ? 1 : 0)

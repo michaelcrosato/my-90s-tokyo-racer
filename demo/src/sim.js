@@ -1006,12 +1006,14 @@ export class Sim {
           a = x * c + y * s,
           b = y * c - x * s
         if (Math.hypot(a - clamp(a, -2.1, 2.15), b - clamp(b, -0.84, 0.84)) > 0.27) continue
+        // away from it to that side of the car, whichever way the car stands on the road
         const off = b > 0 ? -1 : 1,
           va = Math.max(0, this.flow[0])
-        me.d += off * 2.5 * h
+        me.d += off * c * 2.5 * h
+        me.s = net.go(me.s, -off * s * 2.5 * h)
         if (this.t - (this.thud[i] ?? -9) < 1) continue
         this.thud[i] = this.t
-        this.knock(x, 0, -D.car.mass * va * 0.14, off * D.car.mass * 0.3)
+        this.knock(x, 0, (-0.14 * va - 0.3 * off * s) * D.car.mass, 0.3 * off * c * D.car.mass)
         this.bang(clamp(0.2 + va * 0.012, 0, 0.8), 'wall')
       }
     }
