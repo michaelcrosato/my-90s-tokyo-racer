@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { uvOf } from './atlas.js'
-import { mod, DS, LANE, EDGE, KERB, OPEN } from './roads.js'
+import { mod, DS, LANE, EDGE, KERB, OPEN, APART, DRUMS } from './roads.js'
 import { places, DRY } from './places.js'
 import { garage } from './garage.js'
 import { parking } from './parking.js'
@@ -73,6 +73,23 @@ export const dice = (seed) => {
   return { rnd, rr: (a, b) => a + (b - a) * rnd(), pick: (a) => a[Math.floor(rnd() * a.length)] }
 }
 const has = (list, s) => (list || []).some(([a, b]) => s >= a && s < b)
+// Pieces of ground without a dent, as their corners [x, z], one after the other. How far is a place from each of their edges, to one side of it?
+const edges = (P, [x, z]) =>
+  P.map(([a, c], i) => {
+    const [b, d] = P[(i + 1) % P.length]
+    return ((x - a) * (d - c) - (z - c) * (b - a)) / (Math.hypot(b - a, d - c) || 1)
+  })
+// is the place inside, and that far from the edge?
+const inside = (P, at, far) => edges(P, at).every((v) => v > far) || edges(P, at).every((v) => v < -far)
+// is there a gap that wide between two of them?
+const apart = (P, Q, gap) =>
+  [P, Q].some((A) => {
+    const [p, q] = [P, Q].map((M) => M.map((m) => edges(A, m)))
+    return A.some((_, i) => {
+      const [a, b] = [p, q].map((M) => M.map((m) => m[i]))
+      return Math.min(...a) > Math.max(...b) + gap || Math.min(...b) > Math.max(...a) + gap
+    })
+  })
 
 // what stands along each road. Lamps are white in town and orange out by the water, as they were.
 const DRESS = {
@@ -136,6 +153,7 @@ const DRESS = {
 export function makeWorld(net) {
   const { loop, forks, joins } = net,
     lamps = [],
+    blocks = [], // every house: its corners on the ground as [x, z], one after the other, and how high its roof is
     at = net.place,
     pos = (r, s, x, y, f = at(r, s)) => net.pos(0, x, y, f),
     // each road in pieces of about 150 m
@@ -158,17 +176,23 @@ export function makeWorld(net) {
     low = (r, s) => !!r.ground && s > r.ground[0] && s < r.ground[1],
     // how much the wall on the left stands further in than usual, because there is no left lane
     inset = (r, s) => net.walls(r, s)[0] + EDGE + KERB,
-    // the stretch where the nose is still a wedge: is it on this road's left, or on its right?
-    wedge = (r, s) => {
+    // the stretch where the nose is still a wedge: is it on this road's left, or on its right? And how far is it to where the two begin to part?
+    tip = (r, s) => {
       for (const [list, main, sign] of [
         [forks, 'from', 1],
         [joins, 'into', -1],
       ])
         for (const f of list) {
           const q = f[main] === r ? net.past(r, f.at, s) * sign : f.road === r ? (sign > 0 ? s : r.L - s) : -1
-          if (q >= OPEN && q < WEDGE) return f[main] === r ? 'left' : 'right'
+          if (q >= OPEN && q < WEDGE) return { side: f[main] === r ? 'left' : 'right', q }
         }
       return null
+    },
+    wedge = (r, s) => tip(r, s)?.side,
+    // how far behind the foot of a parapet something may stand: on the wedge there is less room, because the other road's has to fit as well
+    behind = (r, s, want) => {
+      const q = tip(r, s)?.q
+      return q ? Math.min(want, (APART * q * q) / 2 - Math.min(KERB, APART * q * q * 0.42) - 0.04) : want
     }
 
   // is that in the middle of a road that lies on the ground, or right beside it?
@@ -243,6 +267,18 @@ export function makeWorld(net) {
     )
   }
 
+  // where two roads part or come together, and where the wedge between them ends
+  const seams = (r) =>
+    [
+      [forks, 'from', 1],
+      [joins, 'into', -1],
+    ].flatMap(([list, main, sign]) =>
+      list.flatMap((f) => [
+        ...(f[main] === r ? [f.at, f.at + OPEN * sign, f.at + WEDGE * sign] : []),
+        ...(f.road === r ? [OPEN, WEDGE].map((q) => (sign > 0 ? q : r.L - q)) : []),
+      ]),
+    )
+
   // ---------------------------------------------------------------- the decks
   for (const r of net.roads) {
     const g0 = pieces.get(r),
@@ -252,15 +288,8 @@ export function makeWorld(net) {
         ...(dress(r).rail || []).flat(),
         ...(r.lot ? [r.lot.from - 26, r.lot.to + 26] : []),
         ...(r.ground || []),
+        ...seams(r),
       ]
-    for (const [list, main, sign] of [
-      [forks, 'from', 1],
-      [joins, 'into', -1],
-    ])
-      for (const f of list) {
-        if (f[main] === r) marks.push(f.at, f.at + OPEN * sign, f.at + WEDGE * sign)
-        if (f.road === r) marks.push(...[OPEN, WEDGE].map((q) => (sign > 0 ? q : r.L - q)))
-      }
     for (let k = 0; k < g0.length; k++) {
       const g = g0[k],
         a = k * CH,
@@ -387,9 +416,8 @@ export function makeWorld(net) {
       quad(c[0], c[3], c[2], c[1], c[4], 0, 1, 0)
       if (sign < 0) continue
       // drums to break your fall, a striped board, and a lamp that never stops flashing
-      for (const q of [25, 28.2, 31.4]) {
-        const x = -0.01 - (q * q) / 2400,
-          e = at(A, f.at + q),
+      for (const [q, x] of DRUMS) {
+        const e = at(A, f.at + q),
           c = (i, y) => {
             const a = (i / 5) * Math.PI
             return pos(A, 0, x + Math.cos(a) * 0.27, y, e).map((v, k) => v + e.t[k] * Math.sin(a) * 0.27)
@@ -432,10 +460,18 @@ export function makeWorld(net) {
         strip(r, s, e, far, 0.98, far, 3.3, 3)
         strip(r, s, e, far, 3.3, far - 0.5, 4.0, 3, { u0: 2.3 })
       }
+      // Behind the parapets stand the walls of the cutting. Where two roads are one already, there is none between them.
       const d = Math.max(0, -Math.min(at(r, s).p[1], at(r, e).p[1]) + 1.4)
       if (d > 1.5) {
-        strip(r, s, e, -4.7, 0.98, -4.8, d, 2, { u0: 0.98, u1: d })
-        strip(r, s, e, far, 0.98, far + 0.1, d, 2, { u0: 0.98, u1: d })
+        const cuts = [s, ...seams(r).filter((q) => q > s && q < e), e].sort((x, y) => x - y),
+          left = (x) => (q) => net.walls(r, q)[0] - behind(r, q, x),
+          right = (x) => (q) => (two(r, m) ? 13.42 + x : net.walls(r, q)[1] + behind(r, q, x))
+        for (let q = 0; q + 1 < cuts.length; q++) {
+          const [a, b] = [cuts[q], cuts[q + 1]],
+            t = net.throat(r, (a + b) / 2)
+          if (!t?.main) strip(r, a, b, left(0.5), 0.98, left(0.6), d, 2, { u0: 0.98, u1: d })
+          if (!t || t.main) strip(r, a, b, right(0.48), 0.98, right(0.58), d, 2, { u0: 0.98, u1: d })
+        }
       }
     }
     // the columns it stands on. The big bridge has none.
@@ -510,10 +546,57 @@ export function makeWorld(net) {
         board(r, s, b + 0.07, b + 0.2, 0.7, 0.84, 11, [0, 0, 1, 1], { z: 34, col: two(r, s) ? [1, 0.52, 0.12] : [1, 1, 0.92], zone: z })
     }
   }
+  // where the roads are, on squared paper, so that nothing gets built on one
+  const CELL = 48,
+    paper = new Map()
+  for (const r of net.roads)
+    for (let i = 0; i < r.n; i += 4) {
+      const f = at(r, i * DS),
+        pair = two(r, i * DS),
+        m = pair ? 4.6 : 0,
+        x = f.p[0] + f.r[0] * m,
+        z = f.p[2] + f.r[2] * m,
+        k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL)
+      if (!paper.has(k)) paper.set(k, [])
+      paper.get(k).push([x, z, pair ? 13 : 6.4, r, i * DS])
+    }
+  // the dots of the roads that something r metres large may touch there, one after the other, until `it` says yes to one
+  const any = (x, z, r, it) => {
+    const n = Math.ceil((r + 13) / CELL),
+      a = Math.floor(x / CELL),
+      b = Math.floor(z / CELL)
+    for (let i = a - n; i <= a + n; i++)
+      for (let j = b - n; j <= b + n; j++)
+        for (const p of paper.get(i + ',' + j) || []) if (Math.hypot(p[0] - x, p[1] - z) < r + p[2] && it(p)) return true
+    return false
+  }
+  const onRoad = (x, z, r, which) => any(x, z, r, (p) => which(p[3]))
+  // How high up is there room above a piece of ground, until another road passes over it? (ground: its corners, one after the other. A deck
+  // is 1.7 m thick, and the beams it lies on hang 1.6 m further down.) A road that lies lower than that leaves none at all.
+  const under = (r, ground) => {
+    const [x, z] = [0, 1].map((k) => ground.reduce((sum, p) => sum + p[k], 0) / ground.length),
+      size = Math.max(...ground.map((p) => Math.hypot(p[0] - x, p[1] - z)))
+    let room = Infinity
+    any(x, z, size + 4 * DS, ([, , , q, s]) => {
+      if (q === r || q.tunnel(s)) return false
+      const f = at(q, s),
+        g = at(q, Math.min(q.L, s + 4 * DS)),
+        [a, b] = [-4.86 + inset(q, s), two(q, s) ? 14.05 : 4.86],
+        deck = [
+          [f, a],
+          [f, b],
+          [g, b],
+          [g, a],
+        ].map(([e, d]) => [e.p[0] + e.r[0] * d, e.p[2] + e.r[2] * d])
+      if (!apart(ground, deck, 1.2)) room = Math.min(room, f.p[1] - 3.3, g.p[1] - 3.3)
+      return false
+    })
+    return room
+  }
   const home = garage({ net, geo, strip, box, board, lamp, pos, Geo, TUBE, SOD })
   parking({ net, geo, strip, box, board, lamp, pos, MERC, TUBE })
   const fields = circuit({ net, geo, Geo, strip, box, board, lamp, pos, MERC, SOD, TUBE }),
-    kit = { net, geo, Geo, dice, strip, box, board, lamp, pos, MERC, SOD, TUBE },
+    kit = { net, geo, Geo, dice, strip, box, board, lamp, pos, under, blocks, MERC, SOD, TUBE },
     west = country(kit)
   street(kit)
   // What all of the city stands on: the last thing to be drawn, because most of it is hidden, in pieces of a kilometre. Where a road goes down into it there is a
@@ -756,44 +839,31 @@ export function makeWorld(net) {
           for (const x of [5.9, 13.1]) box(r, q, x - 0.13, x + 0.13, 4.57, 4.69, 1.32, 6, { ...o, z: 5200, col: i ? SOD : TUBE })
       }
     })
-    // roads that cross overhead
-    for (const s of dress(r).over || []) {
-      const w = 5
-      box(r, s, -70, 80, 6.6, 8.1, w * 2, 2, { uv: [0, 0, 8, 90] })
-      box(r, s - w, -70, 80, 8.1, 9.1, 0.25, 2, { uv: [0, 0, 1, 90] })
-      box(r, s, -9.4, -7.6, -14, 6.6, 2.2, 2, { uv: [0, 0, 8, 6] })
-      box(r, s, 16.2, 18, -14, 6.6, 2.2, 2, { uv: [0, 0, 8, 6] })
-    }
   }
 
   // ---------------------------------------------------------------- the city
-  // where the roads are, on squared paper, so that nothing gets built on one
-  const CELL = 48,
-    paper = new Map()
-  for (const r of net.roads)
-    for (let i = 0; i < r.n; i += 4) {
-      const f = at(r, i * DS),
-        pair = two(r, i * DS),
-        m = pair ? 4.6 : 0,
-        x = f.p[0] + f.r[0] * m,
-        z = f.p[2] + f.r[2] * m,
-        k = Math.floor(x / CELL) + ',' + Math.floor(z / CELL)
-      if (!paper.has(k)) paper.set(k, [])
-      paper.get(k).push([x, z, pair ? 13 : 6.4, r])
-    }
-  const onRoad = (x, z, r, which) => {
-    const n = Math.ceil((r + 13) / CELL),
-      a = Math.floor(x / CELL),
-      b = Math.floor(z / CELL)
-    for (let i = a - n; i <= a + n; i++)
-      for (let j = b - n; j <= b + n; j++)
-        for (const p of paper.get(i + ',' + j) || []) if (which(p[3]) && Math.hypot(p[0] - x, p[1] - z) < r + p[2]) return true
-    return false
-  }
   const spots = places({ net, geo, at, pos, strip, box, board, lamps, two, inset, onRoad: (x, z, r) => onRoad(x, z, r, () => true) }),
     taken = (x, z, r) => !DRY(x, z) || spots.keep.some(([a, b, c]) => Math.hypot(a - x, b - z) < c + r)
   const NEON = Array.from({ length: 12 }, (_, i) => 'v' + i)
 
+  // Four walls and a flat roof on four corners [x, z]. h: how high the roof is; dice: one number, which says what is lit; kind: 0 offices, 1 flats,
+  // 2 without windows. Gives back what goes into the list of blocks.
+  const raise = (g, C, h, S, dice, kind, col) => {
+    for (const [i, n] of [0, 13, 29, 41].entries()) {
+      const [a, b] = [C[i], C[(i + 1) % 4]]
+      g.quad(
+        [a[0], GROUND, a[1]],
+        [b[0], GROUND, b[1]],
+        [b[0], h, b[1]],
+        [a[0], h, a[1]],
+        [0, h - GROUND, Math.hypot(b[0] - a[0], b[1] - a[1]), 0],
+        [8, S, dice + n, kind],
+        col,
+      )
+    }
+    g.quad(...C.map(([x, z]) => [x, h, z]), [0, 0, 1, 1], [8, S, dice, 2], col)
+    return [C, h]
+  }
   // one stretch of town. The loop's numbers come first, and in the order it always drew them: it has to stay the same town.
   const town = (r, from, to, seed, o = {}) => {
     const { rnd, rr, pick } = dice(seed),
@@ -815,9 +885,9 @@ export function makeWorld(net) {
         rad = ring ? Math.hypot(w, d) / 2 : Math.max(w, d) * 0.53
       if (onRoad(cx, cz, rad, (p) => p === r)) return null
       // in the way of another road, or of the sea: it is thought up all the same, but not built
-      const g = onRoad(cx, cz, rad, (p) => p !== r) || taken(cx, cz, rad) ? new Geo() : geo(r, s),
+      const free = !onRoad(cx, cz, rad, (p) => p !== r) && !taken(cx, cz, rad),
+        g = free ? geo(r, s) : new Geo(),
         q = (a, b, y) => [cx + Rr[0] * a + T[0] * b, y, cz + Rr[2] * a + T[2] * b],
-        y0 = GROUND,
         col = pick([
           [1, 0.95, 0.88],
           [0.8, 0.82, 0.85],
@@ -827,22 +897,14 @@ export function makeWorld(net) {
         ]),
         W = w / 2,
         D = d / 2,
-        face = (a, b, n, len) => {
-          g.quad(
-            [a[0], y0, a[2]],
-            [b[0], y0, b[2]],
-            [b[0], h, b[2]],
-            [a[0], h, a[2]],
-            [0, h - y0, len, 0],
-            [8, r.from + s, sd + n, st],
-            col,
-          )
-        }
-      face(q(-W, -D, 0), q(W, -D, 0), 0, w)
-      face(q(W, -D, 0), q(W, D, 0), 13, d)
-      face(q(W, D, 0), q(-W, D, 0), 29, w)
-      face(q(-W, D, 0), q(-W, -D, 0), 41, d)
-      g.quad(q(-W, -D, h), q(W, -D, h), q(W, D, h), q(-W, D, h), [0, 0, 1, 1], [8, r.from + s, sd, 2], col)
+        C = [
+          [-W, -D],
+          [W, -D],
+          [W, D],
+          [-W, D],
+        ].map(([a, b]) => [q(a, b, 0)[0], q(a, b, 0)[2]])
+      const block = raise(g, C, h, r.from + s, sd, st, col)
+      if (free) blocks.push(block)
       if (h > 58)
         for (const [a, b] of [
           [-W, -D],
@@ -1004,6 +1066,52 @@ export function makeWorld(net) {
     far: [0.45, 120, 260, 24, 44, 50, 140],
   })
 
+  // ---------------------------------------------------------------- roads that cross overhead
+  // They come out of one house and go into another, 75 metres away on both sides or as near to that as there is one that is high enough. Where
+  // there is none, one is built. Otherwise they would end in the air, some of them right above the next road.
+  const ends = []
+  for (const r of net.roads)
+    for (const s of dress(r).over || []) {
+      const w = 5,
+        f = at(r, s),
+        // on the map: x to the right of the road below, e along it
+        spot = (x, e) => {
+          const p = pos(r, s, x, 0, f)
+          return [p[0] + f.t[0] * e, p[2] + f.t[2] * e]
+        },
+        high = blocks.filter(([C, top]) => top > f.p[1] + 9.3 && Math.hypot(C[0][0] - f.p[0], C[0][1] - f.p[2]) < 190),
+        // where it could end, the best place first: from 75 metres inwards, and then from there outwards
+        places = [...Array(90).keys()].map((k) => 75 - k / 2).concat([...Array(90).keys()].map((k) => 75.5 + k / 2)),
+        end = (side) => {
+          const hidden = places.find((x) => [-w, 0, w].every((e) => high.some(([C]) => inside(C, spot(x * side, e), 0.5))))
+          if (hidden) return hidden * side
+          const free = places.find((x) => {
+              const [a, b] = spot((x + 5) * side, 0)
+              return !onRoad(a, b, 12, () => true) && !taken(a, b, 12)
+            }),
+            C = [
+              [-4, -8.5],
+              [14, -8.5],
+              [14, 8.5],
+              [-4, 8.5],
+            ].map(([x, e]) => spot((free + x) * side, e))
+          blocks.push(raise(geo(r, s), C, f.p[1] + 23, r.from + s, (s % 97) / 97, 0, [0.8, 0.82, 0.85]))
+          return free * side
+        },
+        [a, b] = [end(-1), end(1)]
+      box(r, s, a, b, 6.6, 8.1, w * 2, 2, { uv: [0, 0, 8, 90] })
+      box(r, s - w, a, b, 8.1, 9.1, 0.25, 2, { uv: [0, 0, 1, 90] })
+      box(r, s, -9.4, -7.6, -14, 6.6, 2.2, 2, { uv: [0, 0, 8, 6] })
+      box(r, s, 16.2, 18, -14, 6.6, 2.2, 2, { uv: [0, 0, 8, 6] })
+      for (const x of [a, b])
+        ends.push(
+          [-w, 0, w].map((e) => {
+            const [p, q] = spot(x, e)
+            return [p, f.p[1] + 9.1, q]
+          }),
+        )
+    }
+
   // ---------------------------------------------------------------- for the graphics card
   const n = lamps.length,
     lampData = new Float32Array(n * 3 * 4)
@@ -1045,6 +1153,8 @@ export function makeWorld(net) {
     chunks: all.map((g) => [g, g.of || 'town']),
     hills,
     panorama: west.panorama,
+    blocks, // (these two for tools/clear.mjs)
+    ends,
     lampTex,
     cellTex,
     nLamps: n,

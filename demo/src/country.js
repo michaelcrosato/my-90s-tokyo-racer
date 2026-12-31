@@ -498,14 +498,19 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
           if (row < 1 && bumps(s, side * 30, 70, 43) > 0.45) continue
           const tall = rr(12, 19) * (row < 1 ? 0.7 : 1),
             len = Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]),
-            u = rnd() * 40
+            u = rnd() * 40,
+            seed = rnd(),
+            // On the outside of a bend a row gets long, and between its two ends there may be the next bend: it would stand across the road.
+            steps = Math.ceil(len / 2.5),
+            between = Array.from({ length: steps - 1 }, (_, i) => [0, 1].map((k) => P[0][k] + ((P[1][k] - P[0][k]) * (i + 1)) / steps))
+          if (len > 14 && between.some(([x, z]) => !standing(x, z, 2.4))) continue
           geo(r, s).quad(
             [P[0][0], y[0] - 0.4, P[0][1]],
             [P[1][0], y[1] - 0.4, P[1][1]],
             [P[1][0], y[1] + tall, P[1][1]],
             [P[0][0], y[0] + tall, P[0][1]],
             [u, tall, u + len, 0],
-            [CEDAR, r.from + s, rnd(), tall],
+            [CEDAR, r.from + s, seed, tall],
             [1, 1, 1],
             0,
             [-f.r[0] * side, 0.2, -f.r[2] * side],

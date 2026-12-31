@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu'
-import { mod, LANE, OPEN, APART, BAY } from './roads.js'
+import { mod, LANE, OPEN, APART, DRUMS, BAY } from './roads.js'
 import { Drive } from './drive.js'
 import { Tape } from './tape.js'
 import { Weather } from './weather.js'
@@ -113,6 +113,7 @@ export class Sim {
     this.head = [0, 0] // the right stick: how far you turn your head to the right, and up
     this.jolt = 0
     this.shake = 0
+    this.thud = [] // when it last hit each of the drums before an exit
     this.events = []
     this.glass = [0, 0]
     this.lens = 0.003
@@ -912,6 +913,7 @@ export class Sim {
         }
       } else me.s = net.go(me.s, ds)
       this.walls(h)
+      this.drums(h)
     }
     me.psi = mod(me.psi + Math.PI, 2 * Math.PI) - Math.PI
     me.vd = D.u * Math.sin(me.psi) + D.w * Math.cos(me.psi)
@@ -986,6 +988,32 @@ export class Sim {
         this.scraped = Math.max(this.scraped || 0, Math.abs(vb))
       }
       this.rub = 0.12
+    }
+  }
+  // The drums where an exit parts stand on the road itself. Each of them takes some of your speed, and you slide off to one side of it.
+  drums(h) {
+    const { net, me, drive: D } = this,
+      r = net.road(me.s),
+      c = Math.cos(me.psi),
+      s = Math.sin(me.psi)
+    for (const f of net.forks) {
+      const q = f.from === r ? net.past(r, f.at, me.s - r.from) : 0
+      if (q < DRUMS[0][0] - 3 || q > DRUMS[2][0] + 3) continue
+      for (const [i, [at, d]] of DRUMS.entries()) {
+        const x = at - q,
+          y = d - me.d,
+          // as the car sees it: so far ahead, and so far to the right
+          a = x * c + y * s,
+          b = y * c - x * s
+        if (Math.hypot(a - clamp(a, -2.1, 2.15), b - clamp(b, -0.84, 0.84)) > 0.27) continue
+        const off = b > 0 ? -1 : 1,
+          va = Math.max(0, this.flow[0])
+        me.d += off * 2.5 * h
+        if (this.t - (this.thud[i] ?? -9) < 1) continue
+        this.thud[i] = this.t
+        this.knock(x, 0, -D.car.mass * va * 0.14, off * D.car.mass * 0.3)
+        this.bang(clamp(0.2 + va * 0.012, 0, 0.8), 'wall')
+      }
     }
   }
   // other cars are as solid as you are

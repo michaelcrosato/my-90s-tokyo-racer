@@ -27,7 +27,7 @@ const KERB = 0.15, // how high the pavement is
   RIGHT = 13.4,
   FAR = 18.4 // and on the right
 
-export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC, TUBE }) {
+export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, under, blocks, MERC, TUBE }) {
   const r = net.roads.find((q) => q.city),
     { cross, lights, shops, wide: WIDE } = r.city,
     [P0, P1] = r.pair,
@@ -212,17 +212,23 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       [0.95, 0.95, 0.95],
       [0.55, 0.57, 0.6],
     ]
-  // one house: from s0 to s1 along the street, d how far off its front is, deep how far it goes back
+  // One house: from s0 to s1 along the street, d how far off its front is, deep how far it goes back. Where an expressway passes over it, it has
+  // as many floors as fit underneath: there are shops under them all over town. If not even the ground floor fits, it is thought up all the same,
+  // but not built, or every house after it would be another one.
   const house = (s0, s1, d, deep, floors, o = {}) => {
     const side = d < 0 ? -1 : 1,
-      g = geo(r, (s0 + s1) / 2),
       S = r.from + (s0 + s1) / 2,
       base = at((s0 + s1) / 2, d)[1] + (o.y ?? KERB),
       low = o.low ?? 4.1, // the ground floor
-      top = base + low + floors * 3.5,
       back = d + side * deep,
       A = [s0, s1].map((s) => at(s, d)),
       B = [s0, s1].map((s) => at(s, back)),
+      ground = [A[0], A[1], B[1], B[0]].map(([x, , z]) => [x, z]),
+      room = under(r, ground),
+      fit = Math.min(floors, Math.floor((room - 0.4 - base - low) / 3.5)),
+      built = fit > 0 || (fit === 0 && low > 0),
+      g = built ? geo(r, (s0 + s1) / 2) : new Geo(),
+      top = base + low + Math.max(0, fit) * 3.5,
       up = (p, y) => [p[0], y, p[2]],
       col = o.col || pick(TINTS),
       seed = rnd(),
@@ -230,6 +236,7 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
       len = s1 - s0,
       f = net.place(r, (s0 + s1) / 2),
       N = f.r.map((v) => -v * side)
+    if (built) blocks.push([ground, top])
     // the front, above the shops, and the shops
     g.quad(
       up(A[0], base + low),
@@ -255,17 +262,18 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         N,
       )
       // and what falls out of its windows on to the pavement, as long as it is open
-      lamp(
-        r,
-        (s0 + s1) / 2,
-        d - side * 0.9,
-        2.3,
-        34 * len ** 0.8,
-        len * 0.42,
-        true,
-        seed > 0.55 ? [1, 0.84, 0.66] : [0.95, 1, 0.94],
-        0,
-      ).deep = -3
+      if (built)
+        lamp(
+          r,
+          (s0 + s1) / 2,
+          d - side * 0.9,
+          2.3,
+          34 * len ** 0.8,
+          len * 0.42,
+          true,
+          seed > 0.55 ? [1, 0.84, 0.66] : [0.95, 1, 0.94],
+          0,
+        ).deep = -3
     }
     // its sides and its back, for those who come round the corner
     for (const [p, q, nn] of [
@@ -285,7 +293,7 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         nn,
       )
     g.quad(up(A[0], top), up(A[1], top), up(B[1], top), up(B[0], top), [0, 0, 1, 1], [WALL, S, seed, 2], col, 0, [0, 1, 0])
-    return { top, base, low, side, S, g, mid: (s0 + s1) / 2, len }
+    return { top, base, low, side, S, g, mid: (s0 + s1) / 2, len, high: low + floors * 3.5, free: room === Infinity }
   }
   // what hangs on a house: signs that stand out from the wall, a board over the shop, another one on the roof
   const dress = (h, d, busy) => {
@@ -298,11 +306,17 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         y = base + low + 0.6 + rnd() * Math.max(0, top - base - low - tall - 1.4),
         a = at(s, d - side * 0.25),
         b = at(s, d - side * (0.25 + w)),
-        [p, q] = side < 0 ? [a, b] : [b, a]
+        [p, q] = side < 0 ? [a, b] : [b, a],
+        t = net.place(r, s).t,
+        // (not where it would hang into the expressway)
+        clear = under(
+          r,
+          [p, q, q, p].map((v, i) => [v[0] + (i > 1 ? t[0] * 0.3 : 0), v[2] + (i > 1 ? t[2] * 0.3 : 0)]),
+        ),
+        to = y + tall + 0.3 < clear ? g : new Geo()
       for (const e of [0, 0.3]) {
-        const t = net.place(r, s).t,
-          m = (v, y) => [v[0] + t[0] * e, y, v[2] + t[2] * e]
-        g.quad(
+        const m = (v, y) => [v[0] + t[0] * e, y, v[2] + t[2] * e]
+        to.quad(
           m(e ? q : p, y),
           m(e ? p : q, y),
           m(e ? p : q, y + tall),
@@ -333,15 +347,15 @@ export function street({ net, geo, Geo, dice, strip, box, board, lamp, pos, MERC
         net.place(r, mid).r.map((v) => -v * side),
       )
     }
-    if (rnd() < busy * 0.5 && top - base < 34) {
-      // on the roof, looking down the street at whoever comes
+    if (rnd() < busy * 0.5 && h.high < 34) {
+      // on the roof, looking down the street at whoever comes, if there is nothing but sky above it
       const w = rr(6, 9),
         n = pick(ROOFS),
         a = at(mid, d + side * 0.4),
         b = at(mid, d + side * (0.4 + w)),
         [p, q] = side < 0 ? [b, a] : [a, b],
         y = top + 0.9
-      g.quad(
+      ;(h.free ? g : new Geo()).quad(
         [p[0], y, p[2]],
         [q[0], y, q[2]],
         [q[0], y + w / 2, q[2]],
