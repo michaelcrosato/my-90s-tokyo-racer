@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu'
 import { makeRoads } from './roads.js'
 import { makeAtlas } from './atlas.js'
 import { makeWorld } from './world.js'
-import { Heap, WORDS } from './heap.js'
+import { Heap, WORDS, distant } from './heap.js'
 import { thrifty } from './lab.js'
 import { makeShading, noiseTexture, KINDS } from './shade.js'
 import { coupe, sedan, truck } from './cars.js'
@@ -100,8 +100,16 @@ export async function start(canvas, opt = {}) {
   // everything that stands still, in one heap: the pieces, the mountains by how far away they are, and all of those in one for whoever looks over from the city
   const heap = new Heap(
       [
-        ...world.chunks.map(([g, of]) => [g, { of }]),
-        ...world.hills.map(([g, from, to]) => [g, { from, to }]),
+        ...world.chunks.flatMap(([g, of]) => {
+          const less = of === 'bottom' ? g.i : distant(g, KINDS.slim)
+          return less.length > g.i.length * 0.9
+            ? [[g, { of }]]
+            : [
+                [g, { of, from: 0, to: 600 }],
+                [g, { of, from: 600, to: 1e9 }, less],
+              ]
+        }),
+        ...world.hills.map(([g, from, to, less]) => [g, { from, to }, less]),
         ...world.panorama.map((g) => [g, { whole: true }]),
       ],
       KINDS,
@@ -201,13 +209,16 @@ export async function start(canvas, opt = {}) {
   // exposure, so it matters how many things there are: from the city at night nobody sees the mountains, and from an expressway not much of a street.
   const at = new THREE.Vector3(1e9, 0, 0),
     here = new THREE.Vector3()
-  let sunny = false
+  let sunny = false,
+    close_up = 1
   const order = () => {
-    const lit = sim.day > 0.01
+    const lit = sim.day > 0.01,
+      zoom = Math.max(1, sim.tele || 1) // (zooming in brings the details back)
     here.set(...net.at(sim.me.s).p)
-    if (here.distanceTo(at) < 25 && lit === sunny) return
+    if (here.distanceTo(at) < 25 && lit === sunny && Math.abs(zoom - close_up) < 0.25) return
     at.copy(here)
     sunny = lit
+    close_up = zoom
     const out = Math.min(1, 5 * sim.wild(here.toArray())),
       whole = lit && here.x > -1000 && here.z > -8000, // (from the city all of the mountains are one thing)
       reach = {
@@ -218,10 +229,12 @@ export async function start(canvas, opt = {}) {
         bottom: 1e9,
       }
     heap.sort((q) => {
-      const d = Math.max(0, here.distanceTo(q.mid) - q.round)
+      const d = Math.max(0, here.distanceTo(q.mid) - q.round),
+        looks = d / zoom
       if (q.whole) return whole ? 9e7 : -1
+      if (q.to && (looks < q.from || looks >= q.to)) return -1
       if (q.of) return d >= reach[q.of] ? -1 : q.of === 'bottom' ? 1e8 : d
-      return d < reach.hills && d >= q.from && d < q.to ? d : -1
+      return d < reach.hills ? d : -1
     })
   }
   // What o'clock it is, seen from outside: where the sun is, what the sky looks like, and how much of it gets to you.

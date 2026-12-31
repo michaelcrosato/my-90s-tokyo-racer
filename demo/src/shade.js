@@ -525,6 +525,7 @@ export const KINDS = {
   holes: new Set(open.map((c) => +c.match(/case (\d+)/)[1])),
   bare: new Set([12, 14, 15]), // throw no shadow: lamps that blink, the sky, and the water
   own: new Set([8, 19, 20, 66, 81, 84, 87]), // have a number of their own, which dice are thrown with
+  slim: new Set([2, 7, 11, 18, 63, 65, 86, 88]), // concrete, steel posts, reflectors, kerbs, rails: from far away what is thin of them can't be seen
 }
 const FOLK = /* wgsl */ `
     case 47: { // what people wear. The light finds the folds.

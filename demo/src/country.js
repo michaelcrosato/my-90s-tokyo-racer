@@ -254,10 +254,12 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
       }
       return vista.get(k)
     }
-  // coarse: the same once more in large squares, for whoever is a long way off. g: where to put it, if it is for the panorama
+  // coarse: the same once more in large squares, for whoever is a long way off. g: where to put it, if it is for the panorama. In between there are two
+  // versions with the same corners, but not all of them (less): their squares are 12 metres wide at least, or 24, where there is no road close by.
   const ground = (cx, cz, coarse, g = null) => {
     const all = !!g
     g ||= new Geo()
+    if (!all && !coarse) g.less = [[], []]
     for (let x0 = cx; x0 < Math.min(X[1], cx + CHUNK); x0 += TILE)
       for (let z0 = cz; z0 < cz + CHUNK; z0 += TILE) {
         const far = away(x0, z0),
@@ -314,15 +316,37 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
               ),
             )
           }
-        for (let j = 0; j < n; j++)
-          for (let i = 0; i < n; i++) {
-            const c = [I(i, j), I(i + 1, j), I(i + 1, j + 1), I(i, j + 1)]
-            if (c.some((v) => free[v] < 13.4)) continue
-            const v = [j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i].map((k) => id[k])
-            g.i.push(v[0], v[3], v[2], v[0], v[2], v[1])
+        // one square, k small ones wide, or the four it is made of if a road comes that close
+        const square = (list, i, j, k) => {
+          let d = 99
+          for (let b = j; b <= j + k; b++) for (let a = i; a <= i + k; a++) d = Math.min(d, free[I(a, b)])
+          if (d < 13.4 || (k > 1 && d < 24)) {
+            if (k > 1)
+              for (const [a, b] of [
+                [0, 0],
+                [1, 0],
+                [0, 1],
+                [1, 1],
+              ])
+                square(list, i + (a * k) / 2, j + (b * k) / 2, k / 2)
+            return
           }
+          const v = [j * (n + 1) + i, j * (n + 1) + i + k, (j + k) * (n + 1) + i + k, (j + k) * (n + 1) + i].map((q) => id[q])
+          list.push(v[0], v[3], v[2], v[0], v[2], v[1])
+        }
+        const lists = g.less
+          ? [
+              [g.i, 1],
+              [g.less[0], n === 20 ? 2 : 1],
+              [g.less[1], n === 20 ? 4 : n === 10 ? 2 : 1],
+            ]
+          : [[g.i, 1]]
+        for (const [list, k] of lists) for (let j = 0; j < n; j += k) for (let i = 0; i < n; i += k) square(list, i, j, k)
         // where squares of two sizes meet, a hem hangs down behind the edge. (The pieces next to this one may be there in the other size.)
-        if (n < 20 && !all)
+        for (const [list, step] of all ? [] : lists) {
+          if (n / step === 20) continue
+          const fine = g.i
+          g.i = list
           for (const [a, b, i, j] of [
             [0, 1, 0, -1],
             [1, 2, 1, 0],
@@ -332,21 +356,34 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
             const x = x0 + i * TILE,
               z = z0 + j * TILE
             if (x >= cx && x < cx + CHUNK && z >= cz && z < cz + CHUNK && (coarse || grain(x, z) === n)) continue
-            for (let k = 0; k < n; k++) {
+            for (let k = 0; k < n; k += step) {
               const P = (c, t) => ({ 0: [t, 0], 1: [n, t], 2: [n - t, n], 3: [0, n - t] })[c],
                 p = P(a, k),
-                o = P(a, k + 1),
+                o = P(a, k + step),
                 V = ([i, j], down) => [x0 + i * q, H[I(i, j)] - down, z0 + j * q]
-              g.quad(V(p, 0), V(o, 0), V(o, q * 0.22), V(p, q * 0.22), [0, 0, 1, 1], [EARTH, S, 0.5, 0], [1, 1, 1], 0, [0, 1, 0])
+              g.quad(
+                V(p, 0),
+                V(o, 0),
+                V(o, q * step * 0.22),
+                V(p, q * step * 0.22),
+                [0, 0, 1, 1],
+                [EARTH, S, 0.5, 0],
+                [1, 1, 1],
+                0,
+                [0, 1, 0],
+              )
             }
           }
+          g.i = fine
+        }
       }
     return g
   }
   for (let cx = X[0]; cx < X[1]; cx += CHUNK)
     for (let cz = Z[0]; cz < Z[1]; cz += CHUNK) {
       const near = land.away(cx + CHUNK / 2, cz + CHUNK / 2) < 1300
-      far.push([ground(cx, cz, false), 0, near ? 1500 : 1e9])
+      const g = ground(cx, cz, false)
+      far.push([g, 0, 450], [g, 450, 1000, g.less[0]], [g, 1000, near ? 1500 : 1e9, g.less[1]])
       if (near) far.push([ground(cx, cz, true), 1500, 1e9])
       ground(cx, cz, true, view(cx, cz))
     }

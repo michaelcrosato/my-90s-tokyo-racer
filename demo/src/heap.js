@@ -20,22 +20,43 @@ const pack = (x) => Math.round(Math.min(1, Math.max(0, x)) * 1023),
     return Math.round((u + 1) * 2047) | (Math.round((v + 1) * 2047) << 12)
   }
 
+// The triangles of a Geo that still matter from far away. A post twelve centimetres wide is a tenth of a dot at 600 metres, and a kilometre of road has hundreds
+// of them. slim: the materials such things are made of. What shines is seen from anywhere, and isn't among them.
+export const distant = ({ p, d, i }, slim, thin = 0.32) => {
+  const out = []
+  for (let k = 0; k < i.length; k += 3) {
+    const [a, b, c] = [i[k] * 3, i[k + 1] * 3, i[k + 2] * 3]
+    if (slim.has(d[i[k] * 4])) {
+      const [ux, uy, uz] = [p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]],
+        [vx, vy, vz] = [p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]],
+        area = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx),
+        long = Math.max(Math.hypot(ux, uy, uz), Math.hypot(vx, vy, vz), Math.hypot(ux - vx, uy - vy, uz - vz))
+      if (area < long * thin) continue
+    }
+    out.push(i[k], i[k + 1], i[k + 2])
+  }
+  return out
+}
+
 export class Heap {
-  // list: [a Geo, and what else there is to say about it]. holes: the materials one can see through somewhere. They get a shader of their own: a graphics card
+  // list: [a Geo, what else there is to say about it, and which of its corners make up its triangles, if not all of them do]. holes: the materials one can see through somewhere. They get a shader of their own: a graphics card
   // for a phone finds out what is hidden before it paints anything, but only where nothing can turn out to have a hole in it. bare: those that throw no shadow.
   // own: those that have a number of their own, to throw dice with. The shader rounds it to a 1024th, so it has to be one.
   constructor(list, { holes, bare, own }) {
     let corners = 0,
       n = 0
-    for (const [g] of list) {
-      corners += g.z.length
-      n += g.i.length
+    const known = new Map()
+    for (const [g, , less] of list) {
+      if (!known.has(g)) corners += g.z.length
+      known.set(g, null)
+      n += (less || g.i).length
     }
     const A = new Uint32Array(corners * WORDS),
       F = new Float32Array(A.buffer),
       I = new Uint32Array(n)
     let first = 0
     this.pieces = list.map(([g, more]) => {
+      if (known.get(g)) return { ...known.get(g), ...more } // (the same thing once more, with fewer triangles)
       const { p, u, d, c, z, n: N } = g,
         box = new THREE.Box3(),
         q = new THREE.Vector3()
@@ -59,8 +80,7 @@ export class Heap {
       let far = 0
       for (let k = 0; k < z.length; k++) far = Math.max(far, mid.distanceToSquared(q.fromArray(F, (first + k) * WORDS)))
       first += z.length
-      return {
-        ...more,
+      const piece = {
         box,
         mid,
         round: Math.sqrt(far),
@@ -72,14 +92,17 @@ export class Heap {
         cast: null,
         open: null,
       }
+      known.set(g, piece)
+      return { ...piece, ...more }
     })
     // The triangles of all that is solid, piece by piece, and then of all that isn't. So what comes one after the other along a road is often one stretch.
     let a = 0
     const put = (i, test) => {
-      const [g] = list[i],
+      const [g, , less] = list[i],
+        ix = less || g.i,
         { first } = this.pieces[i],
         from = a
-      for (let k = 0; k < g.i.length; k += 3) if (test(g.d[g.i[k] * 4])) for (let e = 0; e < 3; e++) I[a++] = first + g.i[k + e]
+      for (let k = 0; k < ix.length; k += 3) if (test(g.d[ix[k] * 4])) for (let e = 0; e < 3; e++) I[a++] = first + ix[k + e]
       return [from, a - from]
     }
     this.pieces.forEach((q, i) => {

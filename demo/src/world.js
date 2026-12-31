@@ -516,13 +516,17 @@ export function makeWorld(net) {
     kit = { net, geo, Geo, dice, strip, box, board, lamp, pos, MERC, SOD, TUBE },
     west = country(kit)
   street(kit)
-  // What all of the city stands on: one thing, and the last one to be drawn, because most of it is hidden. Where a road goes down into it there is a
+  // What all of the city stands on: the last thing to be drawn, because most of it is hidden, in pieces of a kilometre. Where a road goes down into it there is a
   // cut, or it would lie over the ramps like a lid and hide the ceiling of the tunnels, which is hardly higher.
-  const bottom = Object.assign(new Geo(), { of: 'bottom' }),
+  const bottom = new Map(),
     LEVEL = GROUND - 0.06,
     SMALL = 300 / 16,
     BESIDE = SMALL * 1.6, // so far to both sides of a cut the ground follows the road
-    floor = (a, b, c, d) => bottom.quad(a, b, c, d, [0, 0, 1, 1], [93, net.total - 100, 0, 0]),
+    floor = (a, b, c, d) => {
+      const k = Math.floor((a[0] + c[0]) / 2400) + ',' + Math.floor((a[2] + c[2]) / 2400)
+      if (!bottom.has(k)) bottom.set(k, Object.assign(new Geo(), { of: 'bottom' }))
+      bottom.get(k).quad(a, b, c, d, [0, 0, 1, 1], [93, net.total - 100, 0, 0])
+    },
     // from how far left of the road's middle to how far right of it the cut goes
     breadth = (r, s) => [-5.05 + inset(r, s), two(r, s) && !r.tunnel(s) ? 14.4 : 5.05],
     cuts = []
@@ -1017,10 +1021,10 @@ export function makeWorld(net) {
   for (const g of west.meshes) g.of = 'country'
   const all = [...pieces.values()]
       .flat()
-      .concat(spots.meshes, fields, west.meshes, bottom)
+      .concat(spots.meshes, fields, west.meshes, ...bottom.values())
       .filter((g) => g.i.length),
     // what one sees from much further away than anything in town: the mountains
-    hills = west.far.filter(([g]) => g.i.length)
+    hills = west.far.filter(([g, , , less]) => (less || g.i).length)
   return {
     // the pieces, as they were built: heap.js makes of them what the graphics card wants
     chunks: all.map((g) => [g, g.of || 'town']),
