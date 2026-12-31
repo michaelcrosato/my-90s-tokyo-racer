@@ -29,7 +29,7 @@ const pace = new Pace(
   })(),
   (l) => D.rec.work(...LEVELS[l]),
 )
-const canvas = (l) => (l < 5 ? 1.7e6 : 3.7e6), // the dots of the window
+const spend = (l) => (fixed || l > 4 ? [3.7e6, 2048] : [1.7e6, 1024]), // so many dots of the window, and across a shadow
   fixed = +q.get('n') // (whoever asks for so many exposures gets them, and nothing changes)
 const saves = new Saves(), // what was kept, and what will be
   book = new Book(saves.read('car'), (o, by_hand) => saves.write('car', o, by_hand)) // what belongs to the car, and not to a tape
@@ -300,7 +300,7 @@ const draw = (dt, open) => {
 function change(l) {
   const [n, part] = LEVELS[l]
   D.rec.use(D.rec.device, n, part)
-  if (canvas(l) !== D.dots) D.size((D.dots = canvas(l)))
+  D.spend(...spend(l))
 }
 
 function picture(now, el) {
@@ -394,7 +394,8 @@ function loop(now) {
     D = window.D = await start($('#c'), {
       N: fixed || LEVELS[pace.level][0],
       part: fixed ? 1 : LEVELS[pace.level][1],
-      most: canvas(pace.level),
+      most: spend(pace.level)[0],
+      shade: spend(pace.level)[1],
       // how much of the picture a notch or a rounded corner covers
       safe: () => {
         const c = getComputedStyle($('#safe')),
@@ -411,7 +412,6 @@ function loop(now) {
     console.error(e)
     return e.message === 'no-webgpu' ? say(t('msg.webgpu'), t('msg.card')) : say(t('msg.fail'), String(e.message || e))
   }
-  D.dots = canvas(pace.level)
   const dev = D.renderer.backend.device,
     a = dev.adapterInfo || {}
   D.gpu = [a.vendor, a.architecture, a.description].filter(Boolean).join(' ') || 'unnamed graphics card'
@@ -531,6 +531,7 @@ function loop(now) {
   })
   draw(1 / 60)
   await dev.queue.onSubmittedWorkDone()
+  D.lighten()
   $('#load').hidden = true
   document.body.dataset.ready = '1'
   // for whoever films it: one scene at a time

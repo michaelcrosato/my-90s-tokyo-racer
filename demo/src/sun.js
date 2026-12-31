@@ -30,6 +30,15 @@ export class Shadows {
     // the sky, as a picture (sky.js works it out)
     this.sky = sh.skyMap
   }
+  // How many dots across both pictures have. A slow graphics card gets a quarter of them: it has to carry each of them to its memory, sixty times a second.
+  sharp(size) {
+    for (const v of this.views) {
+      if (v.size === size) continue
+      v.size = size
+      v.t.setSize(size, size)
+      v.at = null // (it is empty now)
+    }
+  }
   // Something that stands in the light. `like`: the thing in the picture it belongs to, and is drawn or not drawn with.
   add(geometry, material, like = null) {
     const m = new THREE.Mesh(geometry, material)

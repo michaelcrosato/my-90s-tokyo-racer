@@ -403,7 +403,15 @@ export async function start(canvas, opt = {}) {
     show = () => rec.show(canvas.width, canvas.height)
   // what is close to the camera is drawn first, then what is solid, then what has holes in it, and the sky last
   scene.children.sort((a, b) => [a, b].map((m) => (m === skyMesh ? 3 : ground.indexOf(m) + 1)).reduce((x, y) => x - y))
-  const D = { renderer, scene, net, world, sim, rec, sh, panel, papers, arms, roll, rain, sky }
+  // for how much there is time: how many dots of the window are drawn, and how many each shadow has
+  const spend = (dots, shade) => {
+    shadows.sharp(shade)
+    if (dots !== most) size(dots)
+  }
+  if (opt.shade) shadows.sharp(opt.shade)
+  // (once the graphics card has the world, nobody here needs all those numbers any more)
+  const lighten = () => heap.forget()
+  const D = { renderer, scene, net, world, sim, rec, sh, panel, papers, arms, roll, rain, sky, spend, lighten }
   D.night = new Night(D)
   return Object.assign(D, { advance, shoot, show, size, stamp, clock })
 }
