@@ -572,12 +572,17 @@ ${cases}
   var c = vec3f(0.0); let a = max(rough * rough, 0.012); let nl0 = i32(cnt.w); let nc = i32(textureDimensions(cellT).x); let c0 = clamp(i32(floor((s + select(170.0, 90.0, land)) / 10.0)), 0, nc - 1); // the table begins 200 m before the first road. (The lamps out there reach further.)
   let i0 = i32(textureLoad(cellT, vec2i(c0, 0), 0).x); let R = reflect(-V, N); let spec = select(select(1.0, 0.35, m == 50), 0.0, m == 5 || m == 51);
   var reach = select(125.0, 26.0, m == 8 || m == 3 || m == 5 || m == 51 || m == 44 || m == 41); if (m >= 30 && m < 50) { reach = min(reach, select(70.0, 35.0, dist > 50.0)); }
+  // (in broad daylight, with no roof for a while, none of them is on)
+  if (sun.w <= 0.0 && textureLoad(cellT, vec2i(clamp(i32(floor((s + 200.0) / 10.0)), 0, nc - 1), 0), 0).w > 165.0) { reach = -1000.0; }
   if (m != 6 && m != 10 && m != 12 && m != 13 && (m < 15 || m == 18 || (m > 24 && m < 30 && m != 28) || m >= 30) && m != 38 && m != 45) {
         for (var k = 0; k < 48; k++) { // (a lamp that burns by day as well has less than nothing for its strength)
       let ix = i0 + k; if (ix >= nl0) { break; } let B = textureLoad(lampT, vec2i(ix, 1), 0); if (B.w - s > reach) { break; }
-      let A = textureLoad(lampT, vec2i(ix, 0), 0); var I = select(A.w * smoothstep(0.0, 0.16, sun.w * 1.16 - h11(f32(ix) * 1.37)), -A.w, A.w < 0.0); if (I <= 0.0) { continue; } let C = textureLoad(lampT, vec2i(ix, 2), 0); if (C.w < -2.5) { I *= 0.22 + 0.78 * eup.w; } let L0 = A.xyz - P; let hh = dot(B.xyz, B.xyz);
+      let A = textureLoad(lampT, vec2i(ix, 0), 0); var I = abs(A.w); if (A.w > 0.0 && sun.w < 1.0) { I *= smoothstep(0.0, 0.16, sun.w * 1.16 - h11(f32(ix) * 1.37)); if (I <= 0.0) { continue; } }
+      let L0 = A.xyz - P; if (dot(N, L0) + abs(dot(N, B.xyz)) <= 0.0) { continue; } // (all of it is behind this surface)
+      if (cabin && B.w - s > 60.0 && coat == 0.0 && dot(R, L0) < 0.75 * length(L0)) { continue; } // (in the car a lamp that far off is only something that gleams)
+      let C = textureLoad(lampT, vec2i(ix, 2), 0); if (C.w < -2.5) { I *= 0.22 + 0.78 * eup.w; } let hh = dot(B.xyz, B.xyz);
       let td = clamp(-dot(L0, B.xyz) / hh, -1.0, 1.0); let Ld = L0 + B.xyz * td; let d2 = dot(Ld, Ld) + 0.02; var near = 1.0; if (C.w < -1.5) { near = max(1.0 - d2 / 520.0, 0.0); if (near <= 0.0) { continue; } }     // a small tube among many: beyond 23 metres nobody asks for it
-      let ld = Ld * inverseSqrt(d2); var E = near * I * falls(ld.y, C.w) / d2; if (cabin) { E *= cabinVis(loc, vec3f(dot(ld, cr), dot(ld, cu), -dot(ld, cf))); } if (seat) { E *= seatVis(loc, vec3f(dot(ld, cr), dot(ld, cu), -dot(ld, cf))); } E *= open;
+      let ld = Ld * inverseSqrt(d2); var E = near * I * falls(ld.y, C.w) / d2; if (cabin) { E *= cabinVis(loc, vec3f(dot(ld, cr), dot(ld, cu), -dot(ld, cf))); } if (seat) { E *= seatVis(loc, vec3f(dot(ld, cr), dot(ld, cu), -dot(ld, cf))); } E *= open; if (E < 0.00002) { continue; }
       var o = alb * (E * max(dot(N, ld), 0.0) / PI);
       let dR = dot(R, B.xyz); let ts = clamp((dot(R, L0) * dR - dot(L0, B.xyz)) / max(hh - dR * dR, 0.0001), -1.0, 1.0); let Ls = L0 + B.xyz * ts; let sd = length(Ls); let aw = min(a + 0.10 / sd, 1.0);
       o += sheen * (ggx(N, V, Ls / sd, aw, f0) * (a / aw) * (a / aw) * E * spec);
@@ -597,10 +602,11 @@ ${cases}
         c += (alb * nl / PI + (alb / max(max(alb.r, alb.g), 0.02)) * ret * (0.25 + 0.75 * back) * hz + vec3f(ggx(N, V, -l, max(a, 0.03), f0) * select(spec, 0.10, m == 30 || m == 32 || m == 36 || m == 37))) * E * vec3f(1.0, 0.93, 0.78); emi += (alb / max(max(alb.r, max(alb.g, alb.b)), 0.02)) * sheet * E * pow(max(dot(-l, V), 0.0), 900.0);
         if (coat > 0.0) { let run = dot(-D, R); if (run > 0.0) { let miss = sqrt(max(d2 - run * run, 0.0)); let soft = 0.01 + run * (0.6 * blur + road.w); c += vec3f(1.0, 0.93, 0.78) * min(mirror * E * d2 * 14.0, 3000.0) * (1.0 - smoothstep(0.02, 0.08 + soft, miss)); } } } }
     }
-    // ---- tail-lights, oncoming headlights, the dashboard's own glow
+    // ---- tail-lights, oncoming headlights, the dashboard's own glow. (faint: with less than that at a metre nobody notices it, unless there is water to mirror it)
+    let faint = select(0.00003, 0.0, shine > 0.0 || a < 0.08);
     for (var k = 0; k < i32(cnt.y); k++) {
-      let A = textureLoad(dynT, vec2i(0, 44 + k), 0); let F = textureLoad(dynT, vec2i(1, 44 + k), 0); let C = textureLoad(dynT, vec2i(2, 44 + k), 0); let X = textureLoad(dynT, vec2i(3, 44 + k), 0); if (cabin != (X.w > 0.5)) { continue; } var past = 1.0; if (X.w < -0.5) { if (m == 2 || (m == 0 && dat.z < 0.5)) { continue; } if (m >= 30) { past = smoothstep(0.7, 1.0, loc.y); } }
-      let L0 = A.xyz - P; let hh = max(dot(X.xyz, X.xyz), 0.0001); let td = clamp(-dot(L0, X.xyz) / hh, -1.0, 1.0); let Ld = L0 + X.xyz * td; let d2 = dot(Ld, Ld) + C.w; let ld = Ld * inverseSqrt(d2);
+      let X = textureLoad(dynT, vec2i(3, 44 + k), 0); if (cabin != (X.w > 0.5)) { continue; } var past = 1.0; if (X.w < -0.5) { if (m == 2 || (m == 0 && dat.z < 0.5)) { continue; } if (m >= 30) { past = smoothstep(0.7, 1.0, loc.y); } }
+      let A = textureLoad(dynT, vec2i(0, 44 + k), 0); let L0 = A.xyz - P; let hh = max(dot(X.xyz, X.xyz), 0.0001); let td = clamp(-dot(L0, X.xyz) / hh, -1.0, 1.0); let Ld = L0 + X.xyz * td; let C = textureLoad(dynT, vec2i(2, 44 + k), 0); let d2 = dot(Ld, Ld) + C.w; if (A.w < faint * d2) { continue; } let ld = Ld * inverseSqrt(d2); let F = textureLoad(dynT, vec2i(1, 44 + k), 0);
       ${shade} let E = past * A.w * pow(max(dot(-ld, F.xyz), 0.0), F.w) / d2; let dR = dot(R, X.xyz); let ts = clamp((dot(R, L0) * dR - dot(L0, X.xyz)) / max(hh - dR * dR, 0.0001), -1.0, 1.0); let Ls = L0 + X.xyz * ts; let ls = normalize(Ls); let Es = past * A.w * pow(max(dot(-ls, F.xyz), 0.0), F.w) / (dot(Ls, Ls) + C.w);
       var shown = ggx(N, V, ls, max(a, 0.03), f0) * Es * spec;
       if (shine > 0.0) { shown = 0.0; for (var q = -1; q < 2; q += 2) { let L1 = L0 + X.xyz * 0.72 * f32(q); let l1 = normalize(L1); shown += 0.5 * mix(ggx(N, V, l1, max(a, 0.03), f0), ggx(N, V, l1, 0.13, f0), 0.55) * past * A.w * pow(max(dot(-l1, F.xyz), 0.0), F.w) / (dot(L1, L1) + C.w); } } // a wet road shows both lamps of a pair, sharply in the water and in a long streak on the stones that stick out of it
@@ -611,7 +617,7 @@ ${cases}
     if (coat > 0.0 && !cabin) { let o = P - road.xyz; var up = vec3f(0.0); if (beam.w > 0.0) { up = skyAt(R, skyT, skyS, sun, grey); }
       c += mirror * around(vec3f(dot(R, cr), dot(R, cu), dot(R, cf)), vec2f(dot(o, cr), dot(o, cu)), s, tun, select(0.0, 1.0, m == 31 || (m == 37 && dat.w > 0.5)), textureLoad(cellT, vec2i(clamp(i32(floor((s + 200.0) / 10.0)), 0, nc - 1), 0), 0).yz, up, wild, beam.w * (eface.rgb + eaway.rgb + beam.rgb * 0.5) * 0.045, edown.rgb / PI); if (m == 37 && dat.w > 0.5) { c += 0.8 * others(P, R, dynT, road.w); } }
     // ---- shadow under the cars
-        if (m == 0 || m == 25 || m == 29 || m == 62 || m == 64 || m == 80 || m == 82 || m == 88 || m == 92) { for (var k = 0; k < i32(cnt.z); k++) { let A = textureLoad(dynT, vec2i(0, 108 + k), 0); let F = textureLoad(dynT, vec2i(1, 108 + k), 0); let D = P - A.xyz; let z = abs(dot(D, F.xyz)) - A.w; let x = abs(D.x * -F.z + D.z * F.x) - F.w; let q = length(max(vec2f(x, z), vec2f(0.0))) + min(max(x, z), 0.0); ao *= 1.0 - 0.90 * (1.0 - smoothstep(-0.30, 0.55, q)); } c *= ao; }
+        if (m == 0 || m == 25 || m == 29 || m == 62 || m == 64 || m == 80 || m == 82 || m == 88 || m == 92) { for (var k = 0; k < i32(cnt.z); k++) { let A = textureLoad(dynT, vec2i(0, 108 + k), 0); let D = P - A.xyz; if (dot(D, D) > 49.0) { continue; } let F = textureLoad(dynT, vec2i(1, 108 + k), 0); let z = abs(dot(D, F.xyz)) - A.w; let x = abs(D.x * -F.z + D.z * F.x) - F.w; let q = length(max(vec2f(x, z), vec2f(0.0))) + min(max(x, z), 0.0); ao *= 1.0 - 0.90 * (1.0 - smoothstep(-0.30, 0.55, q)); } c *= ao; }
   }
   // ---- by day: the sky from all sides, and the sun, if nothing stands in its way. At night there is none of it, and it costs nothing.
   if (beam.w > 0.0 && m != 14 && m != 15) {
