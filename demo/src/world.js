@@ -19,14 +19,14 @@ export class Geo {
     this.z = []
     this.i = []
   }
+  // (one by one, because a million and a half of them are made at the start)
   vert(p, n, u, d, c, z) {
-    this.p.push(...p)
-    this.n.push(...n)
-    this.u.push(...u)
-    this.d.push(...d)
-    this.c.push(...c)
-    this.z.push(z)
-    return this.z.length - 1
+    this.p.push(p[0], p[1], p[2])
+    this.n.push(n[0], n[1], n[2])
+    this.u.push(u[0], u[1])
+    this.d.push(d[0], d[1], d[2], d[3])
+    this.c.push(c[0], c[1], c[2])
+    return this.z.push(z) - 1
   }
   quad(a, b, c, d, uv, dat, col = [1, 1, 1], zone = 0, n = null) {
     // a b c d go round the edge
@@ -516,13 +516,17 @@ export function makeWorld(net) {
     kit = { net, geo, Geo, dice, strip, box, board, lamp, pos, MERC, SOD, TUBE },
     west = country(kit)
   street(kit)
-  // What all of the city stands on: one thing, and the last one to be drawn, because most of it is hidden. Where a road goes down into it there is a
+  // What all of the city stands on: the last thing to be drawn, because most of it is hidden, in pieces of a kilometre. Where a road goes down into it there is a
   // cut, or it would lie over the ramps like a lid and hide the ceiling of the tunnels, which is hardly higher.
-  const bottom = Object.assign(new Geo(), { of: 'bottom' }),
+  const bottom = new Map(),
     LEVEL = GROUND - 0.06,
     SMALL = 300 / 16,
     BESIDE = SMALL * 1.6, // so far to both sides of a cut the ground follows the road
-    floor = (a, b, c, d) => bottom.quad(a, b, c, d, [0, 0, 1, 1], [93, net.total - 100, 0, 0]),
+    floor = (a, b, c, d) => {
+      const k = Math.floor((a[0] + c[0]) / 2400) + ',' + Math.floor((a[2] + c[2]) / 2400)
+      if (!bottom.has(k)) bottom.set(k, Object.assign(new Geo(), { of: 'bottom' }))
+      bottom.get(k).quad(a, b, c, d, [0, 0, 1, 1], [93, net.total - 100, 0, 0])
+    },
     // from how far left of the road's middle to how far right of it the cut goes
     breadth = (r, s) => [-5.05 + inset(r, s), two(r, s) && !r.tunnel(s) ? 14.4 : 5.05],
     cuts = []
@@ -543,6 +547,17 @@ export function makeWorld(net) {
       return [x, z, (b - a) / 2, r]
     }),
   )
+  // (by squares of 32 metres, for whoever asks about a place)
+  const cut = new Map()
+  for (const q of dots) {
+    const r = q[2] + 1
+    for (let i = Math.floor((q[0] - r) / 32); i <= Math.floor((q[0] + r) / 32); i++)
+      for (let j = Math.floor((q[1] - r) / 32); j <= Math.floor((q[1] + r) / 32); j++) {
+        const k = i * 4096 + j
+        if (!cut.has(k)) cut.set(k, [])
+        cut.get(k).push(q)
+      }
+  }
   const lay = (x, z, size) => {
     const near = dots.some(([a, b, half]) => Math.hypot(x + size / 2 - a, z + size / 2 - b) < half + size * 0.71 + 4)
     if (near && size > SMALL) {
@@ -564,7 +579,11 @@ export function makeWorld(net) {
         return [p[0], over ? Math.max(LEVEL, p[1]) : LEVEL, p[2]]
       },
       // (not where there is water, and not across the cut of another road: up to there it goes in smaller and smaller pieces)
-      taken = ([x, , z]) => !DRY(x, z) || dots.some(([u, v, half, o]) => o !== r && Math.hypot(x - u, z - v) < half + 1),
+      taken = ([x, , z]) =>
+        !DRY(x, z) ||
+        !!cut
+          .get(Math.floor(x / 32) * 4096 + Math.floor(z / 32))
+          ?.some(([u, v, half, o]) => o !== r && Math.hypot(x - u, z - v) < half + 1),
       piece = (s, e, a, b, over) => {
         const q = [flat(s, a, over), flat(s, b, over), flat(e, b, over), flat(e, a, over)],
           full = q.filter(taken).length,
@@ -1017,18 +1036,19 @@ export function makeWorld(net) {
   for (const g of west.meshes) g.of = 'country'
   const all = [...pieces.values()]
       .flat()
-      .concat(spots.meshes, fields, west.meshes, bottom)
+      .concat(spots.meshes, fields, west.meshes, ...bottom.values())
       .filter((g) => g.i.length),
     // what one sees from much further away than anything in town: the mountains
-    hills = west.far.filter(([g]) => g.i.length)
+    hills = west.far.filter(([g, , , less]) => (less || g.i).length)
   return {
-    chunks: all.map((g) => [g.build(), g.of || 'town']),
-    hills: hills.map(([g, from, to]) => [g.build(), from, to]),
-    panorama: west.panorama.build(),
+    // the pieces, as they were built: heap.js makes of them what the graphics card wants
+    chunks: all.map((g) => [g, g.of || 'town']),
+    hills,
+    panorama: west.panorama,
     lampTex,
     cellTex,
     nLamps: n,
-    shutter: home.shutter.build(),
+    shutter: home.shutter,
     dying: lamps.indexOf(home.dying),
     verts: all.reduce((a, g) => a + g.z.length, 0),
   }

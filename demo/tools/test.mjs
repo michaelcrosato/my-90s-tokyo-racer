@@ -19,6 +19,7 @@ const all = [
     'glance',
     'rounds',
     'laps',
+    'pace',
   ],
   some = process.argv.slice(2)
 const run = (name) =>

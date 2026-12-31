@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu'
-import { wgsl, wgslFn, uniform, uniformArray, attribute, varying, cameraIndex, vec4 } from 'three/tsl'
+import { wgsl, wgslFn, attribute, varying, cameraIndex, vec4 } from 'three/tsl'
+import { SPLASH as CARS } from './shade.js'
 import { Geo } from './world.js'
 import { block, turned } from './shapes.js'
 import { BLADES } from './weather.js'
@@ -9,7 +10,6 @@ import { ROWS } from './sim.js'
 // by the lamps near it and by headlights, and for each exposure it is as long as it falls while that is open. Spray hangs behind every
 // car that is close, as soft patches that take their colour from its tail-lights and from the lamps. All of it only adds light.
 const DROPS = 3400,
-  CARS = 6, // so many of them have spray behind them
   PUFFS = 9, // patches for each
   BOX = [30, 12, 34]
 const lib = wgsl(/* wgsl */ `
@@ -140,35 +140,28 @@ export const wiperShapes = () => {
 
 export class Rain {
   constructor(sh, add) {
-    const { u, T } = sh,
+    const { u, all, T } = sh,
       own = attribute('own', 'vec4'),
       corner = attribute('position', 'vec3').xy,
-      tau = u.tau.element(cameraIndex)
+      tau = all.tau(cameraIndex)
     this.u = u
-    this.go = uniform(new THREE.Vector4()) // how fast the car goes, and which way, and how long each exposure is open
-    this.most = uniform(1)
-    this.eye = uniform(new THREE.Vector3()) // where the camera is. three.js has it too, but shares it only with shaders that ask in the same place.
-    this.rows = uniformArray(
-      Array.from({ length: CARS }, () => new THREE.Vector2()),
-      'vec2',
-    )
     const seen = {
-      eye: this.eye,
-      cf: u.cf,
-      road: u.road,
-      camS: u.camS,
+      eye: all.from,
+      cf: all.cf,
+      road: all.road,
+      camS: all.camS,
       lampT: T.lampT,
       cellT: T.cellT,
       dynT: T.dynT,
-      cnt: u.cnt,
-      air: vec4(u.eup.xyz, u.eaway.w),
-      dark: u.sun.w,
+      cnt: all.cnt,
+      air: vec4(all.eup.xyz, all.eaway.w),
+      dark: all.sun.w,
     }
     {
       const m = addLight(),
-        q = fallFn({ seed: own, corner, eye: this.eye, cf: u.cf, go: this.go, t: u.wx.w.add(tau), px: u.road.w }),
-        light = fallLightFn({ q, most: this.most, ...seen })
-      m.positionNode = q.xyz
+        q = fallFn({ seed: own, corner, eye: all.from, cf: all.cf, go: all.go, t: all.wx.w.add(tau), px: all.road.w }),
+        light = fallLightFn({ q, most: all.most, ...seen })
+      sh.place(m, q.xyz)
       m.fragmentNode = vec4(varying(light), 0)
       this.fall = add(
         patches(DROPS, (i) => [h(i), h(i + 0.31), h(i + 0.62), h(i + 0.87)]),
@@ -178,11 +171,11 @@ export class Rain {
     }
     {
       const m = addLight(),
-        row = this.rows.element(own.x.toInt()),
+        row = all.splash(own.x),
         at = corner.mul(vec4(1, 2, 0, 0).xy).sub(vec4(0, 1, 0, 0).xy),
-        q = puffFn({ row, k: own.y, corner: at, eye: this.eye, t: u.wx.w, tau, dynT: T.dynT }),
+        q = puffFn({ row, k: own.y, corner: at, eye: all.from, t: all.wx.w, tau, dynT: T.dynT }),
         light = puffLightFn({ q, row, ...seen })
-      m.positionNode = q.xyz
+      sh.place(m, q.xyz)
       m.fragmentNode = patchFn({ c: varying(light), at: varying(at), k: varying(own.y) })
       this.spray = add(
         patches(CARS * PUFFS, (i) => [Math.floor(i / PUFFS), i % PUFFS, 0, 0]),
@@ -191,10 +184,10 @@ export class Rain {
       )
     }
     this.wipers = add(wiperShapes(), sh.wipers, { frustumCulled: false })
-    this.learn = 2 // drawn once at the start, so that the graphics card knows them before the first drop falls
+    this.learn = 0 // so many pictures in which they are drawn anyway, so that the graphics card knows them before the first drop falls (`teach` in main.js)
   }
-  // once for every picture. open: how long the shutter is, n: how many exposures share it
-  step(sim, open, n) {
+  // once for every picture. open: how long the shutter is, n: how many exposures share it, few: whether there is little time
+  step(sim, open, n, few = false) {
     const { weather: w, net } = sim,
       { u } = this,
       c = sim.cam
@@ -204,12 +197,12 @@ export class Rain {
       u.wipe.array[i] = w.glass.up + (w.glass.was - w.glass.up) * k
     }
     const f = net.at(c.s)
-    this.eye.value.setFromMatrixPosition(sim.pose(0).cam)
-    this.go.value.set(...f.t.map((v) => v * c.v), open / n)
-    this.most.value = w.rain > 0.01 ? 2.2 : 0
+    u.from.value.setFromMatrixPosition(sim.pose(0).cam)
+    u.go.value.set(...f.t.map((v) => v * c.v), open / n)
+    u.most.value = w.rain > 0.01 ? 2.2 : 0
     this.fall.visible = this.learn > 0 || w.rain > 0.01
-    // where there is only time for a few exposures there is also less time for drops
-    this.fall.geometry.setDrawRange(0, 6 * Math.round(DROPS * (0.25 + 0.75 * w.rain) * (n > 6 ? 1 : 0.72)))
+    // where there is only time for a few dots there is also less time for drops
+    this.fall.geometry.setDrawRange(0, 6 * Math.round(DROPS * (0.25 + 0.75 * w.rain) * (few ? 0.72 : 1)))
     // spray: behind whoever is close, in front of the camera
     const near = []
     if (w.wet > 0.05)
@@ -221,7 +214,7 @@ export class Rain {
     near.sort((a, b) => a[0] - b[0])
     for (let i = 0; i < CARS; i++) {
       const q = near[i]?.[1]
-      this.rows.array[i].set(q ? q.row : ROWS, q ? w.wet * w.damp(q.s) * Math.min(1.3, ((q.v - 6) / 20) ** 2) * (q.type > 1 ? 1.8 : 1) : 0)
+      u.splash.array[i].set(q ? q.row : ROWS, q ? w.wet * w.damp(q.s) * Math.min(1.3, ((q.v - 6) / 20) ** 2) * (q.type > 1 ? 1.8 : 1) : 0)
     }
     this.spray.visible = this.learn > 0 || near.length > 0
     if (this.learn) this.learn--

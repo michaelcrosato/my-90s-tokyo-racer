@@ -197,10 +197,9 @@ export const person = () => {
 // One of many. In a crowd nobody looks at a single one of them, so this body is a plain one, and it can only stand and walk (crowd.js; shade.js
 // moves its legs). dat: the material, which part it moves with, which colour (0 to 3 as above, 4 its own, 5 the umbrella's), and what somebody has
 // to have for it to be there: 1 an umbrella, 2 long hair, 3 a bag.
-export const passer = () => {
-  const g = new Geo(),
-    o = (part, col, more = {}) => ({ only: part, z: col, w: 0, ...more }),
-    ring = (y, rx, rz, z = 0, n = 7) => range(n, (t) => [Math.cos(t * 6.2832) * rx, y, z + Math.sin(t * 6.2832) * rz])
+const walker = (g, fine) => {
+  const o = (part, col, more = {}) => ({ only: part, z: col, w: 0, ...more }),
+    ring = (y, rx, rz, z = 0, n = fine ? 7 : 5) => range(n, (t) => [Math.cos(t * 6.2832) * rx, y, z + Math.sin(t * 6.2832) * rz])
   loft(
     g,
     [
@@ -209,11 +208,13 @@ export const passer = () => {
       [1.22, 0.2, 0.142],
       [1.38, 0.2, 0.126],
       [1.5, 0.07, 0.075],
-    ].map(([y, a, b]) => ring(y, a, b)),
+    ]
+      .filter((_, i) => fine || i !== 1)
+      .map(([y, a, b]) => ring(y, a, b)),
     CLOTH,
     { wrap: true, ...o(PART.body, TOP) },
   )
-  ball(g, [0, 1.63, -0.014], [0.078, 0.125, 0.095], HEAD, { n: 4, ...o(PART.head, SKIN) })
+  ball(g, [0, 1.63, -0.014], [0.078, 0.125, 0.095], HEAD, { n: fine ? 4 : 2, ...o(PART.head, SKIN) })
   loft(
     g,
     [
@@ -231,7 +232,9 @@ export const passer = () => {
       [1.68, 0.096, 0.09, 0.022],
       [1.5, 0.098, 0.058, 0.062],
       [1.36, 0.07, 0.03, 0.085],
-    ].map(([y, a, b, z]) => ring(y, a, b, z)),
+    ]
+      .filter((_, i) => fine || i !== 1)
+      .map(([y, a, b, z]) => ring(y, a, b, z)),
     HEAD,
     { wrap: true, ...o(PART.head, HAIR, { w: 2 }) },
   )
@@ -239,28 +242,42 @@ export const passer = () => {
     [-1, PART.armL, PART.handL, PART.legL, PART.shinL],
     [1, PART.armR, PART.handR, PART.legR, PART.shinR],
   ]) {
-    tube(g, [0.198 * s, 1.43, 0], [0.225 * s, 1.13, 0], 0.064, 0.052, CLOTH, { n: 5, ...o(arm, TOP) })
-    tube(g, [0.225 * s, 1.15, 0], [0.225 * s, 0.87, 0], 0.05, 0.042, CLOTH, { n: 5, ...o(hand, TOP) })
-    ball(g, [0.225 * s, 0.845, 0], [0.028, 0.055, 0.04], CLOTH, { n: 2, ...o(hand, SKIN) })
-    tube(g, [0.086 * s, 0.94, 0], [0.095 * s, 0.48, 0], 0.09, 0.07, CLOTH, { n: 6, ...o(leg, LEGS) })
-    tube(g, [0.095 * s, 0.5, 0], [0.098 * s, 0.07, 0.012], 0.07, 0.06, CLOTH, { n: 6, ...o(shin, LEGS) })
+    tube(g, [0.198 * s, 1.43, 0], [0.225 * s, 1.13, 0], 0.064, 0.052, CLOTH, { n: fine ? 5 : 3, ...o(arm, TOP) })
+    tube(g, [0.225 * s, 1.15, 0], [0.225 * s, 0.87, 0], 0.05, 0.042, CLOTH, { n: fine ? 5 : 3, ...o(hand, TOP) })
+    if (fine) ball(g, [0.225 * s, 0.845, 0], [0.028, 0.055, 0.04], CLOTH, { n: 2, ...o(hand, SKIN) })
+    tube(g, [0.086 * s, 0.94, 0], [0.095 * s, 0.48, 0], 0.09, 0.07, CLOTH, { n: fine ? 6 : 4, ...o(leg, LEGS) })
+    tube(g, [0.095 * s, 0.5, 0], [0.098 * s, 0.07, 0.012], 0.07, 0.06, CLOTH, { n: fine ? 6 : 4, ...o(shin, LEGS) })
     box(g, 0.098 * s - 0.042, 0.098 * s + 0.042, 0, 0.085, -0.17, 0.075, CLOTH, { ...o(shin, OWN), col: [0.03, 0.028, 0.026] })
   }
   box(g, -0.27, -0.2, 0.52, 0.8, -0.17, 0.17, CLOTH, { ...o(PART.handL, OWN, { w: 3 }), col: [0.045, 0.032, 0.022] })
   {
     // the umbrella, over whoever holds it: it stays upright while they walk
     const w = 1
-    tube(g, [0.12, 1.1, -0.2], [0.05, 2.02, -0.08], 0.008, 0.008, CLOTH, { n: 3, ...o(PART.body, OWN, { w }), col: [0.4, 0.4, 0.4] })
+    if (fine)
+      tube(g, [0.12, 1.1, -0.2], [0.05, 2.02, -0.08], 0.008, 0.008, CLOTH, { n: 3, ...o(PART.body, OWN, { w }), col: [0.4, 0.4, 0.4] })
     loft(
       g,
       [
         [0.02, 2.06],
         [0.3, 1.98],
         [0.52, 1.8],
-      ].map(([r, y]) => range(9, (t) => [0.05 + Math.cos(t * 6.2832) * r, y, -0.08 + Math.sin(t * 6.2832) * r])),
+      ].map(([r, y]) => range(fine ? 9 : 6, (t) => [0.05 + Math.cos(t * 6.2832) * r, y, -0.08 + Math.sin(t * 6.2832) * r])),
       LIGHT,
       { wrap: true, ...o(PART.body, 5, { w }) },
     )
   }
-  return g.build()
+}
+// Both of them in one buffer: as one sees somebody close by, and as one sees everybody else. And where each of them lies in it.
+export const passer = () => {
+  const g = new Geo()
+  walker(g, true)
+  const cut = g.i.length
+  walker(g, false)
+  return [
+    g.build(),
+    [
+      [0, cut],
+      [cut, g.i.length - cut],
+    ],
+  ]
 }

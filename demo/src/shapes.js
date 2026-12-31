@@ -381,40 +381,50 @@ export const settle = (g, o = {}) => {
     P = g.p,
     lo = [1e9, 1e9, 1e9],
     hi = [-1e9, -1e9, -1e9]
-  for (let i = 0; i < P.length; i++) {
-    lo[i % 3] = Math.min(lo[i % 3], P[i])
-    hi[i % 3] = Math.max(hi[i % 3], P[i])
-  }
-  const S = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / c) + 3),
-    full = new Uint8Array(S[0] * S[1] * S[2]),
-    at = (x, y, z) => {
-      const i = Math.floor((x - lo[0]) / c) + 1,
-        j = Math.floor((y - lo[1]) / c) + 1,
-        k = Math.floor((z - lo[2]) / c) + 1
-      return i < 0 || j < 0 || k < 0 || i >= S[0] || j >= S[1] || k >= S[2] ? -1 : (i * S[1] + j) * S[2] + k
+  for (let i = 0; i < P.length; i += 3)
+    for (let k = 0; k < 3; k++) {
+      const v = P[i + k]
+      if (v < lo[k]) lo[k] = v
+      if (v > hi[k]) hi[k] = v
     }
+  const S = [0, 1, 2].map((k) => Math.ceil((hi[k] - lo[k]) / c) + 3),
+    [sx, sy, sz] = S,
+    [lx, ly, lz] = lo,
+    full = new Uint8Array(sx * sy * sz)
   for (let t = 0; t < g.i.length; t += 3) {
-    const [a, b, d] = [g.i[t], g.i[t + 1], g.i[t + 2]]
-    if (g.d[a * 4] === M.GLASS || g.d[a * 4 + 1]) continue
-    const A = P.slice(a * 3, a * 3 + 3),
-      e = [0, 1, 2].map((k) => P[b * 3 + k] - A[k]),
-      f = [0, 1, 2].map((k) => P[d * 3 + k] - A[k]),
-      n = Math.min(60, Math.ceil(Math.max(Math.hypot(...e), Math.hypot(...f)) / (c * 0.7)))
+    const a = g.i[t] * 3,
+      b = g.i[t + 1] * 3,
+      d = g.i[t + 2] * 3
+    if (g.d[g.i[t] * 4] === M.GLASS || g.d[g.i[t] * 4 + 1]) continue
+    const A0 = P[a],
+      A1 = P[a + 1],
+      A2 = P[a + 2],
+      e0 = P[b] - A0,
+      e1 = P[b + 1] - A1,
+      e2 = P[b + 2] - A2,
+      f0 = P[d] - A0,
+      f1 = P[d + 1] - A1,
+      f2 = P[d + 2] - A2,
+      n = Math.min(60, Math.ceil(Math.max(Math.hypot(e0, e1, e2), Math.hypot(f0, f1, f2)) / (c * 0.7)))
     for (let i = 0; i <= n; i++)
       for (let j = 0; j <= n - i; j++) {
         const u = i / n || 0,
           v = j / n || 0,
-          q = at(A[0] + e[0] * u + f[0] * v, A[1] + e[1] * u + f[1] * v, A[2] + e[2] * u + f[2] * v)
-        if (q >= 0) full[q] = 1
+          x = Math.floor((A0 + e0 * u + f0 * v - lx) / c) + 1,
+          y = Math.floor((A1 + e1 * u + f1 * v - ly) / c) + 1,
+          z = Math.floor((A2 + e2 * u + f2 * v - lz) / c) + 1
+        if (x >= 0 && y >= 0 && z >= 0 && x < sx && y < sy && z < sz) full[(x * sy + y) * sz + z] = 1
       }
   }
   const n = 30,
-    dirs = Array.from({ length: n }, (_, i) => {
-      const y = 1 - (2 * i + 1) / n,
-        r = Math.sqrt(1 - y * y),
-        a = i * 2.39996
-      return [Math.cos(a) * r, y, Math.sin(a) * r]
-    }),
+    dirs = new Float64Array(
+      Array.from({ length: n }, (_, i) => {
+        const y = 1 - (2 * i + 1) / n,
+          r = Math.sqrt(1 - y * y),
+          a = i * 2.39996
+        return [Math.cos(a) * r, y, Math.sin(a) * r]
+      }).flat(),
+    ),
     steps = Math.round((o.reach || 0.75) / c),
     [nx, ny, nz] = S
   for (let i = o.from || 0; i < g.z.length; i++) {
@@ -431,8 +441,11 @@ export const settle = (g, o = {}) => {
         ground = 1 - lo[1] / c
       let open = 0,
         all = 0
-      for (const [dx, dy, dz] of dirs) {
-        const w = dx * ax + dy * ay + dz * az
+      for (let q = 0; q < n * 3; q += 3) {
+        const dx = dirs[q],
+          dy = dirs[q + 1],
+          dz = dirs[q + 2],
+          w = dx * ax + dy * ay + dz * az
         if (w < 0.08) continue
         all += w
         let free = 1

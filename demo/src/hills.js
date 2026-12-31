@@ -12,9 +12,11 @@ const roll = (i, j, seed) => {
   return ((q ^ (q >>> 16)) >>> 0) / 4294967296
 }
 // smooth bumps between 0 and 1, about `long` metres across. Each kind lies askew in its own way, or one would see the squares they are made on.
+const askew = [] // (the cosine and the sine for each of the dice, because this is asked for a million times while the land is made)
 export const bumps = (x, z, long, seed) => {
-  const c = Math.cos(seed * 1.9 + 0.5) / long,
-    s = Math.sin(seed * 1.9 + 0.5) / long,
+  const [C, S] = (askew[seed] ||= [Math.cos(seed * 1.9 + 0.5), Math.sin(seed * 1.9 + 0.5)]),
+    c = C / long,
+    s = S / long,
     X = x * c - z * s,
     Z = x * s + z * c,
     i = Math.floor(X),
@@ -31,12 +33,23 @@ const hump = (x, z, cx, cz, wide, long) => Math.exp(-(((x - cx) / wide) ** 2 + (
 export const SEA = -5
 
 // where the water ends: the z of the shore
-export const shore = (x) =>
+const coast = (x) =>
   -652 +
   34 * Math.sin(x / 390 + 1.1) +
   24 * Math.sin(x / 64 + 0.8 * Math.sin(x / 230)) * sm(-1900, -2300, x) -
   172 * Math.exp(-(((x + 4390) / 215) ** 4)) -
   70 * Math.exp(-(((x + 5560) / 260) ** 2))
+// (the land is made row by row, so the same x comes again and again)
+const asked = new Float64Array(4096).fill(NaN),
+  known = new Float64Array(4096)
+export const shore = (x) => {
+  const k = Math.floor(x * 4) & 4095
+  if (asked[k] !== x) {
+    asked[k] = x
+    known[k] = coast(x)
+  }
+  return known[k]
+}
 
 // Two mountains with a saddle between them, spurs that run down from both, and gullies between the spurs. rough: how much there is of those.
 // Close to the road there is less of it, because that is where it was easy to build one.
@@ -47,7 +60,7 @@ export const hills = (x, z, rough = 1) => {
   const k = sm(20, 210, m),
     // a gully is where two spurs meet, so it is sharp at the bottom
     spur = (long, seed) => Math.abs(bumps(x, z, long, seed) * 2 - 1)
-  m += k * rough * (120 * (spur(520, 1) - 0.4) + 46 * (spur(230, 2) - 0.4) + 12 * (bumps(x, z, 84, 3) - 0.5))
+  if (k) m += k * rough * (120 * (spur(520, 1) - 0.4) + 46 * (spur(230, 2) - 0.4) + 12 * (bumps(x, z, 84, 3) - 0.5))
   // the headland the coast road goes through, and hills behind the beach
   m += 62 * hump(x, z, -4390, -720, 190, 150) + 34 * hump(x, z, -5560, -560, 260, 120) + 26 * hump(x, z, -3050, -210, 420, 150)
   // the plain: flat, and a little higher the further one is from the sea and the city

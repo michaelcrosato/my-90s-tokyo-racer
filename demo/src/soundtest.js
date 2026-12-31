@@ -30,6 +30,8 @@ window.hear = async (secs, o = {}) => {
         day: v(0),
         road: v(new THREE.Vector4()),
         gauge: v(new THREE.Vector4()),
+        wild: v(0),
+        ...Object.fromEntries(['sun', 'eup', 'eface', 'sig'].map((k) => [k, v(new THREE.Vector4())])),
       },
     }
   const sim = new Sim(makeRoads(), new Float32Array(8 * TABLE * 4), sh)

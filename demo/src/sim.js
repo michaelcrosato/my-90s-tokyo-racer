@@ -39,20 +39,21 @@ export const COUPES = 2,
 // metres one of two boxes and four lamps.
 export const SLOTS = {},
   FAR = 120
-{
-  let k = 0
-  for (const [name, { close }] of Object.entries(BODIES)) k = (SLOTS[name] = [k, close])[0] + close
-  for (const more of ['Far', 'Tiny'])
-    for (const [name, { plain }] of Object.entries(BODIES)) k = (SLOTS[name + more] = [k, plain])[0] + plain
-}
+let slots = 0
+for (const [name, { close }] of Object.entries(BODIES)) slots = (SLOTS[name] = [slots, close])[0] + close
+for (const more of ['Far', 'Tiny'])
+  for (const [name, { plain }] of Object.entries(BODIES)) slots = (SLOTS[name + more] = [slots, plain])[0] + plain
 // The table: eight numbers of four for each row. First the cars that are always on the road, and the friends, from 40 the headlights, from 44 all
 // the other lights that move, from 64 the cars at the parking area, from 92 the people there, from 108 the shadows under cars, in 120 the driver's
 // left hand, for the shadow it throws on the map, from 128 the cars that come by day, and from 176 once more whoever shines and is near, for
-// whatever mirrors them. The slots stand in the eighth column.
-export const TABLE = 448,
-  NOBODY = 63, // a row of the table far below the road
+// whatever mirrors them. The slots come last, a number each, eight to a row. (They used to stand in the eighth column of everybody's rows, and two of the
+// people at the parking area had the number of a car for the colour of their trousers.)
+export const NOBODY = 63, // a row of the table far below the road
   DAY_ROW = 128,
-  SEEN = 176
+  SEEN = 176,
+  SLOT_ROW = SEEN + ROWS + GHOSTS,
+  TABLE = SLOT_ROW + Math.ceil(slots / 8),
+  slotAt = (k) => (SLOT_ROW * 8 + k) * 4 // where in the table that is
 const PAINT = [
     [0.78, 0.78, 0.75], // white, white and white again: it was that decade
     [0.05, 0.05, 0.06],
@@ -1700,7 +1701,7 @@ export class Sim {
     }
     put(NOBODY, 0, [0, -900, 0, 0])
     this.yard.table(put, eye.p)
-    const slot = (k, row) => (D[(k * 8 + 7) * 4] = row),
+    const slot = (k, row) => (D[slotAt(k)] = row),
       // whoever is behind the camera, wherever that looks, doesn't have to be drawn
       [sin, cos] = [Math.sin(this.op.ay || 0), Math.cos(this.op.ay || 0)],
       look = eye.f.map((v, i) => v * cos + eye.r[i] * sin)

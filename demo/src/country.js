@@ -27,19 +27,28 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
     [hakone, shonan] = land.roads,
     meshes = [],
     far = [], // and what one sees from further away than that: a heap, and from how far to how far it is there
-    panorama = new Geo(), // and all of it in one piece, for whoever looks over here from the city
+    panorama = [], // and all of it in a few large pieces, for whoever looks over here from the city
     { rnd, rr } = dice(1967),
     keep = [] // places where nothing may grow: x, z, how far round
 
   // ---------------------------------------------------------------- what grows where
   // from 0, nothing, to 1, so thick that one doesn't see through
-  const woods = (x, z) => {
-      const y = hills(x, z, TAME)
+  const last = [NaN, NaN, 0], // (whoever asks about a place asks several times)
+    tame = (x, z) => {
+      if (last[0] !== x || last[1] !== z) {
+        last[2] = hills(x, z, TAME)
+        last[0] = x
+        last[1] = z
+      }
+      return last[2]
+    },
+    woods = (x, z) => {
+      const y = tame(x, z)
       return (
         Math.max(sm(16, 34, y), y > 1 && x < -2500 ? sm(0.6, 0.7, bumps(x, z, 210, 7)) : 0) * (z < shore(x) + 60 ? sm(8, 20, y) * 0.8 : 1)
       )
     },
-    paddies = (x, z) => sm(-1990, -2060, x) * (1 - sm(9, 13, hills(x, z, TAME))) * (z > shore(x) + 190 ? 1 : 0) * (1 - woods(x, z)),
+    paddies = (x, z) => sm(-1990, -2060, x) * (1 - sm(9, 13, tame(x, z))) * (z > shore(x) + 190 ? 1 : 0) * (1 - woods(x, z)),
     // the colour of the leaves here: green, yellow, or red, in patches, as in October
     leaves = (x, z, r = rnd()) => {
       const k = bumps(x, z, 130, 11) * 0.6 + r * 0.5
@@ -231,45 +240,87 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
   const X = [-8640, -1440],
     Z = [-1200, 3360],
     TILE = 120,
-    CHUNK = 960
-  // coarse: the same once more in large squares, for whoever is a long way off
-  const ground = (cx, cz, coarse, g = new Geo()) => {
+    CHUNK = 480,
+    VISTA = 1920, // (and so large are the pieces of the panorama)
+    known = new Map(),
+    away = (x0, z0) => {
+      const k = x0 + ',' + z0
+      if (!known.has(k)) known.set(k, land.away(x0 + TILE / 2, z0 + TILE / 2))
+      return known.get(k)
+    },
+    // in how many squares a side of that piece of land is divided
+    grain = (x0, z0) => {
+      const a = away(x0, z0)
+      return a < 125 ? 20 : a < 330 ? 10 : a < 1000 ? 5 : 2
+    },
+    vista = new Map(),
+    // which piece of the panorama a place is on
+    view = (x, z) => {
+      const k = Math.floor((x - X[0]) / VISTA) + ',' + Math.floor((z - Z[0]) / VISTA)
+      if (!vista.has(k)) {
+        vista.set(k, new Geo())
+        panorama.push(vista.get(k))
+      }
+      return vista.get(k)
+    }
+  // How the land lies there: how high it is at each corner, how far the nearest road is, and what grows. The largest squares are wanted three times: up close,
+  // for whoever is a long way off, and for the panorama.
+  const lies = new Map(),
+    NONE = [],
+    lie = (x0, z0, n) => {
+      const key = n === 2 ? x0 + ',' + z0 : null
+      if (lies.has(key)) return lies.get(key)
+      const close = n === 20, // (so close that a road may go through it)
+        q = TILE / n,
+        H = [],
+        free = [],
+        near = [],
+        grows = []
+      for (let j = -1; j <= n + 1; j++)
+        for (let i = -1; i <= n + 1; i++) {
+          const x = x0 + i * q,
+            z = z0 + j * q,
+            legs = close ? land.legs(x, z, 24) : NONE
+          let d = 99
+          for (const l of legs) if (!l.r.tunnel(l.s)) d = Math.min(d, l.dist)
+          let y = land.high(x, z, legs, legs.length ? 0 : land.away(x, z))
+          if (d < 24) y -= 0.5 * (1 - sm(14.5, 20, d))
+          H.push(y)
+          free.push(d)
+          near.push(legs[0])
+          if (i >= 0 && j >= 0 && i <= n && j <= n) grows.push(woods(x, z), paddies(x, z))
+        }
+      // it is lit by the lamps of whatever piece of road is closest
+      let best = 1e12,
+        S = 0
+      for (const r of land.roads)
+        for (let k = 0; k < r.n; k += 10) {
+          const e = (r.px[k] - x0 - 60) ** 2 + (r.pz[k] - z0 - 60) ** 2
+          if (e < best) {
+            best = e
+            S = r.from + k * 2
+          }
+        }
+      const all = { H, free, near, S, grows }
+      if (key) lies.set(key, all)
+      return all
+    }
+  // coarse: the same once more in large squares, for whoever is a long way off. g: where to put it, if it is for the panorama. In between there are two
+  // versions with the same corners, but not all of them (less): their squares are 12 metres wide at least, or 24, where there is no road close by.
+  const ground = (cx, cz, coarse, g = null) => {
+    const all = !!g
+    g ||= new Geo()
+    if (!all && !coarse) g.less = [[], []]
     for (let x0 = cx; x0 < Math.min(X[1], cx + CHUNK); x0 += TILE)
       for (let z0 = cz; z0 < cz + CHUNK; z0 += TILE) {
-        const away = land.away(x0 + TILE / 2, z0 + TILE / 2),
-          n = coarse ? 2 : away < 125 ? 20 : away < 330 ? 10 : away < 1000 ? 5 : 2,
-          q = TILE / n,
-          H = [],
-          free = [],
-          near = []
+        const n = coarse ? 2 : grain(x0, z0),
+          q = TILE / n
         // under the sea nobody looks
         if (z0 + TILE < shore(x0 + 60) - 130 && !(Math.abs(x0 + 3500) < 420 && z0 > -1700)) continue
-        for (let j = -1; j <= n + 1; j++)
-          for (let i = -1; i <= n + 1; i++) {
-            const x = x0 + i * q,
-              z = z0 + j * q,
-              legs = away < 125 && !coarse ? land.legs(x, z, 24) : [],
-              open = legs.filter((l) => !l.r.tunnel(l.s)),
-              d = open.length ? Math.min(...open.map((l) => l.dist)) : 99
-            let y = land.high(x, z, legs, legs.length ? 0 : land.away(x, z))
-            if (d < 24) y -= 0.5 * (1 - sm(14.5, 20, d))
-            H.push(y)
-            free.push(d)
-            near.push(legs[0])
-          }
-        const w = n + 3,
+        const { H, free, near, S, grows } = lie(x0, z0, n),
+          w = n + 3,
           I = (i, j) => (j + 1) * w + i + 1,
           id = []
-        let S = 0
-        {
-          // it is lit by the lamps of whatever piece of road is closest
-          let best = 1e12
-          for (const r of land.roads)
-            for (let k = 0; k < r.n; k += 10) {
-              const e = (r.px[k] - x0 - 60) ** 2 + (r.pz[k] - z0 - 60) ** 2
-              if (e < best) [best, S] = [e, r.from + k * 2]
-            }
-        }
         for (let j = 0; j <= n; j++)
           for (let i = 0; i <= n; i++) {
             const x = x0 + i * q,
@@ -284,48 +335,107 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
                 [x, y, z],
                 [nx / l, (2 * q) / l, nz / l],
                 [x, z],
-                [EARTH, leg ? leg.r.from + leg.s : S, woods(x, z), paddies(x, z)],
+                [EARTH, leg ? leg.r.from + leg.s : S, grows[(j * (n + 1) + i) * 2], grows[(j * (n + 1) + i) * 2 + 1]],
                 [1, 1, 1],
                 0,
               ),
             )
           }
-        for (let j = 0; j < n; j++)
-          for (let i = 0; i < n; i++) {
-            const c = [I(i, j), I(i + 1, j), I(i + 1, j + 1), I(i, j + 1)]
-            if (c.some((v) => free[v] < 13.4)) continue
-            const v = [j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i].map((k) => id[k])
-            g.i.push(v[0], v[3], v[2], v[0], v[2], v[1])
+        // one square, k small ones wide, or the four it is made of if a road comes that close
+        const square = (list, i, j, k) => {
+          let d = 99
+          for (let b = j; b <= j + k; b++) for (let a = i; a <= i + k; a++) d = Math.min(d, free[I(a, b)])
+          if (d < 13.4 || (k > 1 && d < 24)) {
+            if (k > 1)
+              for (const [a, b] of [
+                [0, 0],
+                [1, 0],
+                [0, 1],
+                [1, 1],
+              ])
+                square(list, i + (a * k) / 2, j + (b * k) / 2, k / 2)
+            return
           }
-        // where squares of two sizes meet, a hem hangs down behind the edge
-        if (n < 20)
-          for (const [a, b] of [
-            [0, 1],
-            [1, 2],
-            [2, 3],
-            [3, 0],
-          ])
-            for (let k = 0; k < n; k++) {
+          const v = [j * (n + 1) + i, j * (n + 1) + i + k, (j + k) * (n + 1) + i + k, (j + k) * (n + 1) + i].map((q) => id[q])
+          list.push(v[0], v[3], v[2], v[0], v[2], v[1])
+        }
+        const lists = g.less
+          ? [
+              [g.i, 1],
+              [g.less[0], n === 20 ? 2 : 1],
+              [g.less[1], n === 20 ? 4 : n === 10 ? 2 : 1],
+            ]
+          : [[g.i, 1]]
+        for (const [list, k] of lists) for (let j = 0; j < n; j += k) for (let i = 0; i < n; i += k) square(list, i, j, k)
+        // where squares of two sizes meet, a hem hangs down behind the edge. (The pieces next to this one may be there in the other size.)
+        for (const [list, step] of all ? [] : lists) {
+          if (n / step === 20) continue
+          const fine = g.i
+          g.i = list
+          for (const [a, b, i, j] of [
+            [0, 1, 0, -1],
+            [1, 2, 1, 0],
+            [2, 3, 0, 1],
+            [3, 0, -1, 0],
+          ]) {
+            const x = x0 + i * TILE,
+              z = z0 + j * TILE
+            if (x >= cx && x < cx + CHUNK && z >= cz && z < cz + CHUNK && (coarse || grain(x, z) === n)) continue
+            for (let k = 0; k < n; k += step) {
               const P = (c, t) => ({ 0: [t, 0], 1: [n, t], 2: [n - t, n], 3: [0, n - t] })[c],
                 p = P(a, k),
-                o = P(a, k + 1),
+                o = P(a, k + step),
                 V = ([i, j], down) => [x0 + i * q, H[I(i, j)] - down, z0 + j * q]
-              g.quad(V(p, 0), V(o, 0), V(o, q * 0.22), V(p, q * 0.22), [0, 0, 1, 1], [EARTH, S, 0.5, 0], [1, 1, 1], 0, [0, 1, 0])
+              g.quad(
+                V(p, 0),
+                V(o, 0),
+                V(o, q * step * 0.22),
+                V(p, q * step * 0.22),
+                [0, 0, 1, 1],
+                [EARTH, S, 0.5, 0],
+                [1, 1, 1],
+                0,
+                [0, 1, 0],
+              )
             }
+          }
+          g.i = fine
+        }
       }
     return g
   }
   for (let cx = X[0]; cx < X[1]; cx += CHUNK)
     for (let cz = Z[0]; cz < Z[1]; cz += CHUNK) {
       const near = land.away(cx + CHUNK / 2, cz + CHUNK / 2) < 1300
-      far.push([ground(cx, cz, false), 0, near ? 1500 : 1e9])
+      const g = ground(cx, cz, false)
+      far.push([g, 0, 450], [g, 450, 1000, g.less[0]], [g, 1000, near ? 1500 : 1e9, g.less[1]])
       if (near) far.push([ground(cx, cz, true), 1500, 1e9])
-      ground(cx, cz, true, panorama)
+      ground(cx, cz, true, view(cx, cz))
     }
 
+  // (those places by where they are, on squares of 32 metres, for whatever is less than WIDE metres across from its middle)
+  const squares = new Map(),
+    WIDE = 14
+  let sorted = 0
+  const kept = (x, z, r) => {
+    if (r > WIDE) return keep
+    for (; sorted < keep.length; sorted++) {
+      const [a, b, c] = keep[sorted],
+        r = c + WIDE
+      for (let i = Math.floor((a - r) / 32); i <= Math.floor((a + r) / 32); i++)
+        for (let j = Math.floor((b - r) / 32); j <= Math.floor((b + r) / 32); j++) {
+          const k = i * 4096 + j
+          if (!squares.has(k)) squares.set(k, [])
+          squares.get(k).push(keep[sorted])
+        }
+    }
+    return squares.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)) || []
+  }
   const standing = (x, z, r) => {
     const l = land.legs(x, z, r + 9)
-    return l.every((q) => q.dist > land.side(q.r, q.s, q.side).wide + r) && keep.every(([a, b, c]) => Math.hypot(a - x, b - z) > c + r)
+    return (
+      l.every((q) => q.dist > land.side(q.r, q.s, q.side).wide + r) && kept(x, z, r).every(([a, b, c]) => Math.hypot(a - x, b - z) > c + r)
+    )
   }
   // a tree by itself: two pictures of it that cross. kind: 0 round, 1 a pine, 2 a bush
   const tree = (g, S, x, z, tall, wide, kind, col) => {
@@ -459,7 +569,7 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
       s = (Math.sin(t) * len) / 2,
       y = [land.high(x - c, z - s), land.high(x + c, z + s)],
       tall = rr(13, 20)
-    for (const g of [copse(x, z), panorama])
+    for (const g of [copse(x, z), view(x, z)])
       g.quad(
         [x - c, y[0] - 1, z - s],
         [x + c, y[1] - 1, z + s],

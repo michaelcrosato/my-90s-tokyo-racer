@@ -117,7 +117,7 @@ There the car doesn't follow the road by itself, not even with keys or a thumb. 
 
 After ten seconds in the garage without a hand on anything, the tape plays by itself: eighteen scenes, from neon in the rain to the bridge in the morning, and at the end the tape comes out. Any key, button, finger or a push of the mouse ends it, and nothing of yours has changed.
 
-Every scene is one take, so they can be filmed one at a time. In the page's console, `attract.clips` lists their names, and `await attract.play('coffee')` plays one from its start until it is over. `?noui` at the end of the address leaves out everything the video deck writes; the camcorder's date stays, because it is part of the recording.
+Every scene is one take, so they can be filmed one at a time. In the page's console, `attract.clips` lists their names, and `await attract.play('coffee')` plays one from its start until it is over. `?noui` at the end of the address leaves out everything the video deck writes; the camcorder's date stays, because it is part of the recording. And with `#n=16` every picture has all of its exposures, however long it takes.
 
 ### What the tape is for
 
@@ -176,6 +176,7 @@ Commit `night-tape.html` together with the source it was built from.
 
 - **Speed:** on an RTX 3060 Ti it held 60 pictures a second with all 16 exposures in each, at 7 to 9 ms a picture (2026-12-24). That was with one road, the old cars and a picture of 4:3. Drawn in software, a picture of the same shape takes about as long as before the garage and the dashboard came; one that fills a 16:9 window has a third more dots, and takes a third longer. Rain adds 6 to 9% on tape.
 - **What came on 2026-12-30** (the street, the pass, the coast, daylight, the driver's arms) was only measured in software: on the bridge, in Shinjuku and at the parking area a picture costs what it did, on the loop 2 to 18% more. The big crossing in the evening takes a tenth longer than the long tunnel, the pass and the coast by day are quicker than it. All of it has run in one browser, Chrome, with a stand-in for the graphics card; nobody has played it on a real one yet, or on a phone.
+- **On something older:** since 2026-12-31 it is meant to run on a phone or tablet of 2020, an iPad of the 8th generation at the oldest. A picture there takes about half as long as before, measured in software, and the first one is on the screen after 5 seconds instead of 8. How many exposures there is time for, the page finds out by itself and remembers; on tape even the lowest of the nine levels hardly looks different. With `#info` at the end of the address it says how fast it is. No such device has been tried yet ([what a picture costs](demo/NOTES.md#what-a-picture-costs)).
 - **On a phone:** on a Samsung Galaxy S25 it runs smoothly from 52in1, in the rain, at the parking area and on the circuit as well, and the touch controls work (2026-12-24 and 25).
 - **On computers:** the owner and a friend have played it on two different ones, and with a controller (told on 2026-12-25).
 - **How it drives:** like Grand Torque, says the owner, on the phone and on a computer (2026-12-25). That was the idea.

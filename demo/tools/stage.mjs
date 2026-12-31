@@ -27,6 +27,7 @@ Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
 })
 Object.assign(globalThis, {
+  MESA: true, // (shade.js)
   self: globalThis,
   window: globalThis,
   innerWidth: W,
