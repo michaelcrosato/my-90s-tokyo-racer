@@ -102,7 +102,7 @@ export async function start(canvas, opt = {}) {
       [
         ...world.chunks.map(([g, of]) => [g, { of }]),
         ...world.hills.map(([g, from, to]) => [g, { from, to }]),
-        [world.panorama, { whole: true }],
+        ...world.panorama.map((g) => [g, { whole: true }]),
       ],
       KINDS,
     ),
@@ -112,7 +112,7 @@ export async function start(canvas, opt = {}) {
     shutter = slats.meshes(sh.world),
     sky = new Sky(),
     shadows = new Shadows(renderer, sh)
-  slats.pieces[0].round = 1e9 // (whichever way one looks)
+  slats.pieces[0].always = true // (whichever way one looks)
   world.chunks = world.hills = world.panorama = world.shutter = null // (nobody needs them any more, and they are large)
   scene.add(...ground, ...shutter)
   shadows.scene.add(...heap.meshes(sh.casting.world, 'cast'))

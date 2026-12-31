@@ -59,7 +59,19 @@ export class Heap {
       let far = 0
       for (let k = 0; k < z.length; k++) far = Math.max(far, mid.distanceToSquared(q.fromArray(F, (first + k) * WORDS)))
       first += z.length
-      return { ...more, mid, round: Math.sqrt(far), there: true, away: 0, first: first - z.length, solid: null, cast: null, open: null }
+      return {
+        ...more,
+        box,
+        mid,
+        round: Math.sqrt(far),
+        there: true,
+        always: false,
+        away: 0,
+        first: first - z.length,
+        solid: null,
+        cast: null,
+        open: null,
+      }
     })
     // The triangles of all that is solid, piece by piece, and then of all that isn't. So what comes one after the other along a road is often one stretch.
     let a = 0
@@ -134,8 +146,8 @@ export class Heap {
     for (const q of this.order) {
       if (!q.there) continue
       ball.set(q.mid, q.round)
-      let seen = false
-      for (let i = 0; i < n && !seen; i++) seen = eyes[i].intersectsSphere(ball)
+      let seen = q.always
+      for (let i = 0; i < n && !seen; i++) seen = eyes[i].intersectsSphere(ball) && eyes[i].intersectsBox(q.box)
       if (!seen) continue
       for (const mesh of both) {
         const [from, count] = q[mesh.what],
