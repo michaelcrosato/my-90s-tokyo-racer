@@ -78,7 +78,7 @@ export async function start(canvas, opt = {}) {
   add(panel.geo, sh.cabin, { frustumCulled: false })
   add(cab, sh.cabin, { frustumCulled: false })
   const back = add(rear, sh.cabin, { frustumCulled: false })
-  add(arms.geo, sh.limbs, { frustumCulled: false })
+  const limbs = stretches(add(arms.geo, sh.limbs, { frustumCulled: false }), 3)
   const turned = new THREE.Matrix4(),
     lean = new THREE.Euler(),
     axes = [0, 1, 2].map(() => new THREE.Vector3())
@@ -356,7 +356,7 @@ export async function start(canvas, opt = {}) {
           const [u, v, w] = axes.map((q) => q.x * (a - x) + q.y * (b - y) + q.z * (c - z))
           return w < 0.15 && Math.abs(u) < 0.2 - 1.15 * tx * w && Math.abs(v) < 0.2 - 1.15 * ty * w
         })
-        arms.show(whole, rec.H / (1.2 * ty))
+        arms.show(limbs, whole, rec.H / (1.2 * ty), rec.N <= 6)
       }
       // (at least two, because three.js makes a new shader when it goes from many to one; the second is then far below the road)
       for (const [meshes, some] of [

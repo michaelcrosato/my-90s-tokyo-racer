@@ -6,6 +6,7 @@ import { wheel, HUB, TILT, RIM, SPOKES, STICK } from './wheel.js'
 import { WIDE, HIGH, KNIT, FAR } from './limbs.js'
 import { driver } from './driver.js'
 import { Grips } from './gecam/hands.js'
+import { thin, draw } from './thin.js'
 
 // The driver's arms, and the wheel they turn. The hands hold the rim and go round with it, one after the other takes a new hold when it has
 // carried them too far, and in a car with a gear lever the left one changes gear. When something on the dashboard is to be used, the left
@@ -277,18 +278,26 @@ const ROUGH = 0.0058 // how large the cubes are that the hands are made with for
 const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-5)
 
 export class Arms {
-  // What of it is drawn. whole: is the jacket in the picture? dots: how many of them a metre has, at the wheel
-  show(whole, dots) {
-    const [body, fine, rest, rough] = this.long,
+  // What of it is drawn. whole: is the jacket in the picture? dots: how many of them a metre has, at the wheel. few: whether there is only time for few
+  // exposures. While driving the thin version does for everybody: it is less than half a dot off.
+  show(mesh, whole, dots, few = false) {
+    const [body, fine, rest, least] = this.parts,
       close = whole || dots * ROUGH > 4
-    if (close) this.geo.setDrawRange(whole ? 0 : body, (whole ? body : 0) + fine + rest)
-    else this.geo.setDrawRange(body + fine, rest + rough)
+    draw(mesh, [
+      [body, whole ? 1 : 0],
+      ...(close && !few
+        ? [
+            [fine, 1],
+            [rest, 1],
+          ]
+        : [[least, 1]]),
+    ])
   }
   constructor() {
     this.table = new Float32Array(WIDE * HIGH * 4)
     this.tex = new THREE.DataTexture(this.table, WIDE, HIGH, THREE.RGBAFormat, THREE.FloatType)
     this.tex.needsUpdate = true
-    Object.assign(this, body()) // geo; how `long` its four parts are; and a few points of whoever `sits` there
+    Object.assign(this, body()) // geo; where in it its four `parts` lie; and a few points of whoever `sits` there
     this.grips = new Grips(
       RIM,
       HOME,
@@ -508,15 +517,24 @@ function body() {
   )
     rows.push(KNIT + e)
   rows.push(FAR)
-  const ROUND = 48
-  for (const side of [0, 1])
+  const ROUND = 48,
+    sleeve = [], // the same with a third of the rows, and a third of the corners in each
+    main = rows.map((q, i, l) => i === 0 || i === l.length - 1 || q === KNIT || i % 3 === 0)
+  for (const side of [0, 1]) {
+    let above = -1
     rows.forEach((q, i) => {
+      const from = g.z.length
       for (let j = 0; j <= ROUND; j++) {
         const v = (j / ROUND) * Math.PI * 2,
           k = g.vert([0, 0, 0], [0, 1, 0], [q, v], [q < KNIT ? 103 : 102, 3 + side, 0, 0], [q, v, 0], 1)
         if (i && j) g.i.push(k - ROUND - 2, k - ROUND - 1, k, k - ROUND - 2, k, k - 1)
       }
+      if (!main[i]) return
+      if (above >= 0)
+        for (let j = 0; j < ROUND; j += 3) sleeve.push(above + j, above + j + 3, from + j + 3, above + j, from + j + 3, from + j)
+      above = from
     })
+  }
   // And the hands, both of them the same one: which it is stands in dat, and the table does the rest. Each of them twice, once with larger cubes for
   // whoever sees them from as far away as while driving: a camcorder doesn't show more than that.
   const m = skin(),
@@ -548,14 +566,24 @@ function body() {
   put('zone', 1, g.z, (q) => q.A)
   put('bone', 4, null, (q) => q.W)
   put('kin', 4, null, (q) => q.B)
-  // First whoever the arms belong to, then the fine hands, the wheel and the sleeves, and the rough hands: so whatever is needed lies side by side
-  const parts = [g.i.slice(cut[0], cut[2]), [], [...g.i.slice(0, cut[0]), ...g.i.slice(cut[2])], []]
+  // First whoever the arms belong to, then the fine hands, then the wheel and the sleeves. And at the end the wheel, the sleeves and the rough hands with a
+  // third of the triangles (thin.js).
+  const fine = [],
+    rough = []
   each((q, side, from) => {
-    const list = parts[q === m ? 1 : 3]
+    const list = q === m ? fine : rough
     for (const v of q.I) list.push(v + from)
   })
+  const A = ['position', 'normal', 'dat'].map((k) => geo.attributes[k].array),
+    parts = [
+      g.i.slice(cut[0], cut[2]),
+      fine,
+      [...g.i.slice(0, cut[0]), ...g.i.slice(cut[2])],
+      [...thin(...A, g.i, 0.005, 0, cut[0]), ...sleeve, ...thin(...A, rough, 0.008)],
+    ]
   geo.setIndex(new THREE.BufferAttribute(new Uint32Array(parts.flat()), 1))
   const some = []
   for (let k = cut[1]; k < cut[3]; k += 97) some.push(g.p.slice(k * 3, k * 3 + 3))
-  return { geo, long: parts.map((q) => q.length), sits: some }
+  let at = 0
+  return { geo, parts: parts.map((q) => [(at += q.length) - q.length, q.length]), sits: some }
 }
