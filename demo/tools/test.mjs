@@ -6,6 +6,7 @@ const all = [
     'card',
     'order',
     'saves',
+  'clear',
     'handling',
     'hands',
     'night',

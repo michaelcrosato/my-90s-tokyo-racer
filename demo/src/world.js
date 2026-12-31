@@ -411,11 +411,16 @@ export function makeWorld(net) {
     }
 
   for (const r of net.roads) {
-    // sound barriers, and the walls of the ramps down into the tunnels
-    for (let s = 0; s < r.L - 1; s += 16) {
-      const e = Math.min(r.L, s + 16),
-        m = (s + e) / 2
-      if (r.tunnel(s) || r.tunnel(e) || low(r, m)) continue
+    // sound barriers, and the walls of the ramps, right up to the mouths of the tunnels
+    for (let k = 0; k < r.L - 1; k += 16) {
+      let s = k,
+        e = Math.min(r.L, k + 16)
+      for (const [a, b] of r.tunnels) {
+        if (s < a && e > a) e = a
+        if (s >= a && s < b && e > b) s = b
+      }
+      const m = (s + e) / 2
+      if (r.tunnel(m) || low(r, m)) continue
       const i = (x) => (q) => x + inset(r, q),
         far = two(r, m) ? 13.9 : 4.68,
         W = dress(r)
@@ -511,20 +516,88 @@ export function makeWorld(net) {
     kit = { net, geo, Geo, dice, strip, box, board, lamp, pos, MERC, SOD, TUBE },
     west = country(kit)
   street(kit)
-  // what all of the city stands on: one thing, and the last one to be drawn, because most of it is hidden
-  const bottom = Object.assign(new Geo(), { of: 'bottom' })
-  for (let x = -1500; x < 2700; x += 300)
-    for (let z = -2760; z < 1800; z += 300) {
-      if (!DRY(x + 150, z + 150)) continue
-      bottom.quad(
-        [x, GROUND - 0.06, z + 300],
-        [x + 300, GROUND - 0.06, z + 300],
-        [x + 300, GROUND - 0.06, z],
-        [x, GROUND - 0.06, z],
-        [0, 0, 1, 1],
-        [93, net.total - 100, 0, 0],
-      )
+  // What all of the city stands on: one thing, and the last one to be drawn, because most of it is hidden. Where a road goes down into it there is a
+  // cut, or it would lie over the ramps like a lid and hide the ceiling of the tunnels, which is hardly higher.
+  const bottom = Object.assign(new Geo(), { of: 'bottom' }),
+    LEVEL = GROUND - 0.06,
+    SMALL = 300 / 16,
+    BESIDE = SMALL * 1.6, // so far to both sides of a cut the ground follows the road
+    floor = (a, b, c, d) => bottom.quad(a, b, c, d, [0, 0, 1, 1], [93, net.total - 100, 0, 0]),
+    // from how far left of the road's middle to how far right of it the cut goes
+    breadth = (r, s) => [-5.05 + inset(r, s), two(r, s) && !r.tunnel(s) ? 14.4 : 5.05],
+    cuts = []
+  for (const r of net.roads) {
+    const deep = (s) => !lot(r, s) && !low(r, s) && pos(r, s, 0, 0)[1] < GROUND + 0.7
+    for (let s = 0; s < r.L; s += 6) {
+      if (!deep(s)) continue
+      const from = s
+      while (s < r.L && deep(s)) s += 6
+      cuts.push({ r, from, to: Math.min(s, r.L) })
     }
+  }
+  const dots = cuts.flatMap(({ r, from, to }) =>
+    Array.from({ length: Math.ceil((to - from) / 6) + 1 }, (_, i) => {
+      const s = Math.min(to, from + 6 * i),
+        [a, b] = breadth(r, s),
+        [x, , z] = pos(r, s, (a + b) / 2, 0)
+      return [x, z, (b - a) / 2, r]
+    }),
+  )
+  const lay = (x, z, size) => {
+    const near = dots.some(([a, b, half]) => Math.hypot(x + size / 2 - a, z + size / 2 - b) < half + size * 0.71 + 4)
+    if (near && size > SMALL) {
+      for (const [i, k] of [
+        [0, 0],
+        [1, 0],
+        [0, 1],
+        [1, 1],
+      ])
+        lay(x + (i * size) / 2, z + (k * size) / 2, size / 2)
+    } else if (!near) floor([x, LEVEL, z + size], [x + size, LEVEL, z + size], [x + size, LEVEL, z], [x, LEVEL, z])
+  }
+  for (let x = -1500; x < 2700; x += 300) for (let z = -2760; z < 1800; z += 300) if (DRY(x + 150, z + 150)) lay(x, z, 300)
+  for (const { r, from, to } of cuts) {
+    const long = BESIDE + 12, // (it goes on for a little beyond both ends, below the road)
+      // on the ground; or, over a tunnel, just above its ceiling, which leans with the road
+      flat = (s, x, over = 0) => {
+        const p = pos(r, r.ring ? s : Math.min(r.L - 0.01, Math.max(0.01, s)), x, over)
+        return [p[0], over ? Math.max(LEVEL, p[1]) : LEVEL, p[2]]
+      },
+      // (not where there is water, and not across the cut of another road: up to there it goes in smaller and smaller pieces)
+      taken = ([x, , z]) => !DRY(x, z) || dots.some(([u, v, half, o]) => o !== r && Math.hypot(x - u, z - v) < half + 1),
+      piece = (s, e, a, b, over) => {
+        const q = [flat(s, a, over), flat(s, b, over), flat(e, b, over), flat(e, a, over)],
+          full = q.filter(taken).length,
+          m = (s + e) / 2,
+          n = (a + b) / 2
+        if (!full) return floor(...q)
+        if (full === 4 || e - s < 4) return
+        for (const [u, v] of [
+          [s, m],
+          [m, e],
+        ])
+          for (const [x, y] of [
+            [a, n],
+            [n, b],
+          ])
+            piece(u, v, x, y, over)
+      },
+      across = (s, e, x0, x1, over) => {
+        const n = Math.ceil((x1 - x0) / 10.2)
+        for (let i = 0; i < n; i++) piece(s, e, x0 + ((x1 - x0) * i) / n, x0 + ((x1 - x0) * (i + 1)) / n, over)
+      }
+    for (let s = from - long; s < to + long; s += 12) {
+      const e = Math.min(s + 12, to + long),
+        [a, b] = breadth(r, Math.min(to, Math.max(from, (s + e) / 2)))
+      if (e <= from || s >= to) across(s, e, a - BESIDE, b + BESIDE)
+      else {
+        across(s, e, a - BESIDE, a)
+        across(s, e, b, b + BESIDE)
+      }
+      // from above a tunnel is a low roof
+      if (r.tunnel(s) && r.tunnel(e)) across(s, e, a, b, 5.2)
+    }
+  }
   // Where two roads run side by side, each one is lit by the other's lamps as well. And a ring begins where it ends.
   for (const l of lamps.slice()) {
     const copy = (r, s) => lamps.push({ ...l, r, s, S: r.from + s })
@@ -637,13 +710,33 @@ export function makeWorld(net) {
   ])
     board(r, s, -1.5, 1.5, 4.25, 4.85, 10, uvOf('led'), { z: 200, zone: 1 })
   for (const r of net.roads) {
-    // tunnel mouths
-    for (const [a, b] of r.tunnels)
-      for (const s of [a, b]) {
+    // Tunnel mouths. The other carriageway has a tube of its own, and of that one sees the first eighty metres.
+    r.tunnels.forEach(([a, b], i) => {
+      for (const [s, way] of [
+        [a, 1],
+        [b, -1],
+      ]) {
+        const wall = (x0, x1) => board(r, s, x0, x1, 0, 5, 2, [(x0 + 9) / 5, 0, (x1 + 9) / 5, 12], {})
         board(r, s, -9, 16, 5.0, 10.4, 2, [0, 0, 5, 25], {})
-        board(r, s, 4.62, 16, 0, 5.0, 2, [0, 0, 5, 12], {})
-        board(r, s, -9, -4.62, 0, 5, 2, [0, 0, 5, 5], {})
+        wall(-9, -4.62)
+        if (!two(r, s - way * 8)) {
+          wall(4.62, 16)
+          continue
+        }
+        const end = s + way * 80,
+          [s0, s1] = [Math.min(s, end), Math.max(s, end)],
+          o = { zone: 1 }
+        wall(4.62, 5.2)
+        wall(13.9, 16)
+        strip(r, s0, s1, 4.95, 0, 13.95, 0, 0, { ...o, u0: -4.25, u1: 4.75, z: 1 })
+        strip(r, s0, s1, 5.2, 0, 5.2, 5.0, 4, o)
+        strip(r, s0, s1, 13.9, 5.0, 13.9, 0, 4, { ...o, u0: 5.0, u1: 0 })
+        strip(r, s0, s1, 5.2, 5.0, 13.9, 5.0, 5, o)
+        board(r, end, 5.2, 13.9, 0, 5, 4, [0, 0, 5, 9], o)
+        for (let q = s0 + 4; q < s1 - 2; q += 9)
+          for (const x of [5.9, 13.1]) box(r, q, x - 0.13, x + 0.13, 4.57, 4.69, 1.32, 6, { ...o, z: 5200, col: i ? SOD : TUBE })
       }
+    })
     // roads that cross overhead
     for (const s of dress(r).over || []) {
       const w = 5
