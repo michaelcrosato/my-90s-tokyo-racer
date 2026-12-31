@@ -33,13 +33,22 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
 
   // ---------------------------------------------------------------- what grows where
   // from 0, nothing, to 1, so thick that one doesn't see through
-  const woods = (x, z) => {
-      const y = hills(x, z, TAME)
+  const last = [NaN, NaN, 0], // (whoever asks about a place asks several times)
+    tame = (x, z) => {
+      if (last[0] !== x || last[1] !== z) {
+        last[2] = hills(x, z, TAME)
+        last[0] = x
+        last[1] = z
+      }
+      return last[2]
+    },
+    woods = (x, z) => {
+      const y = tame(x, z)
       return (
         Math.max(sm(16, 34, y), y > 1 && x < -2500 ? sm(0.6, 0.7, bumps(x, z, 210, 7)) : 0) * (z < shore(x) + 60 ? sm(8, 20, y) * 0.8 : 1)
       )
     },
-    paddies = (x, z) => sm(-1990, -2060, x) * (1 - sm(9, 13, hills(x, z, TAME))) * (z > shore(x) + 190 ? 1 : 0) * (1 - woods(x, z)),
+    paddies = (x, z) => sm(-1990, -2060, x) * (1 - sm(9, 13, tame(x, z))) * (z > shore(x) + 190 ? 1 : 0) * (1 - woods(x, z)),
     // the colour of the leaves here: green, yellow, or red, in patches, as in October
     leaves = (x, z, r = rnd()) => {
       const k = bumps(x, z, 130, 11) * 0.6 + r * 0.5
@@ -254,6 +263,48 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
       }
       return vista.get(k)
     }
+  // How the land lies there: how high it is at each corner, how far the nearest road is, and what grows. The largest squares are wanted three times: up close,
+  // for whoever is a long way off, and for the panorama.
+  const lies = new Map(),
+    NONE = [],
+    lie = (x0, z0, n) => {
+      const key = n === 2 ? x0 + ',' + z0 : null
+      if (lies.has(key)) return lies.get(key)
+      const close = n === 20, // (so close that a road may go through it)
+        q = TILE / n,
+        H = [],
+        free = [],
+        near = [],
+        grows = []
+      for (let j = -1; j <= n + 1; j++)
+        for (let i = -1; i <= n + 1; i++) {
+          const x = x0 + i * q,
+            z = z0 + j * q,
+            legs = close ? land.legs(x, z, 24) : NONE
+          let d = 99
+          for (const l of legs) if (!l.r.tunnel(l.s)) d = Math.min(d, l.dist)
+          let y = land.high(x, z, legs, legs.length ? 0 : land.away(x, z))
+          if (d < 24) y -= 0.5 * (1 - sm(14.5, 20, d))
+          H.push(y)
+          free.push(d)
+          near.push(legs[0])
+          if (i >= 0 && j >= 0 && i <= n && j <= n) grows.push(woods(x, z), paddies(x, z))
+        }
+      // it is lit by the lamps of whatever piece of road is closest
+      let best = 1e12,
+        S = 0
+      for (const r of land.roads)
+        for (let k = 0; k < r.n; k += 10) {
+          const e = (r.px[k] - x0 - 60) ** 2 + (r.pz[k] - z0 - 60) ** 2
+          if (e < best) {
+            best = e
+            S = r.from + k * 2
+          }
+        }
+      const all = { H, free, near, S, grows }
+      if (key) lies.set(key, all)
+      return all
+    }
   // coarse: the same once more in large squares, for whoever is a long way off. g: where to put it, if it is for the panorama. In between there are two
   // versions with the same corners, but not all of them (less): their squares are 12 metres wide at least, or 24, where there is no road close by.
   const ground = (cx, cz, coarse, g = null) => {
@@ -262,40 +313,14 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
     if (!all && !coarse) g.less = [[], []]
     for (let x0 = cx; x0 < Math.min(X[1], cx + CHUNK); x0 += TILE)
       for (let z0 = cz; z0 < cz + CHUNK; z0 += TILE) {
-        const far = away(x0, z0),
-          n = coarse ? 2 : grain(x0, z0),
-          q = TILE / n,
-          H = [],
-          free = [],
-          near = []
+        const n = coarse ? 2 : grain(x0, z0),
+          q = TILE / n
         // under the sea nobody looks
         if (z0 + TILE < shore(x0 + 60) - 130 && !(Math.abs(x0 + 3500) < 420 && z0 > -1700)) continue
-        for (let j = -1; j <= n + 1; j++)
-          for (let i = -1; i <= n + 1; i++) {
-            const x = x0 + i * q,
-              z = z0 + j * q,
-              legs = far < 125 && !coarse ? land.legs(x, z, 24) : [],
-              open = legs.filter((l) => !l.r.tunnel(l.s)),
-              d = open.length ? Math.min(...open.map((l) => l.dist)) : 99
-            let y = land.high(x, z, legs, legs.length ? 0 : land.away(x, z))
-            if (d < 24) y -= 0.5 * (1 - sm(14.5, 20, d))
-            H.push(y)
-            free.push(d)
-            near.push(legs[0])
-          }
-        const w = n + 3,
+        const { H, free, near, S, grows } = lie(x0, z0, n),
+          w = n + 3,
           I = (i, j) => (j + 1) * w + i + 1,
           id = []
-        let S = 0
-        {
-          // it is lit by the lamps of whatever piece of road is closest
-          let best = 1e12
-          for (const r of land.roads)
-            for (let k = 0; k < r.n; k += 10) {
-              const e = (r.px[k] - x0 - 60) ** 2 + (r.pz[k] - z0 - 60) ** 2
-              if (e < best) [best, S] = [e, r.from + k * 2]
-            }
-        }
         for (let j = 0; j <= n; j++)
           for (let i = 0; i <= n; i++) {
             const x = x0 + i * q,
@@ -310,7 +335,7 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
                 [x, y, z],
                 [nx / l, (2 * q) / l, nz / l],
                 [x, z],
-                [EARTH, leg ? leg.r.from + leg.s : S, woods(x, z), paddies(x, z)],
+                [EARTH, leg ? leg.r.from + leg.s : S, grows[(j * (n + 1) + i) * 2], grows[(j * (n + 1) + i) * 2 + 1]],
                 [1, 1, 1],
                 0,
               ),
@@ -388,9 +413,29 @@ export function country({ net, geo, Geo, dice, strip, box, board, lamp, pos, MER
       ground(cx, cz, true, view(cx, cz))
     }
 
+  // (those places by where they are, on squares of 32 metres, for whatever is less than WIDE metres across from its middle)
+  const squares = new Map(),
+    WIDE = 14
+  let sorted = 0
+  const kept = (x, z, r) => {
+    if (r > WIDE) return keep
+    for (; sorted < keep.length; sorted++) {
+      const [a, b, c] = keep[sorted],
+        r = c + WIDE
+      for (let i = Math.floor((a - r) / 32); i <= Math.floor((a + r) / 32); i++)
+        for (let j = Math.floor((b - r) / 32); j <= Math.floor((b + r) / 32); j++) {
+          const k = i * 4096 + j
+          if (!squares.has(k)) squares.set(k, [])
+          squares.get(k).push(keep[sorted])
+        }
+    }
+    return squares.get(Math.floor(x / 32) * 4096 + Math.floor(z / 32)) || []
+  }
   const standing = (x, z, r) => {
     const l = land.legs(x, z, r + 9)
-    return l.every((q) => q.dist > land.side(q.r, q.s, q.side).wide + r) && keep.every(([a, b, c]) => Math.hypot(a - x, b - z) > c + r)
+    return (
+      l.every((q) => q.dist > land.side(q.r, q.s, q.side).wide + r) && kept(x, z, r).every(([a, b, c]) => Math.hypot(a - x, b - z) > c + r)
+    )
   }
   // a tree by itself: two pictures of it that cross. kind: 0 round, 1 a pine, 2 a bush
   const tree = (g, S, x, z, tall, wide, kind, col) => {

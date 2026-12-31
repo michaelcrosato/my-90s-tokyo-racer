@@ -86,18 +86,29 @@ export async function start(canvas, opt = {}) {
     tape = [add(papers.tape.body, sh.cabin, { frustumCulled: false }), add(papers.tape.face, sh.paper, { frustumCulled: false })],
     closed = Object.entries(papers.cover).map(([name, g]) => [name, add(g, sh.paper, { frustumCulled: false })])
   // The plain models of a kind are drawn together, the detailed ones each by itself, and only while there is somebody for it. A detailed one comes in two
-  // versions, the thinner one for when it isn't right in front of you (thin.js).
+  // versions, the thinner one for when it isn't right in front of you (thin.js). It takes a while to build, a seventh of a second on a tablet, so all but the
+  // first are only built once the picture is there: one after the other, while the car stands in the garage, or as soon as somebody comes close.
   const close = [],
     far = {},
-    tiny = {}
-  for (const [name, model] of Object.entries({ coupe, sedan, truck, van, estate, light: small, bus })) {
-    const [first, count] = SLOTS[name],
-      fine = model(true),
-      lists = both(fine, 0.05)
-    for (let slot = first; slot < first + count; slot++)
-      close.push([stretches(add(fine, sh.cars(slot), { frustumCulled: false, count: 1 }), 1), slot, lists, name])
+    tiny = {},
+    build = {}
+  for (const [name, model] of Object.entries({ coupe, sedan, van, estate, truck, light: small, bus })) {
+    const [first, count] = SLOTS[name]
     far[name] = add(model(false), sh.cars(SLOTS[name + 'Far'][0]), { frustumCulled: false, count: 2 })
     tiny[name] = add(TINY[name](), sh.cars(SLOTS[name + 'Tiny'][0]), { frustumCulled: false, count: 2 })
+    build[name] = () => {
+      delete build[name]
+      const fine = model(true),
+        lists = both(fine, 0.05)
+      for (let slot = first; slot < first + count; slot++) {
+        const mesh = stretches(add(fine, sh.cars(slot), { frustumCulled: false, count: 1 }), 1)
+        // (what is close to the camera is drawn first)
+        scene.children.unshift(scene.children.pop())
+        close.push([mesh, slot, lists])
+        // (nobody can tell from a shadow how well something is made)
+        shadows.add(far[name].geometry, sh.casting.cars(slot), mesh)
+      }
+    }
   }
   const someone = person(),
     persons = both(someone, 0.04),
@@ -127,8 +138,7 @@ export async function start(canvas, opt = {}) {
   scene.add(...ground, ...shutter)
   shadows.scene.add(...heap.meshes(sh.casting.world, 'cast'))
   slats.meshes(sh.casting.world, 'cast').forEach((m, i) => shadows.twin(m, shutter[i]))
-  // (nobody can tell from a shadow how well something is made)
-  for (const [m, slot, , name] of close) shadows.add(far[name].geometry, sh.casting.cars(slot), m)
+  build.coupe()
   for (const name in far) shadows.add(far[name].geometry, sh.casting.cars(SLOTS[name + 'Far'][0]), far[name])
   const shade = [stretches(shadows.add(someone, sh.casting.folk, folk), 1), stretches(shadows.add(walkers, sh.casting.mob, mob), 1)]
   const own = shadows.add(coupe(false), sh.casting.own)
@@ -340,6 +350,14 @@ export async function start(canvas, opt = {}) {
       back.visible = Math.abs(sim.op.ay) + Math.atan(rec.view(sim.fov)[0]) > 1.2 || Math.abs(sim.op.ap) > 0.3
       eye = sim.frame(sim.cam).p
       sharp = (rec.w / (2 * rec.view(sim.fov)[0])) * (rec.part < 1 ? 0.8 : 1)
+      for (const name in build) {
+        const [first, count] = SLOTS[name]
+        let near = home && learn < -30 && learn % 30 === 0
+        for (let slot = first; slot < first + count; slot++) if (dyn[(slot * 8 + 7) * 4] !== NOBODY) near = true
+        if (!near) continue
+        build[name]()
+        break
+      }
       for (const [mesh, slot, lists] of close) {
         const row = dyn[(slot * 8 + 7) * 4]
         mesh.visible = row !== NOBODY

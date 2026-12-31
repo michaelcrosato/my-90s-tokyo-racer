@@ -61,7 +61,8 @@ export class Heap {
       if (known.get(g)) return { ...known.get(g), ...more } // (the same thing once more, with fewer triangles)
       const { p, u, d, c, z, n: N } = g,
         box = new THREE.Box3(),
-        q = new THREE.Vector3()
+        low = [Infinity, Infinity, Infinity],
+        high = [-Infinity, -Infinity, -Infinity]
       for (let k = 0; k < z.length; k++) {
         const o = (first + k) * WORDS,
           zone = ZONES.indexOf(z[k])
@@ -76,11 +77,17 @@ export class Heap {
         A[o + 7] = pack(c[k * 3]) | (pack(c[k * 3 + 1]) << 10) | (pack(c[k * 3 + 2]) << 20) | (zone << 30)
         F[o + 8] = own.has(d[k * 4]) ? Math.round(d[k * 4 + 2] * 1024) / 1024 : d[k * 4 + 2]
         F[o + 9] = d[k * 4 + 3]
-        box.expandByPoint(q.set(F[o], F[o + 1], F[o + 2]))
+        for (let e = 0; e < 3; e++) {
+          if (F[o + e] < low[e]) low[e] = F[o + e]
+          if (F[o + e] > high[e]) high[e] = F[o + e]
+        }
       }
+      box.min.fromArray(low)
+      box.max.fromArray(high)
       const mid = box.getCenter(new THREE.Vector3())
       let far = 0
-      for (let k = 0; k < z.length; k++) far = Math.max(far, mid.distanceToSquared(q.fromArray(F, (first + k) * WORDS)))
+      for (let o = first * WORDS; o < (first + z.length) * WORDS; o += WORDS)
+        far = Math.max(far, (F[o] - mid.x) ** 2 + (F[o + 1] - mid.y) ** 2 + (F[o + 2] - mid.z) ** 2)
       first += z.length
       const piece = {
         box,

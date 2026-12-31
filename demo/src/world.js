@@ -19,14 +19,14 @@ export class Geo {
     this.z = []
     this.i = []
   }
+  // (one by one, because a million and a half of them are made at the start)
   vert(p, n, u, d, c, z) {
-    this.p.push(...p)
-    this.n.push(...n)
-    this.u.push(...u)
-    this.d.push(...d)
-    this.c.push(...c)
-    this.z.push(z)
-    return this.z.length - 1
+    this.p.push(p[0], p[1], p[2])
+    this.n.push(n[0], n[1], n[2])
+    this.u.push(u[0], u[1])
+    this.d.push(d[0], d[1], d[2], d[3])
+    this.c.push(c[0], c[1], c[2])
+    return this.z.push(z) - 1
   }
   quad(a, b, c, d, uv, dat, col = [1, 1, 1], zone = 0, n = null) {
     // a b c d go round the edge
@@ -547,6 +547,17 @@ export function makeWorld(net) {
       return [x, z, (b - a) / 2, r]
     }),
   )
+  // (by squares of 32 metres, for whoever asks about a place)
+  const cut = new Map()
+  for (const q of dots) {
+    const r = q[2] + 1
+    for (let i = Math.floor((q[0] - r) / 32); i <= Math.floor((q[0] + r) / 32); i++)
+      for (let j = Math.floor((q[1] - r) / 32); j <= Math.floor((q[1] + r) / 32); j++) {
+        const k = i * 4096 + j
+        if (!cut.has(k)) cut.set(k, [])
+        cut.get(k).push(q)
+      }
+  }
   const lay = (x, z, size) => {
     const near = dots.some(([a, b, half]) => Math.hypot(x + size / 2 - a, z + size / 2 - b) < half + size * 0.71 + 4)
     if (near && size > SMALL) {
@@ -568,7 +579,11 @@ export function makeWorld(net) {
         return [p[0], over ? Math.max(LEVEL, p[1]) : LEVEL, p[2]]
       },
       // (not where there is water, and not across the cut of another road: up to there it goes in smaller and smaller pieces)
-      taken = ([x, , z]) => !DRY(x, z) || dots.some(([u, v, half, o]) => o !== r && Math.hypot(x - u, z - v) < half + 1),
+      taken = ([x, , z]) =>
+        !DRY(x, z) ||
+        !!cut
+          .get(Math.floor(x / 32) * 4096 + Math.floor(z / 32))
+          ?.some(([u, v, half, o]) => o !== r && Math.hypot(x - u, z - v) < half + 1),
       piece = (s, e, a, b, over) => {
         const q = [flat(s, a, over), flat(s, b, over), flat(e, b, over), flat(e, a, over)],
           full = q.filter(taken).length,
