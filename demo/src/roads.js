@@ -13,7 +13,9 @@ export const DS = 2,
   EDGE = 3.42, // the white line at the side of a road with two lanes
   KERB = 0.78, // from that line to the foot of the wall
   OPEN = 38, // where a road splits, both halves are one surface for this long. Then there is a nose between them.
-  APART = 1 / 1200 // how they draw apart: metres to the side for every metre along, squared
+  APART = 1 / 1200, // how they draw apart: metres to the side for every metre along, squared
+  // the drums before that nose, on the line between the two: how far along, and where across
+  DRUMS = [25, 28.2, 31.4].map((q) => [q, -0.01 - (q * q * APART) / 2])
 export const SHUTTER = 21, // in the garage: metres from its back wall to the shutter, and to the middle of your car
   BAY = 6.2
 export const LOT_Y = 1.6 // how high the parking area lies, over a sea at -5
