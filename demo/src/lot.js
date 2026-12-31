@@ -1,6 +1,7 @@
 import { FOLK, HAS } from './ways.js'
 import { Stop, people, LOT_ROW } from './stop.js'
 import { STEP } from './turns.js'
+import { about } from './glance.js'
 
 // Who is at the parking area tonight, and what goes on there. You stay in your car: you pull in, and after a moment the engine is off and
 // the window down. Somebody brings a coffee, a friend backs into a bay, engines are looked at, and sooner or later a patrol car rolls
@@ -583,22 +584,21 @@ export class Lot extends Stop {
       return (this.gaze = P(this.at(sim.friend), sim.friend.d, 0.8, 44))
     // otherwise it wanders
     this.eye = (this.eye ?? 5.5) - dt
+    const sees = ['machines', 'wheel', 'crew', null, 'film', this.guest === 'parked' ? 'friend' : 'bench', 'lorry', null]
     if (this.eye < 0) {
-      this.nth = (this.nth ?? -1) + 1
+      this.nth = about(sim, sees, (this.nth ?? -1) + 1)
       this.eye = 5 + 4 * h(this.nth * 3.1 + this.nights)
     }
-    const n = this.nth ?? -1,
-      sees = ['machines', 'wheel', 'crew', null, 'film', this.guest === 'parked' ? 'friend' : 'bench', 'lorry', null]
-    this.gaze = n < 0 ? null : this.sight(sees[n % sees.length])
+    this.gaze = this.sight(sees[this.nth ?? -1])
   }
   // what there is to see here
   sight(name) {
     const { friend } = this.sim,
-      P = (at, d, y, zoom, foc) => ({ p: this.spot(at, d, y), zoom, foc })
+      P = (at, d, y, zoom, foc) => ({ name, p: this.spot(at, d, y), zoom, foc })
     return (
       {
         machines: () => P(133.4, -12.4, 1.35, 36),
-        wheel: () => ({ p: [-1985, 56, -2590], zoom: 58, foc: 60 }),
+        wheel: () => ({ name, p: [-1985, 56, -2590], zoom: 58, foc: 60 }),
         crew: () => P(bay(47), 7.2, 1.15, 34),
         film: () => P(122.4, -9.5, 1.5, 30),
         friend: () => P(this.at(friend), friend.d, 0.8, 40),

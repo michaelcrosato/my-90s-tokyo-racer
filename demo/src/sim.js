@@ -11,6 +11,7 @@ import { Bay } from './bays.js'
 import { shore } from './hills.js'
 import { HALF, WIDE } from './turns.js'
 import { BODIES, shape, deal, full } from './others.js'
+import { GLANCES, ROAD, choose } from './glance.js'
 import { START, sunAt, lamps, light } from './sky.js'
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
@@ -87,6 +88,7 @@ export class Sim {
     this.view = 'inside'
     this.t = 0
     this.hand = 0 // the time of whoever holds the camera: it goes on while the night stands still
+    this.rush = 1 // how many times faster than that the night goes by, while the tape is wound on
     this.hour = 0 // what the camcorder's clock says beyond that, in seconds
     this.engine = this.lit = this.beam = 1 // is it running, is the dashboard lit, are the headlights on
     this.on = { kerb: 0, grass: 0, gravel: 0 } // what is under your wheels besides the road: how many of the four, as a share
@@ -155,7 +157,7 @@ export class Sim {
     const s0 = net.loop.from + 560
     this.me = mk(0, 0, { s: s0, d: R, lane: R, v: 31, psi: 0, col: [0.115, 0.125, 0.15], flake: 1, rim: [0.34, 0.3, 0.24] })
     // the other coupe: somebody who is out tonight as well, and likes your company
-    this.friend = mk(1, 0, { s: s0 + 26, d: L, v: 31, col: [0.17, 0.19, 0.23], flake: 1, kind: 2, plate: [0.125, 0] })
+    this.friend = mk(1, 0, { s: s0 + 26, d: L, v: 31, col: [0.17, 0.19, 0.23], flake: 1, kind: 2, plate: [0.125, 0], fellow: true })
     this.mood = { spot: 24, beside: false, until: 14, n: 0 }
     this.chase = { s: s0 - 12, d: 1.0, v: 31, vd: 0, dir: 1, type: 0, roll: 0, pitch: 0 }
     this.cars = [this.me, this.friend]
@@ -214,7 +216,24 @@ export class Sim {
     this.bays = net.roads.filter((r) => r.bay).map((r) => new Bay(this, r))
     this.drive.roll_at(31)
     this.line = { d: R, v: 0, lane: R }
-    this.op = { yaw: 0, pitch: 0, roll: 0, zoom: 70, look: 'road', until: 9, x: 0, y: 0, z: 0, foc: 18 }
+    // (watch: the time of somebody who sits in front of it, which goes on as ever while the tape is wound on. By that one: until when the camera looks at
+    // what it looks at, from when on it is high time for something else, and when each thing was last in the picture)
+    this.op = {
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      zoom: 70,
+      look: 'road',
+      until: 9,
+      x: 0,
+      y: 0,
+      z: 0,
+      foc: 18,
+      watch: 0,
+      shown: {},
+      who: null,
+      late: 0,
+    }
     this.prev = null
     this.cur = null
     this.step(1 / 60)
@@ -304,7 +323,7 @@ export class Sim {
     const o = this.op
     this.view = who
     o.look = 'road'
-    o.until = this.hand + 12
+    o.until = o.watch + 12
     o.zoom = who === 'inside' ? 70 : 52
     o.yaw = o.pitch = o.vy = o.vp = 0
     o.foc = 18
@@ -1437,31 +1456,10 @@ export class Sim {
       t = this.hand,
       inside = this.view === 'inside',
       v = inside ? this.me.v : this.chase.v
-    const was = o.look
-    if (this.parked) o.until = t + 9
-    if (t > o.until) {
-      if (o.look === 'road') {
-        o.look = (o.n = (o.n || 0) + 1) % 3 === 2 ? 'driver' : 'speed'
-        o.until = t + 3.8
-      } else {
-        o.look = 'road'
-        o.until = t + 14 + 12 * h(t)
-      }
-    }
-    // nobody looks away from the road while you are driving, unless you ask for it
-    const own = Math.min(1, Math.hypot(...this.head))
-    if (!inside || !this.auto || own) o.look = 'road'
-    if (this.hold && inside) o.look = this.hold
-    if (own) o.mine = t + 5 // whoever turns the head themselves is left alone for a while
-    const place = inside && !own && !this.hold && (this.eyes || (!(o.mine > t) && this.yard.gaze))
-    if (this.gaze) o.look = 'thing'
-    else if (place) o.look = 'place'
-    else if (o.look === 'thing' || o.look === 'place') o.look = 'road'
-    if (o.look !== was) {
-      o.hunt = 0.9
-      if (o.look === 'road') o.until = Math.max(o.until, t + 8)
-    }
-    const f = this.frame(cam, 0),
+    const was = o.look,
+      own = Math.min(1, Math.hypot(...this.head)),
+      place = inside && !own && !this.hold && (this.eyes || (!(o.mine > t) && this.yard.gaze)),
+      f = this.frame(cam, 0),
       P = (s, d, y) => {
         const w = this.net.pos(s, d, y),
           q = [w[0] - f.p[0], w[1] - f.p[1], w[2] - f.p[2]]
@@ -1470,8 +1468,40 @@ export class Sim {
           q[0] * f.u[0] + q[1] * f.u[1] + q[2] * f.u[2],
           -(q[0] * f.f[0] + q[1] * f.f[1] + q[2] * f.f[2]),
         ]
+      },
+      base = inside ? [-0.03, 1.125, -0.06] : [-0.12, 1.125, -0.06]
+    // Now and then the camera turns to something else for a moment (glance.js), but nobody looks away from the road while you are driving, unless you ask,
+    // nor in one of the short jobs. And once the car drives itself again it takes a while before somebody has eyes for anything else.
+    const now = (o.watch += dt / this.rush),
+      busy =
+        !inside || !this.auto || own || this.hold || this.gaze || place || this.parked || this.rush > 1 || (this.round && !this.round.over)
+    if (busy) {
+      o.until = Math.max(o.until, now + 12)
+      if (this.rush > 1 && GLANCES[o.look]) o.look = 'road'
+    } else if (now > o.until) {
+      const next = o.look === 'road' ? choose(this, { base, f, P }, h(now * 1.7), now > o.late) : 'road'
+      o.until = now + (GLANCES[next]?.long ?? 0.4)
+      if (next) {
+        o.look = next
+        o.who = GLANCES[next]?.when?.(this, { base, f, P })
       }
-    const base = inside ? [-0.03, 1.125, -0.06] : [-0.12, 1.125, -0.06]
+    }
+    if (!inside || !this.auto || own) o.look = 'road'
+    if (this.hold && inside) o.look = this.hold
+    if (own) o.mine = t + 5 // whoever turns the head themselves is left alone for a while
+    if (this.gaze) o.look = 'thing'
+    else if (place) o.look = 'place'
+    else if (o.look === 'thing' || o.look === 'place') o.look = 'road'
+    const glance = GLANCES[o.look],
+      name = glance ? o.look : o.look === 'place' && place.name
+    if (name) o.shown[name] = now
+    if (o.look !== was) {
+      o.hunt = 0.9
+      if (GLANCES[was]) {
+        o.until = now + ROAD[0]
+        o.late = o.until + ROAD[1] * h(now)
+      } else if (o.look === 'road') o.until = Math.max(o.until, now + 12)
+    }
     let yaw, pitch, zoom, foc
     // up the road, along the way you are going
     const leave = inside ? (this.auto ? !!this.way?.leave : cam.d < -0.3) : this.net.road(this.me.s) !== this.net.road(cam.s),
@@ -1494,18 +1524,8 @@ export class Sim {
       pitch = Math.atan2(y, Math.hypot(x, z)) * 0.9
       zoom = place.zoom
       foc = place.foc || Math.hypot(x, y, z)
-    } else if (o.look === 'speed') {
-      const q = [0.405 - base[0], 0.95 - base[1], -0.545 - base[2]]
-      yaw = Math.atan2(q[0], -q[2])
-      pitch = Math.atan2(q[1], Math.hypot(q[0], q[2]))
-      zoom = 27
-      foc = 0.68
-    } else if (o.look === 'driver') {
-      yaw = 0.8
-      pitch = -0.3
-      zoom = 56
-      foc = 0.62
-    } else {
+    } else if (glance) [yaw, pitch, zoom, foc] = glance.aim(this, { base, f, P }, o.who)
+    else {
       yaw = Math.atan2(far[0] - base[0], -far[2]) * 0.85
       pitch = 0.012
       zoom = inside ? 70 : 52
@@ -1540,7 +1560,7 @@ export class Sim {
         (1 - 0.35 * away) *
         (temper > 0 ? 1 + 0.4 * temper : 1 + 0.25 * temper)
     // while the car stands there is no hurry
-    o.easy = o.look === 'place' ? 1 : Math.max(0, (o.easy || 0) - dt * 0.6)
+    o.easy = o.look === 'place' || glance?.slow ? 1 : Math.max(0, (o.easy || 0) - dt * 0.6)
     const [pull, damp] = o.easy > 0 && !own ? [6.5, 5.1] : [26, 8.4]
     o.vy = (o.vy || 0) + ((yaw - o.yaw) * pull - (o.vy || 0) * damp) * dt
     o.yaw += o.vy * dt

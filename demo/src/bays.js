@@ -1,4 +1,5 @@
 import { Stop, people, LOT_ROW } from './stop.js'
+import { about } from './glance.js'
 
 // Two places out in the country where the road is a few metres wider: at the top of the pass, and above the beach. There is nothing to do there.
 // One pulls in on the left, the engine goes off, the window comes down, and one hears what there is to hear. Whoever likes can have the tape wound on
@@ -114,15 +115,20 @@ export class Bay extends Stop {
     // what the one with the camera looks at: not at the car
     this.gaze = null
     if (this.rest && !this.rest.start && this.quick < 0.02) {
+      const names = this.sights.map((q, i) => q && this.what + i)
       this.eye -= dt
       if (this.eye < 0) {
-        this.nth++
+        this.nth = about(sim, names, this.nth + 1)
         this.eye = 7 + 5 * h(this.nth * 3.1)
       }
-      const q = this.nth < 0 ? null : this.sights[this.nth % this.sights.length]
+      const q = this.sights[this.nth]
       if (q) {
         const f = net.at(me.s)
-        this.gaze = { p: [0, 1, 2].map((i) => f.p[i] + f.t[i] * q[0] + f.r[i] * q[1] + (i === 1 ? q[2] : 0)), zoom: q[3] }
+        this.gaze = {
+          name: names[this.nth],
+          p: [0, 1, 2].map((i) => f.p[i] + f.t[i] * q[0] + f.r[i] * q[1] + (i === 1 ? q[2] : 0)),
+          zoom: q[3],
+        }
       }
     }
     this.window = ease(this.window || 0, this.rest && !this.rest.start ? 1 : 0.3, 2, dt)

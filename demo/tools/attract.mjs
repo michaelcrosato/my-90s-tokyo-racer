@@ -2,7 +2,9 @@
 // Every scene has to come to its end, in one take, with nobody hitting anything, and be the same scene the second time. And whoever
 // touches something afterwards finds the garage, the tape and the dashboard as they were.
 import { load } from './sim.mjs'
-const { lib, net, make } = await load(`export { Night } from './night.js'; export { Attract, NAMES } from './attract.js'`),
+const { lib, net, make } = await load(
+    `export { Night } from './night.js'; export { Attract, NAMES } from './attract.js'; export { AGAIN } from './glance.js'`,
+  ),
   T = 1 / 60,
   some = process.argv.slice(2)
 let bad = 0
@@ -63,6 +65,7 @@ const play = async (D, name) => {
     odd = 0,
     n = 0,
     fast = 0,
+    dial = false,
     was = null
   D.bangs.length = 0
   const path = []
@@ -78,9 +81,10 @@ const play = async (D, name) => {
     was = p
     if (![me.s, me.d, me.v, S.op.ay, S.op.ap, S.fov].every(Number.isFinite)) odd++
     fast = Math.max(fast, me.v)
+    dial ||= S.op.look === 'speed'
     if (n % 30 === 0) path.push(me.s.toFixed(2), me.d.toFixed(2))
   }
-  return { over, cut, odd, secs: n * T, fast, path: path.join(' '), bangs: [...D.bangs], from }
+  return { over, cut, odd, secs: n * T, fast, dial, path: path.join(' '), bangs: [...D.bangs], from }
 }
 
 const names = some.length ? some : lib.NAMES
@@ -112,6 +116,10 @@ const names = some.length ? some : lib.NAMES
     // nobody calls another one
     for (let i = 0; i < 60 * 6; i++) D.step()
     tell(!demo.on && night.state === 'garage', 'and when nobody calls another one, you are back in the garage')
+    // In one of them the camera turns to the speedometer. Whoever asks for that one gets it like that every time; where they all play over and over it
+    // isn't in the picture again for five minutes.
+    const asked = [await play(D, 'tunnel'), await play(D, 'tunnel')].every((q) => q.dial)
+    for (let i = 0; i < 60 * 5; i++) D.step()
     demo.loop()
     const seen = new Set()
     for (let i = 0; i < 60 * 194; i++) {
@@ -123,6 +131,18 @@ const names = some.length ? some : lib.NAMES
       'left alone, it plays them all, one after the other',
       `${seen.size} of ${lib.NAMES.length}`,
     )
+    const dial = () => {
+      demo.begin('tunnel')
+      let there = false
+      for (let i = 0; i < 60 * 7; i++) {
+        D.step()
+        there ||= S.op.look === 'speed'
+      }
+      return there
+    }
+    const soon = dial()
+    S.op.watch += lib.AGAIN
+    tell(asked && !soon && dial(), 'the speedometer is in it when somebody asks, and otherwise every five minutes')
     demo.stop()
     const { weather: W } = S
     tell(

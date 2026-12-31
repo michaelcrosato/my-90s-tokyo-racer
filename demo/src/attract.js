@@ -1,5 +1,6 @@
 import { Tape } from './tape.js'
 import { t } from './lang.js'
+import { lately } from './glance.js'
 
 // What the tape shows when nobody comes. After ten seconds in the garage without a hand on anything, it plays by itself: one scene
 // after the other, wound on in between, until somebody touches something. Then you are back in the garage, and nothing has happened:
@@ -103,8 +104,15 @@ const SCENES = {
   // the long tunnel, on film, with the needle where it shouldn't be
   tunnel: {
     long: 9,
-    set: (Q) => Q.scene({ road: 'loop', s: 1290, d: RIGHT, pace: 47, v: 38, cam: 'film', clock: HOUR(3, 20), friend: [34, RIGHT] }),
-    step: (Q, dt, x) => (Q.D.sim.op.look = x > 3.4 && x < 6.2 ? 'speed' : 'road'),
+    set: (Q) => {
+      Q.scene({ road: 'loop', s: 1290, d: RIGHT, pace: 47, v: 38, cam: 'film', clock: HOUR(3, 20), friend: [34, RIGHT] })
+      // (where they all play over and over, the needle is only in it if nobody has seen it for five minutes: glance.js)
+      const { shown } = Q.kept,
+        { watch } = Q.D.sim.op
+      Q.needle = !Q.looping || !lately({ shown, watch }, 'speed')
+      if (Q.needle) shown.speed = watch + 6
+    },
+    step: (Q, dt, x) => (Q.D.sim.op.look = Q.needle && x > 3.4 && x < 6.2 ? 'speed' : 'road'),
   },
   // down to the parking area at walking pace
   parking: {
@@ -313,6 +321,7 @@ export class Attract {
     Object.assign(S.weather, k.weather)
     Object.assign(S.mood, { beside: false, cruise: 0, until: 0, part: false })
     S.lot.can = k.can
+    S.op.shown = k.shown
     this.D.book?.dress(S)
     dash.guest = false
     dash.set = k.set
@@ -340,6 +349,7 @@ export class Attract {
         weather: { mode, seed, late, hold: null, door: 0 },
         can: S.lot.can,
         tele: S.tele,
+        shown: S.op.shown,
         from: night.state === 'garage' ? night.from : { S: S.me.s, clock: S.t + S.hour },
       }
       S.tape = new Tape(S)
@@ -353,6 +363,7 @@ export class Attract {
     this.idle = 0
     dash.clear()
     S.lot.can = 0
+    S.op.shown = {} // (what has been in the picture before is nothing to this scene)
     SCENES[name].set(this)
     // the camera is used to the light already
     this.meter ??= S.meter

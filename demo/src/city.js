@@ -3,6 +3,7 @@ import { Stop, people, LOT_ROW } from './stop.js'
 import { Crowd, busy } from './crowd.js'
 import { HALF, WIDE as BROAD } from './turns.js'
 import { deal } from './others.js'
+import { about } from './glance.js'
 
 // What goes on in the street (street.js built it): the lights change, people cross, taxis come out of the other street, and on the left there are
 // five places where one can stop. Somebody comes to the window with a sheet, one puts a cross here and there (book.js, parts.js), the tape is wound
@@ -413,22 +414,24 @@ export class City extends Stop {
       this.nth = -1
       return
     }
-    this.eye -= dt
-    if (this.eye < 0) {
-      this.nth++
-      this.eye = 4.2 + 3 * h(this.nth * 3.1 + Math.floor(sim.t))
-    }
     const { cross } = this.C,
       a = cross - this.at(me)
-    if (this.nth < 0 || a < 8 || a > 70) return
-    this.gaze = [
-      P(cross + 12, -21, 16, 50),
-      P(cross - 2, 2, 1.2, 46),
-      P(cross + 12, 30, 14, 48),
-      null,
-      P(cross - 16.6, -7.6, 1.6, 34),
-      P(cross, 12, 1.3, 40),
-    ][this.nth % 6]
+    if (a < 8 || a > 70) return
+    const sees = ['screen', 'crowd', 'screens', null, 'dog', 'over', null]
+    this.eye -= dt
+    if (this.eye < 0) {
+      this.nth = about(sim, sees, this.nth + 1)
+      this.eye = 4.2 + 3 * h(this.nth * 3.1 + Math.floor(sim.t))
+    }
+    const name = sees[this.nth],
+      there = {
+        screen: [cross + 12, -21, 16, 50],
+        crowd: [cross - 2, 2, 1.2, 46],
+        screens: [cross + 12, 30, 14, 48],
+        dog: [cross - 16.6, -7.6, 1.6, 34],
+        over: [cross, 12, 1.3, 40],
+      }[name]
+    if (there) this.gaze = { name, ...P(...there) }
   }
 
   // ---------------------------------------------------------------- every step of the night
