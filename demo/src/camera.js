@@ -24,7 +24,7 @@ fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.30, 0.59, 0.11)); }
 
 const fnResolve = wgslFn(/* wgsl */ `
 fn resolve(p: vec2f, atlas: texture_2d<f32>, sm: sampler, grid: vec4f, size: vec2f, lens: vec4f, shape: vec4f) -> vec4f {
-  let q = p / size; let c = (q - 0.5) * vec2f(shape.x, 1.0); let r2 = dot(c, c) * shape.y; let f = (1.0 + lens.x * r2) / (1.0 + lens.x * 0.69444); var col = vec3f(0.0); var wet = 0.0; let n = i32(grid.z); let hp = 0.5 / size; let g = vec2f(grid.x, grid.y);
+  let q = p / size; let c = (q - 0.5) * vec2f(shape.x, 1.0); let r2 = dot(c, c) * shape.y; let f = (1.0 + lens.x * r2) / (1.0 + lens.x * 0.69444); var col = vec3f(0.0); var wet = 0.0; let n = i32(grid.z); let g = vec2f(grid.x, grid.y); let hp = 0.5 * g / vec2f(textureDimensions(atlas));
   let b = c * f / vec2f(shape.x, 1.0); let uR = clamp(b * (1.0 - lens.y) + 0.5, hp, 1.0 - hp); let uG = clamp(b + 0.5, hp, 1.0 - hp); let uB = clamp(b * (1.0 + lens.y) + 0.5, hp, 1.0 - hp);
   for (var i = 0; i < n; i++) { let o = vec2f(f32(i % i32(grid.x)), f32(i / i32(grid.x))); let S = textureSampleLevel(atlas, sm, (o + uG) / g, 0.0); let G = S.rgb; wet += S.a; if (lens.y > 0.0) { col += vec3f(textureSampleLevel(atlas, sm, (o + uR) / g, 0.0).r, G.g, textureSampleLevel(atlas, sm, (o + uB) / g, 0.0).b); } else { col += G; } }
     return vec4f(col / f32(n) * (1.0 - lens.z * r2 * r2 * 2.2), wet / f32(n));
@@ -195,6 +195,7 @@ export class Recorder {
     this.ei = 0
     this.device = 'tape'
     this.N = MAXN
+    this.part = 1 // which share of the dots each exposure has (pace.js)
     this.plain = 4 // exposures with no camera in between: these only smooth the edges
     this.search = this.still = 0 // how much the tape is being wound on, or held
     this.sets = {}
@@ -301,9 +302,10 @@ export class Recorder {
   // gives every step of one kind of camera the size it needs
   fit(d, S) {
     const [W, H] = this.dots(d),
-      put = (t, w, h) => t?.setSize(w, h)
-    Object.assign(S, { W, H })
-    put(S.atlas, W * S.cols, H * S.rows)
+      put = (t, w, h) => t?.setSize(w, h),
+      [w, h] = this.cell(d)
+    Object.assign(S, { W, H, w, h })
+    put(S.atlas, w * S.cols, h * S.rows)
     put(S.R0, W, H)
     const sz = this.steps()
     put(S.B0, W, H)
@@ -335,8 +337,21 @@ export class Recorder {
     this.lab.run(q, t)
   }
   // how many exposures with this kind of camera, if there is time for N on a tape. (With no camera in between there are only a few: these just smooth the edges.)
-  shots(d, N) {
-    return d === 'none' ? Math.min(this.plain, N >= 12 ? 4 : N >= 6 ? 2 : 1) : N
+  shots(d, N = this.N, part = this.part) {
+    const much = N * part
+    return d === 'none' ? Math.min(this.plain, much >= 12 ? 4 : much >= 6 ? 2 : 1) : N
+  }
+  // How large an exposure is, if it has only `part` of the dots it could have (pace.js). On tape and film it is as high as ever and not as wide: across, neither
+  // of them shows more. With no camera in between a picture has six times as many dots, so there it gets smaller both ways, but never less than half.
+  cell(d, N = this.N, part = this.part, [W, H] = this.dots(d)) {
+    if (d !== 'none') return [Math.round((W * part) / 8) * 8, H]
+    const k = part < 1 ? Math.min(1, Math.max(0.5, Math.sqrt((N * part) / 6.25 / this.shots(d, N, part)))) : 1
+    return [Math.round((W * k) / 8) * 8, Math.round((H * k) / 4) * 4]
+  }
+  // so many dots of the scene there are in one picture
+  work(N, part) {
+    const [w, h] = this.cell(this.device, N, part)
+    return this.shots(this.device, N, part) * w * h
   }
   // The exposures lie side by side on one sheet, and it is no larger than they need: a phone carries all of it to its memory and back.
   sheet(n) {
@@ -347,12 +362,13 @@ export class Recorder {
   build(d, N) {
     const [cols, rows] = this.sheet(this.shots(d, N)),
       [W, H] = this.dots(d),
-      S = { W, H, cols, rows },
+      [w, h] = this.cell(d, N),
+      S = { W, H, w, h, cols, rows },
       p = screenCoordinate.xy,
       u = this.board.n,
       tx = (t) => texture(t.texture),
       deck = texture(this.deckT)
-    S.atlas = target(W * cols, H * rows, { depthBuffer: true, depthTexture: new THREE.DepthTexture(W * cols, H * rows, THREE.FloatType) })
+    S.atlas = target(w * cols, h * rows, { depthBuffer: true, depthTexture: new THREE.DepthTexture(w * cols, h * rows, THREE.FloatType) })
     const at = tx(S.atlas)
     S.R0 = target(W, H)
     S.qResolve = this.pass(fnResolve({ p, atlas: at, sm: sampler(at), grid: u.grid, size: u.size, lens: u.lens, shape: u.shape }))
@@ -483,18 +499,21 @@ export class Recorder {
     }
     return S
   }
-  use(device, N = this.N) {
+  // Takes up this camera, with so many exposures, and `part` of the dots in each of them.
+  use(device, N = this.N, part = this.part) {
+    this.part = part
     if (!this.sets[device]) this.learn = true
     const S = (this.sets[device] ||= this.build(device, N)),
-      n = this.shots(device, N),
-      [cols, rows] = this.sheet(n)
+      n = this.shots(device, N, part),
+      [cols, rows] = this.sheet(n),
+      [w, h] = this.cell(device, N, part),
+      // (if it is only the sheet that changes, all but the first step stay as they are)
+      same = device === this.device && S.W === this.W && S.H === this.H
     if (device !== this.device) this.fresh = true
-    if (cols !== S.cols || rows !== S.rows) {
-      Object.assign(S, { cols, rows })
-      S.atlas.setSize(S.W * cols, S.H * rows)
-    }
+    if (w * cols !== S.w * S.cols || h * rows !== S.h * S.rows) S.atlas.setSize(w * cols, h * rows)
+    Object.assign(S, { cols, rows, w, h })
     Object.assign(this, S, { device, N, n })
-    this.lab.forget()
+    this.lab.forget(same ? S.qResolve : null)
     this.u.size.value.set(S.W, S.H)
     this.u.grid.value.set(S.cols, S.rows, this.n, 0)
     this.steps().forEach((q, i) => this.u.steps.array[i].set(...q))
@@ -502,7 +521,7 @@ export class Recorder {
     const order = Array.from({ length: this.n }, (_, i) => i).sort((a, b) => ((a * 0.618034) % 1) - ((b * 0.618034) % 1))
     order.forEach((i, rank) => this.sh.u.eye.array[i].set((rank + 0.5) / this.n, 1 / this.n))
     this.cam.cameras.forEach((c, i) => {
-      c.viewport.set((i % S.cols) * S.W, Math.floor(i / S.cols) * S.H, S.W, S.H)
+      c.viewport.set((i % cols) * w, Math.floor(i / cols) * h, w, h)
       if (i < this.n) c.layers.set(0)
       else c.layers.disableAll()
     })
@@ -511,7 +530,7 @@ export class Recorder {
   // One field of video, or one frame of film. dt is how much of the night goes by in it, `open` how much of that the shutter sees:
   // a tape that is wound on fast smears a whole street into one picture.
   shoot(sim, dt, open = 0) {
-    const { cam, n, W, H, sh, u } = this,
+    const { cam, n, w: W, h: H, sh, u } = this, // (the dots of one exposure)
       S = sim,
       shutter = open || (this.device === 'none' ? 0 : this.device === 'film' ? 1 / 48 : 1 / 60),
       [tanX, tanY] = this.view(S.fov),

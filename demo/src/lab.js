@@ -96,9 +96,10 @@ export class Lab {
     this.dev.queue.submit([this.list.finish()])
     this.list = null
   }
-  // something has another size now: everything has to be looked up again
-  forget() {
+  // Something has another size now. Everything has to be looked up again, or only what this one step goes by.
+  forget(q = null) {
     this.flush()
+    if (q) return void this.known.delete(q)
     this.known.clear()
     this.views.clear()
     this.copies.clear()

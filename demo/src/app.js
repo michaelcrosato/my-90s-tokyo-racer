@@ -10,13 +10,27 @@ import { PLACES } from './chart.js'
 import { contents } from './manual.js'
 import { Book } from './book.js'
 import { Saves, FORM } from './saves.js'
+import { Pace, LEVELS, FIRST } from './pace.js'
 
 const $ = (s) => document.querySelector(s),
   q = new URLSearchParams(location.hash.slice(1)),
   bare = new URLSearchParams(location.search).has('noui'), // nothing on the picture but what the camcorder has recorded
   coarse = matchMedia('(pointer: coarse)').matches,
   hub = () => globalThis.AIHubSettings // the volumes of 52in1, when the game is played there
-const LEVELS = [2, 3, 4, 6, 8, 12, 16] // exposures per picture
+// How much of a picture this graphics card has time for (pace.js), and where it has settled last time. That belongs to the device, so it isn't in the saves.
+const PACE = 'night-tape.pace'
+const pace = new Pace(
+  (() => {
+    try {
+      const kept = JSON.parse(localStorage.getItem(PACE))
+      if (Number.isInteger(kept?.level)) return kept.level
+    } catch {}
+    return FIRST[coarse ? 'coarse' : 'fine']
+  })(),
+  (l) => D.rec.work(...LEVELS[l]),
+)
+const canvas = (l) => (l < 5 ? 1.7e6 : 3.7e6), // the dots of the window
+  fixed = +q.get('n') // (whoever asks for so many exposures gets them, and nothing changes)
 const saves = new Saves(), // what was kept, and what will be
   book = new Book(saves.read('car'), (o, by_hand) => saves.write('car', o, by_hand)) // what belongs to the car, and not to a tape
 let D,
@@ -30,13 +44,11 @@ let D,
   acc = 0,
   shown = 0,
   since = 0,
-  info = false,
-  gpu = 0,
-  busy = false,
-  late = 0,
-  seen = 0,
-  ceiling = 16,
-  retry = 0,
+  info = q.has('info'), // (or a key: how many pictures there are a second, and of what)
+  flying = 0, // pictures the graphics card hasn't finished yet,
+  landed = 0, // when it finished the last one,
+  drawn = 0, // when the one before this was drawn,
+  level = null, // and the level to go to with the next one
   asked = -1e9 // when the browser was last asked to let us make a sound
 const say = (h, p) => {
   const a = document.createElement('h1'),
@@ -284,27 +296,21 @@ const draw = (dt, open) => {
   D.show()
 }
 
-// takes as many exposures as this graphics card has time for, and no more
-function pace(T) {
-  const n = D.rec.N,
-    i = LEVELS.indexOf(n),
-    room = T * 1000
-  if (++seen < (gpu > room * 2.5 ? 8 : 50)) return
-  if (late > 0.35 && gpu > room * 0.6 && i > 0) {
-    ceiling = n
-    retry = performance.now() + 30000
-    D.rec.use(D.rec.device, LEVELS[Math.max(0, i - (gpu > room * 1.6 ? 2 : 1))])
-    seen = late = 0
-  } else if (late < 0.04 && gpu < room * 0.38 && i < LEVELS.length - 1 && (LEVELS[i + 1] < ceiling || performance.now() > retry)) {
-    D.rec.use(D.rec.device, LEVELS[i + 1])
-    seen = 0
-  }
+// from the next picture on there are more exposures, or fewer
+function change(l) {
+  const [n, part] = LEVELS[l]
+  D.rec.use(D.rec.device, n, part)
+  if (canvas(l) !== D.dots) D.size((D.dots = canvas(l)))
 }
 
 function picture(now, el) {
   const T = D.rec.device === 'film' ? 1 / 24 : 1 / 60
   acc += el
-  if (acc < T * 0.92) return
+  // (a graphics card that is three pictures behind gets no fourth one: whoever drives would see everything too late)
+  if (acc < T * 0.92 || flying > 2) return
+  if (level !== null) change(level)
+  level = null
+  const now0 = performance.now()
   let steps = 0,
     gone = [T, 0]
   do {
@@ -323,7 +329,6 @@ function picture(now, el) {
     steps++
   } while (acc >= T && steps < 5)
   if (acc > T) acc = 0
-  late += ((steps > 1 ? 1 : 0) - late) * 0.04
   if (hands.touch.size) moved = performance.now() // a hand that rests on something is somebody as well
   if (
     !demo.on &&
@@ -336,30 +341,39 @@ function picture(now, el) {
   )
     demo.loop()
   titles()
-  const t0 = performance.now()
   draw(...gone)
   others?.drawn?.()
   shown++
-  if (!busy) {
-    busy = true
-    D.renderer.backend.device.queue.onSubmittedWorkDone().then(() => {
-      gpu += (performance.now() - t0 - gpu) * (gpu ? 0.1 : 1)
-      busy = false
-    })
+  const sent = performance.now()
+  flying++
+  D.renderer.backend.device.queue.onSubmittedWorkDone().then(() => {
+    const at = performance.now()
+    pace.took(null, at - Math.max(sent, landed))
+    landed = at
+    flying--
+  })
+  pace.took(sent - now0, null)
+  if (drawn && !fixed) level = pace.step(now / 1000, now - drawn, T * 1000)
+  drawn = now
+  // (only where somebody has played, as with everything that is kept)
+  if (pace.settled !== null && saves.playing) {
+    try {
+      localStorage.setItem(PACE, JSON.stringify({ level: pace.settled }))
+    } catch {}
+    pace.settled = null
   }
   if (snd?.c.state === 'running') snd.update(D.sim, D.rec.device, loud())
   // Not every button counts as a touch for a browser. What happens before it lets the sound start is kept for a moment and then
   // forgotten, or it would all be heard at once.
   else if (now - asked > 400) D.sim.events.length = 0
   hands.sense()
-  pace(T)
 }
 
 function loop(now) {
   requestAnimationFrame(loop)
   const el = Math.min(0.25, Math.max(0, (now - last) / 1000))
   last = now
-  if (document.hidden) return
+  if (document.hidden) return void (drawn = 0)
   hands.poll(now)
   picture(now, el)
   if (now - since > 1000) {
@@ -368,16 +382,19 @@ function loop(now) {
     since = now
     if (info)
       $('#info').textContent =
-        `${fps.toFixed(fps < 10 ? 1 : 0)} pictures a second · ${D.rec.n} exposure${D.rec.n > 1 ? 's' : ''} each, ${D.rec.W} × ${D.rec.H} · ${gpu.toFixed(1)} ms per picture · ${D.gpu}`
+        `${fps.toFixed(fps < 10 ? 1 : 0)} pictures a second · ${D.rec.n} exposure${D.rec.n > 1 ? 's' : ''} each, ${D.rec.w} × ${D.rec.h} · ${pace.cpu.toFixed(1)} + ${pace.gpu.toFixed(1)} ms per picture · ${D.gpu}`
   }
 }
 
 ;(async () => {
   fillPage()
+  $('#info').hidden = !info
   if (!navigator.gpu) return say(t('msg.webgpu'), t(window.isSecureContext ? 'msg.browser' : 'msg.secure'))
   try {
     D = window.D = await start($('#c'), {
-      N: +q.get('n') || (coarse ? 6 : 16),
+      N: fixed || LEVELS[pace.level][0],
+      part: fixed ? 1 : LEVELS[pace.level][1],
+      most: canvas(pace.level),
       // how much of the picture a notch or a rounded corner covers
       safe: () => {
         const c = getComputedStyle($('#safe')),
@@ -394,6 +411,7 @@ function loop(now) {
     console.error(e)
     return e.message === 'no-webgpu' ? say(t('msg.webgpu'), t('msg.card')) : say(t('msg.fail'), String(e.message || e))
   }
+  D.dots = canvas(pace.level)
   const dev = D.renderer.backend.device,
     a = dev.adapterInfo || {}
   D.gpu = [a.vendor, a.architecture, a.description].filter(Boolean).join(' ') || 'unnamed graphics card'

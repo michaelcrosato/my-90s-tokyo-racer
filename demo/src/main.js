@@ -169,6 +169,7 @@ export async function start(canvas, opt = {}) {
     can = new Can(sim, panel),
     charm = new Charm(sim, panel)
   if (opt.N) rec.N = opt.N
+  if (opt.part) rec.part = opt.part
   const midnight = new Date(1993, 9, 18),
     two = (n) => String(n).padStart(2, '0'),
     clock = () => new Date(midnight.getTime() + sim.clock * 1000),
@@ -191,11 +192,14 @@ export async function start(canvas, opt = {}) {
       )
     }
   // the picture fills the window. While somebody drags its edge the picture stretches along, and gets its new shape once they let go.
-  const size = () => {
+  // The window. most: so many dots at the most. (A tape has 480 lines, and what the deck writes 960, so a slow graphics card needn't fill all of a sharp screen.)
+  let most = opt.most || 3.7e6
+  const size = (dots = most) => {
+    most = dots
     const w = Math.max(1, innerWidth),
       h = Math.max(1, innerHeight),
       dpr = Math.min(devicePixelRatio || 1, 2),
-      k = Math.min(dpr, Math.sqrt(3.7e6 / (w * h)))
+      k = Math.min(dpr, Math.sqrt(most / (w * h)))
     renderer.setSize(Math.max(4, Math.round(w * k)), Math.max(4, Math.round(h * k)), false)
     rec.safe = opt.safe?.() ?? rec.safe
     rec.shape(w / h)
@@ -205,7 +209,7 @@ export async function start(canvas, opt = {}) {
   let soon
   addEventListener('resize', () => {
     clearTimeout(soon)
-    soon = setTimeout(size, 140)
+    soon = setTimeout(() => size(), 140)
   })
   // nearest first, so that what is hidden costs nothing, and what the haze has swallowed isn't drawn at all. Whatever is drawn is drawn once for every
   // exposure, so it matters how many things there are: from the city at night nobody sees the mountains, and from an expressway not much of a street.
@@ -335,7 +339,7 @@ export async function start(canvas, opt = {}) {
       // the seats are behind you until you turn round far enough
       back.visible = Math.abs(sim.op.ay) + Math.atan(rec.view(sim.fov)[0]) > 1.2 || Math.abs(sim.op.ap) > 0.3
       eye = sim.frame(sim.cam).p
-      sharp = (rec.W / (2 * rec.view(sim.fov)[0])) * (rec.N > 6 ? 1 : 0.65)
+      sharp = (rec.w / (2 * rec.view(sim.fov)[0])) * (rec.part < 1 ? 0.8 : 1)
       for (const [mesh, slot, lists] of close) {
         const row = dyn[(slot * 8 + 7) * 4]
         mesh.visible = row !== NOBODY
@@ -350,7 +354,7 @@ export async function start(canvas, opt = {}) {
           const [u, v, w] = axes.map((q) => q.x * (a - x) + q.y * (b - y) + q.z * (c - z))
           return w < 0.15 && Math.abs(u) < 0.2 - 1.15 * tx * w && Math.abs(v) < 0.2 - 1.15 * ty * w
         })
-        arms.show(limbs, whole, rec.H / (1.2 * ty), rec.N <= 6)
+        arms.show(limbs, whole, rec.H / (1.2 * ty), rec.part < 1)
       }
       // (at least two, because three.js makes a new shader when it goes from many to one; the second is then far below the road)
       for (const [meshes, some] of [
