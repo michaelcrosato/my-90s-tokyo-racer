@@ -10,6 +10,7 @@ import { stretches } from './thin.js'
 export const WORDS = 10
 const ZONES = [0, 0.35, 1] // out in the open, under something, in a tunnel
 
+const M = new THREE.Matrix4()
 const pack = (x) => Math.round(Math.min(1, Math.max(0, x)) * 1023),
   // a direction as a place on an octahedron, opened out flat: straight up, straight ahead and so on come out exactly
   flat = (x, y, z) => {
@@ -85,7 +86,6 @@ export class Heap {
         box,
         mid,
         round: Math.sqrt(far),
-        there: true,
         always: false,
         away: 0,
         first: first - z.length,
@@ -119,7 +119,9 @@ export class Heap {
     this.geometry.setAttribute('b', new THREE.InterleavedBufferAttribute(this.data, 4, 4))
     this.geometry.setAttribute('e', new THREE.InterleavedBufferAttribute(this.data, 2, 8))
     this.geometry.setIndex(new THREE.BufferAttribute(I, 1))
-    this.order = this.pieces.slice()
+    this.order = this.pieces
+    this.seen = []
+    this.ball = new THREE.Sphere()
     this.eyes = Array.from({ length: 16 }, () => new THREE.Frustum())
   }
 
@@ -133,46 +135,52 @@ export class Heap {
       const m = new THREE.Mesh(this.geometry, material),
         n = this.pieces.length
       m.matrixAutoUpdate = m.frustumCulled = false
-      return Object.assign(stretches(m, n), { what })
+      return Object.assign(stretches(m, n), { what, near: new Float64Array(n) })
     })
     both[0].onBeforeRender = (r, scene, camera) => this.look(camera, both)
     return both
   }
 
-  // which pieces there are at all from here, and in which order: far(piece) says how far away it is, or that nobody sees it (less than nothing)
+  // which pieces there are at all from here: far(piece) says how far away it is, or that nobody sees it (less than nothing)
   sort(far) {
-    for (const q of this.pieces) {
-      q.away = far(q)
-      q.there = q.away >= 0
-    }
-    this.order.sort((a, b) => a.away - b.away)
+    this.order = this.pieces.filter((q) => (q.away = far(q)) >= 0)
   }
 
-  // and which of them that camera sees, or one of its exposures. Nearest first, so that what is hidden costs little.
+  // And which of them that camera sees, or one of its exposures. What lies side by side in the buffer is one stretch, because each stretch is a call for every
+  // exposure. The nearest stretch comes first, so that what is hidden costs little.
   look(camera, both) {
-    const { eyes } = this,
-      m = new THREE.Matrix4()
+    const { eyes, ball, seen } = this
     let n = 0
     for (const c of camera.cameras || [camera])
-      if (c.layers.mask) eyes[n++].setFromProjectionMatrix(m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), c.coordinateSystem)
-    const ball = new THREE.Sphere()
-    for (const mesh of both) mesh._mergedDrawCount = 0
+      if (c.layers.mask) eyes[n++].setFromProjectionMatrix(M.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), c.coordinateSystem)
+    seen.length = 0
     for (const q of this.order) {
-      if (!q.there) continue
       ball.set(q.mid, q.round)
-      let seen = q.always
-      for (let i = 0; i < n && !seen; i++) seen = eyes[i].intersectsSphere(ball) && eyes[i].intersectsBox(q.box)
-      if (!seen) continue
-      for (const mesh of both) {
-        const [from, count] = q[mesh.what],
-          l = mesh._mergedDrawCount - 1
+      let is = q.always
+      for (let i = 0; i < n && !is; i++) is = eyes[i].intersectsSphere(ball) && eyes[i].intersectsBox(q.box)
+      if (is) seen.push(q)
+    }
+    for (const mesh of both) {
+      const { _mergedDrawStarts: S, _mergedDrawCounts: N, near } = mesh
+      let k = -1
+      for (const q of seen) {
+        const [from, count] = q[mesh.what]
         if (!count) continue
-        if (l >= 0 && mesh._mergedDrawStarts[l] + mesh._mergedDrawCounts[l] === from) mesh._mergedDrawCounts[l] += count
-        else {
-          mesh._mergedDrawStarts[l + 1] = from
-          mesh._mergedDrawCounts[l + 1] = count
-          mesh._mergedDrawCount++
+        if (k >= 0 && S[k] + N[k] === from) {
+          N[k] += count
+          near[k] = Math.min(near[k], q.away)
+        } else {
+          S[++k] = from
+          N[k] = count
+          near[k] = q.away
         }
+      }
+      mesh._mergedDrawCount = k + 1
+      for (let i = 1; i <= k; i++) {
+        const [a, b, c] = [S[i], N[i], near[i]]
+        let j = i
+        for (; j && near[j - 1] > c; j--) [S[j], N[j], near[j]] = [S[j - 1], N[j - 1], near[j - 1]]
+        ;[S[j], N[j], near[j]] = [a, b, c]
       }
     }
   }

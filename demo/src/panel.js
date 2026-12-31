@@ -946,6 +946,7 @@ export class Panel {
       if (far < 1e-5 && !q.stale) continue
       q.stale = far >= 1e-5
       any = true
+      for (const A of [P, Q]) A.addUpdateRange(q.from * 3, (q.to - q.from) * 3) // (only what moves has to be sent)
       const a = Math.hypot(...q.w),
         [x, y, z] = a > 1e-6 ? q.w.map((v) => v / a) : [0, 0, 1],
         c = Math.cos(a),

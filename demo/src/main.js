@@ -106,18 +106,12 @@ export async function start(canvas, opt = {}) {
     mob = stretches(add(walkers, sh.mob, { frustumCulled: false, count: 2, visible: false }), 2)
   let learn = 3
   // everything that stands still, in one heap: the pieces, the mountains by how far away they are, and all of those in one for whoever looks over from the city
+  // (Everything in one version comes before anything in the next one, so that neighbours lie side by side.)
   const heap = new Heap(
       [
-        ...world.chunks.flatMap(([g, of]) => {
-          const less = of === 'bottom' ? g.i : distant(g, KINDS.slim)
-          return less.length > g.i.length * 0.9
-            ? [[g, { of }]]
-            : [
-                [g, { of, from: 0, to: 600 }],
-                [g, { of, from: 600, to: 1e9 }, less],
-              ]
-        }),
-        ...world.hills.map(([g, from, to, less]) => [g, { from, to }, less]),
+        ...world.chunks.map(([g, of]) => [g, of === 'bottom' ? { of } : { of, from: 0, to: 600 }]),
+        ...world.chunks.filter(([, of]) => of !== 'bottom').map(([g, of]) => [g, { of, from: 600, to: 1e9 }, distant(g, KINDS.slim)]),
+        ...world.hills.sort((a, b) => a[1] - b[1]).map(([g, from, to, less]) => [g, { from, to }, less]),
         ...world.panorama.map((g) => [g, { whole: true }]),
       ],
       KINDS,
