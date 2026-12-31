@@ -579,7 +579,8 @@ ${cases}
       let ix = i0 + k; if (ix >= nl0) { break; } let B = textureLoad(lampT, vec2i(ix, 1), 0); if (B.w - s > reach) { break; }
       let A = textureLoad(lampT, vec2i(ix, 0), 0); var I = abs(A.w); if (A.w > 0.0 && sun.w < 1.0) { I *= smoothstep(0.0, 0.16, sun.w * 1.16 - h11(f32(ix) * 1.37)); if (I <= 0.0) { continue; } }
       let L0 = A.xyz - P; if (dot(N, L0) + abs(dot(N, B.xyz)) <= 0.0) { continue; } // (all of it is behind this surface)
-      if (cabin && B.w - s > 60.0 && coat == 0.0 && dot(R, L0) < 0.75 * length(L0)) { continue; } // (in the car a lamp that far off is only something that gleams)
+      // (a lamp that far off is only something that gleams: on the plastic in the car, or on a road one looks along)
+      if (coat == 0.0 && dot(L0, L0) > 3600.0 && dot(R, L0) < select(0.35, 0.75, cabin) * length(L0)) { continue; }
       let C = textureLoad(lampT, vec2i(ix, 2), 0); if (C.w < -2.5) { I *= 0.22 + 0.78 * eup.w; } let hh = dot(B.xyz, B.xyz);
       let td = clamp(-dot(L0, B.xyz) / hh, -1.0, 1.0); let Ld = L0 + B.xyz * td; let d2 = dot(Ld, Ld) + 0.02; var near = 1.0; if (C.w < -1.5) { near = max(1.0 - d2 / 520.0, 0.0); if (near <= 0.0) { continue; } }     // a small tube among many: beyond 23 metres nobody asks for it
       let ld = Ld * inverseSqrt(d2); var E = near * I * falls(ld.y, C.w) / d2; if (cabin) { E *= cabinVis(loc, vec3f(dot(ld, cr), dot(ld, cu), -dot(ld, cf))); } if (seat) { E *= seatVis(loc, vec3f(dot(ld, cr), dot(ld, cu), -dot(ld, cf))); } E *= open; if (E < 0.00002) { continue; }
@@ -606,7 +607,7 @@ ${cases}
     let faint = select(0.00003, 0.0, shine > 0.0 || a < 0.08);
     for (var k = 0; k < i32(cnt.y); k++) {
       let X = textureLoad(dynT, vec2i(3, 44 + k), 0); if (cabin != (X.w > 0.5)) { continue; } var past = 1.0; if (X.w < -0.5) { if (m == 2 || (m == 0 && dat.z < 0.5)) { continue; } if (m >= 30) { past = smoothstep(0.7, 1.0, loc.y); } }
-      let A = textureLoad(dynT, vec2i(0, 44 + k), 0); let L0 = A.xyz - P; let hh = max(dot(X.xyz, X.xyz), 0.0001); let td = clamp(-dot(L0, X.xyz) / hh, -1.0, 1.0); let Ld = L0 + X.xyz * td; let C = textureLoad(dynT, vec2i(2, 44 + k), 0); let d2 = dot(Ld, Ld) + C.w; if (A.w < faint * d2) { continue; } let ld = Ld * inverseSqrt(d2); let F = textureLoad(dynT, vec2i(1, 44 + k), 0);
+      let A = textureLoad(dynT, vec2i(0, 44 + k), 0); let L0 = A.xyz - P; let hh = max(dot(X.xyz, X.xyz), 0.0001); let td = clamp(-dot(L0, X.xyz) / hh, -1.0, 1.0); let Ld = L0 + X.xyz * td; let C = textureLoad(dynT, vec2i(2, 44 + k), 0); let d2 = dot(Ld, Ld) + C.w; if (A.w < faint * d2) { continue; } let F = textureLoad(dynT, vec2i(1, 44 + k), 0); if (F.w > 0.0 && dot(L0, F.xyz) > abs(dot(X.xyz, F.xyz))) { continue; } let ld = Ld * inverseSqrt(d2); // (it shines the other way)
       ${shade} let E = past * A.w * pow(max(dot(-ld, F.xyz), 0.0), F.w) / d2; let dR = dot(R, X.xyz); let ts = clamp((dot(R, L0) * dR - dot(L0, X.xyz)) / max(hh - dR * dR, 0.0001), -1.0, 1.0); let Ls = L0 + X.xyz * ts; let ls = normalize(Ls); let Es = past * A.w * pow(max(dot(-ls, F.xyz), 0.0), F.w) / (dot(Ls, Ls) + C.w);
       var shown = ggx(N, V, ls, max(a, 0.03), f0) * Es * spec;
       if (shine > 0.0) { shown = 0.0; for (var q = -1; q < 2; q += 2) { let L1 = L0 + X.xyz * 0.72 * f32(q); let l1 = normalize(L1); shown += 0.5 * mix(ggx(N, V, l1, max(a, 0.03), f0), ggx(N, V, l1, 0.13, f0), 0.55) * past * A.w * pow(max(dot(-l1, F.xyz), 0.0), F.w) / (dot(L1, L1) + C.w); } } // a wet road shows both lamps of a pair, sharply in the water and in a long streak on the stones that stick out of it
