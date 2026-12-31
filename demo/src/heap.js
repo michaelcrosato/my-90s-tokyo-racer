@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu'
+import { stretches } from './thin.js'
 
 // The world is made of hundreds of pieces (world.js), and some forty of them are in a picture. On the graphics card all of them lie in one heap: one buffer
 // with all corners, and one with all triangles. A picture binds that once for every exposure, and then only says from where to where. Before that every piece
@@ -132,17 +133,7 @@ export class Heap {
       const m = new THREE.Mesh(this.geometry, material),
         n = this.pieces.length
       m.matrixAutoUpdate = m.frustumCulled = false
-      // three.js draws several stretches of one buffer for a "batched mesh", and this is all it asks of one while it does
-      return Object.assign(m, {
-        what,
-        isBatchedMesh: true,
-        _colorsTexture: null,
-        _multiDrawBytesPerElement: 1,
-        _mergedDrawStarts: new Uint32Array(n),
-        _mergedDrawCounts: new Uint32Array(n),
-        _mergedDrawInstanceCounts: new Uint32Array(n).fill(1),
-        _mergedDrawCount: 0,
-      })
+      return Object.assign(stretches(m, n), { what })
     })
     both[0].onBeforeRender = (r, scene, camera) => this.look(camera, both)
     return both

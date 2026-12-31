@@ -15,7 +15,8 @@ import { Papers } from './papers.js'
 import { Sim, SLOTS, NOBODY, TABLE } from './sim.js'
 import { person, passer } from './folk.js'
 import { CROWD } from './crowd.js'
-import { FOLK } from './ways.js'
+import { FOLK, FOLK_ROW } from './ways.js'
+import { both, stretches, draw } from './thin.js'
 import { Recorder, FAR } from './camera.js'
 import { Night } from './night.js'
 import { Rain } from './rain.js'
@@ -47,7 +48,8 @@ export async function start(canvas, opt = {}) {
     dyn = new Float32Array(8 * TABLE * 4),
     dynTex = new THREE.DataTexture(dyn, 8, TABLE, THREE.RGBAFormat, THREE.FloatType),
     many = new Float32Array(4 * CROWD * 4),
-    mobTex = new THREE.DataTexture(many, 4, CROWD, THREE.RGBAFormat, THREE.FloatType)
+    sorted = new Float32Array(many.length), // the same people, and in it those one sees come first
+    mobTex = new THREE.DataTexture(sorted, 4, CROWD, THREE.RGBAFormat, THREE.FloatType)
   dynTex.needsUpdate = mobTex.needsUpdate = true
   const panel = new Panel(),
     papers = new Papers(net),
@@ -83,19 +85,25 @@ export async function start(canvas, opt = {}) {
   const sheet = add(papers.geo, sh.paper, { frustumCulled: false }),
     tape = [add(papers.tape.body, sh.cabin, { frustumCulled: false }), add(papers.tape.face, sh.paper, { frustumCulled: false })],
     closed = Object.entries(papers.cover).map(([name, g]) => [name, add(g, sh.paper, { frustumCulled: false })])
-  // the plain models of a kind are drawn together, the detailed ones each by itself, and only while there is somebody for it
+  // The plain models of a kind are drawn together, the detailed ones each by itself, and only while there is somebody for it. A detailed one comes in two
+  // versions, the thinner one for when it isn't right in front of you (thin.js).
   const close = [],
     far = {},
     tiny = {}
   for (const [name, model] of Object.entries({ coupe, sedan, truck, van, estate, light: small, bus })) {
     const [first, count] = SLOTS[name],
-      fine = model(true)
-    for (let slot = first; slot < first + count; slot++) close.push([add(fine, sh.cars(slot), { frustumCulled: false, count: 1 }), slot])
+      fine = model(true),
+      lists = both(fine, 0.05)
+    for (let slot = first; slot < first + count; slot++)
+      close.push([stretches(add(fine, sh.cars(slot), { frustumCulled: false, count: 1 }), 1), slot, lists, name])
     far[name] = add(model(false), sh.cars(SLOTS[name + 'Far'][0]), { frustumCulled: false, count: 2 })
     tiny[name] = add(TINY[name](), sh.cars(SLOTS[name + 'Tiny'][0]), { frustumCulled: false, count: 2 })
   }
-  const folk = add(person(), sh.folk, { frustumCulled: false, count: FOLK, visible: false }),
-    mob = add(passer(), sh.mob, { frustumCulled: false, count: 2, visible: false })
+  const someone = person(),
+    persons = both(someone, 0.04),
+    folk = stretches(add(someone, sh.folk, { frustumCulled: false, count: FOLK, visible: false }), 2),
+    [walkers, passers] = passer(),
+    mob = stretches(add(walkers, sh.mob, { frustumCulled: false, count: 2, visible: false }), 2)
   let learn = 3
   // everything that stands still, in one heap: the pieces, the mountains by how far away they are, and all of those in one for whoever looks over from the city
   const heap = new Heap(
@@ -125,10 +133,10 @@ export async function start(canvas, opt = {}) {
   scene.add(...ground, ...shutter)
   shadows.scene.add(...heap.meshes(sh.casting.world, 'cast'))
   slats.meshes(sh.casting.world, 'cast').forEach((m, i) => shadows.twin(m, shutter[i]))
-  for (const [m, slot] of close) shadows.add(m.geometry, sh.casting.cars(slot), m)
+  // (nobody can tell from a shadow how well something is made)
+  for (const [m, slot, , name] of close) shadows.add(far[name].geometry, sh.casting.cars(slot), m)
   for (const name in far) shadows.add(far[name].geometry, sh.casting.cars(SLOTS[name + 'Far'][0]), far[name])
-  shadows.add(folk.geometry, sh.casting.folk, folk)
-  shadows.add(mob.geometry, sh.casting.mob, mob)
+  const shade = [stretches(shadows.add(someone, sh.casting.folk, folk), 1), stretches(shadows.add(walkers, sh.casting.mob, mob), 1)]
   const own = shadows.add(coupe(false), sh.casting.own)
   own.frustumCulled = false
   // h metres up
@@ -253,6 +261,56 @@ export async function start(canvas, opt = {}) {
     seen += (want - seen) * (rec.fresh ? 1 : 1 - Math.exp(-dt / (want > seen ? 0.35 : 1.1)))
     rec.u.eyes.value.set(0.075 / Math.exp(seen) / sh.u.eaway.value.w, 5 * (1 - Math.exp(-seen / 3)))
   }
+  // ---- in how much detail whoever is about has to be drawn
+  let eye = [0, 0, 0], // where one looks from,
+    sharp = 742 // and how many dots something a metre wide has when it is a metre away. (For a graphics card that has time for few exposures it is less.)
+  const away = (i) => Math.hypot(dyn[i] - eye[0], dyn[i + 1] - eye[1], dyn[i + 2] - eye[2]),
+    spare = new Float32Array(FOLK * 32)
+  // People: the nearest first in their table, and nobody who isn't there.
+  const line_up = () => {
+    const from = FOLK_ROW * 32,
+      list = []
+    spare.set(dyn.subarray(from, from + spare.length))
+    for (let i = 0; i < FOLK; i++) if (spare[i * 32 + 1] > -400) list.push([away(from + i * 32), i])
+    list.sort((a, b) => a[0] - b[0])
+    list.forEach(([, i], n) => dyn.set(spare.subarray(i * 32, i * 32 + 32), from + n * 32))
+    for (let i = list.length; i < FOLK; i++) dyn[from + i * 32 + 1] = -900
+    const near = list.filter(([far]) => far < sharp / 80).length,
+      // (at the very start they are drawn as well, far below the road, so that the graphics card knows them before you arrive)
+      least = learn > 0 ? 1 : 0
+    draw(folk, [
+      [persons[0], Math.max(least, near)],
+      [persons[1], Math.max(least, list.length - near)],
+    ])
+    draw(shade[0], [[persons[1], Math.max(least, list.length)]])
+  }
+  // The many: first those one sees well, then those one sees from further away, and last whoever isn't in the picture, because of their shadows.
+  const kind = new Uint8Array(CROWD)
+  sorted[1] = sorted[17] = -900
+  const sift = (m) => {
+    const n = sim.city.here ? sim.city.crowd.n : 0,
+      [tx, ty] = rec.view(sim.fov).map((t) => t * 1.1 + 0.05), // (the exposures don't all look the same way)
+      count = [0, 0, 0]
+    for (let i = 0; i < n; i++) {
+      const x = many[i * 16] - m[12],
+        y = many[i * 16 + 1] + 0.95 - m[13],
+        z = many[i * 16 + 2] - m[14],
+        w = -(x * m[8] + y * m[9] + z * m[10]),
+        seen =
+          w > -1.2 && Math.abs(x * m[0] + y * m[1] + z * m[2]) < tx * w + 1.3 && Math.abs(x * m[4] + y * m[5] + z * m[6]) < ty * w + 1.3
+      count[(kind[i] = !seen ? 2 : w < sharp / 46 ? 0 : 1)]++
+    }
+    const to = [0, count[0], count[0] + count[1]]
+    for (let i = 0; i < n; i++) sorted.set(many.subarray(i * 16, i * 16 + 16), to[kind[i]]++ * 16)
+    if (!n) sorted[1] = sorted[17] = -900
+    const least = learn > 0 ? 1 : 0
+    draw(mob, [
+      [passers[0], Math.max(least, count[0])],
+      [passers[1], Math.max(least, count[1])],
+    ])
+    draw(shade[1], [[passers[1], Math.max(least, n)]])
+    mobTex.needsUpdate = true
+  }
   // one step of the night. `go` is what happens in it: driving, unless somebody says otherwise.
   const advance = (dt, go = (dt) => sim.step(dt)) => {
       go(dt)
@@ -282,7 +340,13 @@ export async function start(canvas, opt = {}) {
       sim.bones = papers.gone ? null : arms.bones
       // the seats are behind you until you turn round far enough
       back.visible = Math.abs(sim.op.ay) + Math.atan(rec.view(sim.fov)[0]) > 1.2 || Math.abs(sim.op.ap) > 0.3
-      for (const [mesh, slot] of close) mesh.visible = dyn[(slot * 8 + 7) * 4] !== NOBODY
+      eye = sim.frame(sim.cam).p
+      sharp = (rec.W / (2 * rec.view(sim.fov)[0])) * (rec.N > 6 ? 1 : 0.65)
+      for (const [mesh, slot, lists] of close) {
+        const row = dyn[(slot * 8 + 7) * 4]
+        mesh.visible = row !== NOBODY
+        draw(mesh, [[lists[away(row * 32) > sharp / 60 ? 1 : 0], 1]])
+      }
       // and whoever the arms belong to only if some of them is in the picture
       if (sim.cur) {
         const [ay, ap, ar, x, y, z] = sim.cur.a,
@@ -303,14 +367,10 @@ export async function start(canvas, opt = {}) {
           meshes[name].visible = some[name] > 0 || learn > 0
           meshes[name].count = Math.max(2, some[name])
         }
-      // (people are drawn at the very start as well, far below the road, so that the graphics card knows them before you arrive)
       folk.visible = sim.yard.here || learn > 0
+      if (folk.visible) line_up()
       mob.visible = sim.city.here || learn > 0
-      if (sim.city.here) {
-        mob.count = Math.max(2, sim.city.many(many, sim.frame(sim.cam).p, sim.tall))
-        for (let i = sim.city.crowd.n; i < 2; i++) many[i * 16 + 1] = -900
-        mobTex.needsUpdate = true
-      }
+      if (sim.city.here) sim.city.many(many, eye, sim.tall)
       learn--
       dynTex.needsUpdate = true
       stamp()
@@ -318,6 +378,7 @@ export async function start(canvas, opt = {}) {
     shoot = (dt, open) => {
       rain.step(sim, open || (rec.device === 'film' ? 1 / 48 : 1 / 60), rec.n)
       const { car, cam } = sim.pose(0)
+      if (mob.visible) sift(cam.elements)
       sh.u.carM.array[0].copy(car)
       own.visible = sim.view === 'inside'
       shadows.draw(cam.elements.slice(12, 15), [-cam.elements[8], -cam.elements[9], -cam.elements[10]], learn > 0)

@@ -1,45 +1,83 @@
+import * as THREE from 'three/webgpu'
+
 // The same thing with fewer triangles, for when it is too far away to tell. Corners that lie closer together than `size` become one of them, as long as they
-// are of the same material and look the same way, and a triangle that has nothing left between its corners goes. No corner moves, so nothing is new but the
-// list of who is joined to whom: both versions share all the rest.
-export const thin = (g, size, own = () => 0) => {
-  const ix = g.index.array,
-    p = g.attributes.position.array,
-    N = g.attributes.normal.array,
-    d = g.attributes.dat.array,
-    n = p.length / 3,
-    to = new Uint32Array(n),
-    cells = new Map(),
+// belong to the same part and look the same way, and a triangle that has nothing left between its corners goes. No corner moves, and none is new: the answer
+// is only another list of who is joined to whom, so both versions share all the rest.
+//
+// p, n, d, i: places, directions, the four numbers that say what a corner is made of and belongs to, and the triangles. from, to: only this stretch of them
+export const thin = (p, n, d, i, size, from = 0, to = i.length) => {
+  const joined = new Map(), // where a corner has gone: the first one that was there
+    first = new Map(),
+    parts = new Map(),
     f = 1 / size
-  for (let i = 0; i < n; i++) {
-    const x = Math.floor(p[i * 3] * f) + 2048,
-      y = Math.floor(p[i * 3 + 1] * f) + 2048,
-      z = Math.floor(p[i * 3 + 2] * f) + 2048,
-      // which way it looks: along which axis most of all, and to which side
-      a = Math.abs(N[i * 3]),
-      b = Math.abs(N[i * 3 + 1]),
-      c = Math.abs(N[i * 3 + 2]),
-      k = a > b ? (a > c ? 0 : 2) : b > c ? 1 : 2,
-      key = ((((x * 4096 + y) * 4096 + z) * 8 + k * 2 + (N[i * 3 + k] < 0 ? 1 : 0)) * 128 + (d[i * 4] & 127)) + own(i) / 64
-    const had = cells.get(key)
-    if (had === undefined) {
-      cells.set(key, i)
-      to[i] = i
-    } else to[i] = had
+  let last = null,
+    part = 0
+  const go = (v) => {
+    const had = joined.get(v)
+    if (had !== undefined) return had
+    const a = v * 4
+    if (last === null || d[a] !== d[last] || d[a + 1] !== d[last + 1] || d[a + 2] !== d[last + 2] || d[a + 3] !== d[last + 3]) {
+      const k = d[a] + ',' + d[a + 1] + ',' + d[a + 2] + ',' + d[a + 3]
+      if (!parts.has(k)) parts.set(k, parts.size)
+      part = parts.get(k)
+      last = a
+    }
+    const x = v * 3,
+      [u, w, q] = [Math.abs(n[x]), Math.abs(n[x + 1]), Math.abs(n[x + 2])],
+      axis = u > w ? (u > q ? 0 : 2) : w > q ? 1 : 2,
+      key =
+        (((Math.floor(p[x] * f) + 2048) * 4096 + Math.floor(p[x + 1] * f) + 2048) * 4096 + Math.floor(p[x + 2] * f) + 2048) * 65536 +
+        part * 8 +
+        axis * 2 +
+        (n[x + axis] < 0 ? 1 : 0)
+    let one = first.get(key)
+    if (one === undefined) first.set(key, (one = v))
+    joined.set(v, one)
+    return one
   }
-  const out = [],
-    seen = new Set()
-  for (let i = 0; i < ix.length; i += 3) {
-    const a = to[ix[i]],
-      b = to[ix[i + 1]],
-      c = to[ix[i + 2]]
-    if (a === b || b === c || a === c) continue
-    // (two that have become the same one)
-    const lo = Math.min(a, b, c),
-      hi = Math.max(a, b, c),
-      key = (lo * n + hi) * 2 + ((a === lo ? b < c : b === lo ? c < a : a < b) ? 1 : 0)
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(a, b, c)
+  const out = []
+  for (let k = from; k < to; k += 3) {
+    const a = go(i[k]),
+      b = go(i[k + 1]),
+      c = go(i[k + 2])
+    if (a !== b && b !== c && a !== c) out.push(a, b, c)
   }
-  return new Uint32Array(out)
+  return out
+}
+
+// A thing and its thinner version in one buffer. Says where each of them lies: from which place in the list, and how long it is.
+export const both = (g, size) => {
+  const ix = g.index.array,
+    { position: p, normal: n, dat: d } = g.attributes,
+    less = thin(p.array, n.array, d.array, ix, size),
+    all = new Uint32Array(ix.length + less.length)
+  all.set(ix)
+  all.set(less, ix.length)
+  g.setIndex(new THREE.BufferAttribute(all, 1))
+  return [
+    [0, ix.length],
+    [ix.length, less.length],
+  ]
+}
+// A mesh that is drawn as several stretches of its list, each of them so many times. three.js has that for its "batched meshes", and this is all it asks of one.
+export const stretches = (mesh, most) =>
+  Object.assign(mesh, {
+    isBatchedMesh: true,
+    _colorsTexture: null,
+    _multiDrawBytesPerElement: 1,
+    _mergedDrawStarts: new Uint32Array(most),
+    _mergedDrawCounts: new Uint32Array(most),
+    _mergedDrawInstanceCounts: new Uint32Array(most).fill(1),
+    _mergedDrawCount: 0,
+  })
+// list: [a stretch, how many times], one after the other. The first of the next one has the number after the last of this one.
+export const draw = (mesh, list) => {
+  let n = 0
+  for (const [[from, long], times] of list) {
+    if (!times) continue
+    mesh._mergedDrawStarts[n] = from
+    mesh._mergedDrawCounts[n] = long
+    mesh._mergedDrawInstanceCounts[n++] = times
+  }
+  mesh._mergedDrawCount = n
 }
