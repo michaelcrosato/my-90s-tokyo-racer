@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu'
 import { makeRoads } from './roads.js'
-import { Sim } from './sim.js'
+import { Sim, TABLE } from './sim.js'
 import { Sound } from './audio.js'
 import { Night } from './night.js'
 import { Attract } from './attract.js'
@@ -32,7 +32,7 @@ window.hear = async (secs, o = {}) => {
         gauge: v(new THREE.Vector4()),
       },
     }
-  const sim = new Sim(makeRoads(), new Float32Array(8 * 128 * 4), sh)
+  const sim = new Sim(makeRoads(), new Float32Array(8 * TABLE * 4), sh)
   if (o.view) sim.view = o.view
   if (o.s) sim.jump(o.s)
   if (o.v) sim.me.v = o.v

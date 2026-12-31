@@ -22,7 +22,7 @@ const WHO = {
       { at: 46.1, d: -9.6, face: -96, way: 'stand', has: ['long'], top: [0.35, 0.1, 0.12], legs: DARK },
       { at: 8.6, d: -7.2, face: -178, way: 'can', has: ['can'], top: [0.12, 0.14, 0.1], legs: DARK, watch: true },
     ],
-    cars: [[52, -7.6, 0, 1, 2, [0.8, 0.8, 0.77]]],
+    cars: [[52, -7.6, 0, 'estate', 3, [0.8, 0.8, 0.77]]], // they have come for the waves
     sights: [[90, -160, 6, 58], [260, -50, 14, 50], [30, -240, 2, 44], null],
   },
   hakone: {

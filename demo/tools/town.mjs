@@ -12,7 +12,7 @@ const T = 1 / 60,
   EVENING = 18 * 3600 - 10031 // six o'clock, in seconds after the tape's first minute: then it is full
 const PARTS = {
   // ---- a law-abiding driver: it drives itself down the avenue, from three different places
-  lights: ({ net, make, tell }) => {
+  lights: ({ net, make, tell, lib }) => {
     const st = net.street
     let knocks = 0,
       red = 0,
@@ -43,7 +43,7 @@ const PARTS = {
           if (on && was !== null && was < line && at >= line && S.city.phase(k)[0] > 1) red++
         }
         was = on ? at : null
-        if (i % 6 === 0) inside += overrun(S, net).length
+        if (i % 6 === 0) inside += overrun(S, net, lib.sizes).length
         walkers = Math.max(walkers, S.city.crowd.all.filter((w) => !w.off).length)
         if (!on || at > 2900) {
           gone++
@@ -59,7 +59,7 @@ const PARTS = {
   ...Object.fromEntries(
     [0, 1].map((half) => [
       'rude' + (half + 1),
-      ({ net, make, tell }) => {
+      ({ net, make, tell, lib }) => {
         const st = net.street,
           bad = []
         let held = 0
@@ -76,7 +76,7 @@ const PARTS = {
             S.step(T)
             S.events.length = 0
             if (S.city.held) held += T
-            bad.push(...overrun(S, net))
+            bad.push(...overrun(S, net, lib.sizes))
           }
         }
         tell(
@@ -353,7 +353,7 @@ const PARTS = {
   },
 }
 // who is inside whose car?
-function overrun(S, net) {
+function overrun(S, net, { HALF, WIDE }) {
   const C = S.city,
     cross = C.C.cross,
     out = []
@@ -363,12 +363,12 @@ function overrun(S, net) {
     const a = C.at(o) - cross,
       d = o.dir < 0 ? (o.side ?? 9.2) + o.d : o.d,
       psi = o.dir < 0 ? Math.PI : o.psi || 0,
-      [half, wide] = [[2.2, 2.32, 3.4][o.type], [0.86, 0.85, 1.08][o.type]]
+      [half, wide] = [HALF[o.type], WIDE[o.type]]
     for (const w of C.crowd.all) {
       if (w.off) continue
       const x = w.a + w.x - a,
         y = w.d + w.z - d
-      if (Math.abs(x) > 5 || Math.abs(y) > 5) continue
+      if (Math.abs(x) > 7 || Math.abs(y) > 7) continue
       if (Math.abs(x * Math.cos(psi) + y * Math.sin(psi)) < half + 0.1 && Math.abs(-x * Math.sin(psi) + y * Math.cos(psi)) < wide + 0.1)
         out.push(`${o === S.me ? 'you' : o.across ? 'a taxi' : 'car ' + o.row} at ${S.t.toFixed(1)}`)
     }

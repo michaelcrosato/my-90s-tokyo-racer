@@ -221,10 +221,7 @@ export class Rain {
     near.sort((a, b) => a[0] - b[0])
     for (let i = 0; i < CARS; i++) {
       const q = near[i]?.[1]
-      this.rows.array[i].set(
-        q ? q.row : ROWS,
-        q ? w.wet * w.damp(q.s) * Math.min(1.3, ((q.v - 6) / 20) ** 2) * (q.type === 2 ? 1.8 : 1) : 0,
-      )
+      this.rows.array[i].set(q ? q.row : ROWS, q ? w.wet * w.damp(q.s) * Math.min(1.3, ((q.v - 6) / 20) ** 2) * (q.type > 1 ? 1.8 : 1) : 0)
     }
     this.spray.visible = this.learn > 0 || near.length > 0
     if (this.learn) this.learn--

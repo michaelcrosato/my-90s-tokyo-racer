@@ -1,6 +1,7 @@
 import { OPEN } from './roads.js'
 import { t as line, has, lang } from './lang.js'
 import { clock } from './track.js'
+import { HALF, WIDE } from './turns.js'
 
 // What is worth remembering about a drive. There is no score to look at while you drive, and nothing to win: whoever holds the
 // camera marks the moments, quiet ones and loud ones, and writes them on the card when the tape comes out. Both kinds count.
@@ -10,9 +11,7 @@ import { clock } from './track.js'
 // A mark keeps what happened, not a sentence about it: the sentence is made when somebody reads the card, in their language.
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
   KMH = 3.6,
-  HALF = [2.2, 2.32, 3.4],
-  WIDE = [0.86, 0.85, 1.08],
-  who = (c) => (c.type === 2 ? 'truck' : c.type ? (c.kind === 1 ? 'taxi' : 'saloon') : 'coupe')
+  who = (c) => (c.body === 'sedan' ? (c.kind === 1 ? 'taxi' : 'saloon') : c.body)
 
 // where you are, as you would tell it afterwards: up to which metre of a road it is called what
 const WHERE = {
@@ -387,7 +386,7 @@ export class Tape {
         S.t - (S.hooted || -9) > 7
       ) {
         S.hooted = S.t
-        S.events.push(c.type === 2 ? 'hornT' : 'horn')
+        S.events.push(c.type > 1 ? 'hornT' : 'horn')
         c.brake = 1
       }
       q.ds = ds
@@ -514,7 +513,7 @@ export class Tape {
       secs = g / Math.max(1, v)
     L.near = c && secs < 0.34 && v > 15 ? (L.near || 0) + dt : 0
     if (L.near > 6) this.mark('tail', clamp(1 - secs / 0.34, 0.2, 1), { who: who(c) })
-    L.behind = c && c.type === 2 && secs > 1 && secs < 3 && Math.abs(gv - v) < 2 ? (L.behind || 0) + dt : 0
+    L.behind = c && c.body === 'truck' && secs > 1 && secs < 3 && Math.abs(gv - v) < 2 ? (L.behind || 0) + dt : 0
     if (L.behind > 35) this.mark('follow', 0.5)
 
     // ---- sideways

@@ -645,11 +645,18 @@ export function makeRoads() {
     S += Math.ceil((r.L + PAD) / 420) * 420 // the decks are 42 m long, on every road
   }
   const total = S
-  const road = (S) => {
+  const find = (S) => {
     let r = roads[0]
     for (const q of roads) if (S >= q.from - PAD / 2) r = q
     return S >= garage.from - PAD / 2 ? garage : S >= circuit.from - PAD / 2 ? circuit : r
   }
+  // (That is asked thousands of times for every picture, so it is looked up. Where one road ends and the next begins, it is worked out.)
+  const BLOCK = 50,
+    blocks = Array.from({ length: Math.ceil(total / BLOCK) }, (_, i) => {
+      const r = find(i * BLOCK)
+      return r === find((i + 1) * BLOCK - 1e-6) ? r : null
+    }),
+    road = (S) => blocks[Math.floor(S / BLOCK)] || find(S)
   const at = (S, o) => {
     const r = road(S)
     return place(r, S - r.from, o)
@@ -795,16 +802,29 @@ export function makeRoads() {
   }
   // How far b is ahead of a, and how far to its right, as the road goes. Infinity if they are on different roads, or far away.
   const FAR = [Infinity, 0]
+  // (Nearly always somebody asks about two on the same road, or on two that never meet, and with all the cars there are by day that is asked
+  // a few thousand times for every picture.)
+  const meet = new Map()
+  for (const [a, b] of [...forks.map((f) => [f.from, f.road]), ...[...joins, ...seams].map((j) => [j.road, j.into])])
+    for (const [p, q] of [
+      [a, b],
+      [b, a],
+    ])
+      meet.set(p, (meet.get(p) || new Set()).add(q))
   const between = (Sa, da, Sb, db, far = 900) => {
     const A = road(Sa),
       B = road(Sb),
       a = Sa - A.from,
       b = Sb - B.from
+    if (A === B) {
+      const ds = past(A, a, b)
+      return Math.abs(ds) < far ? [ds, db - da] : FAR
+    }
+    if (!meet.get(A)?.has(B)) return FAR
     let best = FAR
     const see = (ds, dd) => {
       if (Math.abs(ds) < Math.min(far, Math.abs(best[0]))) best = [ds, dd]
     }
-    if (A === B) see(past(A, a, b), db - da)
     for (const f of forks) {
       // the road that branches off starts in the left lane of the other
       if (f.from === A && f.road === B) {

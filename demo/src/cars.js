@@ -47,7 +47,7 @@ const outline = (o) => (t) => {
   x *= 1 - (o.taper?.[0] || 0) * back ** 3 - (o.taper?.[1] || 0) * front ** 3
   return [t < 0 ? -x : x, z]
 }
-const outward = (f, t) => {
+export const outward = (f, t) => {
   const e = 0.01,
     a = f(Math.max(-5, t - e)),
     b = f(Math.min(5, t + e)),
@@ -56,7 +56,7 @@ const outward = (f, t) => {
 }
 // `side`, `back` and `front` say how far the skin stands out from the outline at each height, 0 being the sill and 1 the shoulder.
 // `edge` is how high the shoulder runs, `foot` how high the glass begins, `head` where the roof does.
-const body = (g, o, fine) => {
+export const body = (g, o, fine) => {
   const plan = outline(o),
     foot = outline(o.foot),
     head = outline(o.head),
@@ -100,12 +100,14 @@ const body = (g, o, fine) => {
         .map((t) => -t),
       ...half,
     ],
+    // where the glass begins, all round on both sides, to look up which place of it is the closest
+    sill = [1, -1].map((s) => Array.from({ length: 501 }, (_, k) => foot((k / 100) * s))),
     near = T.map((t) => {
       const [x, z] = skin(t, o.edge(plan(t)[1])).filter((_, i) => i !== 1)
       let best = 0,
         d = 1e9
       for (let k = 0; k <= 500; k++) {
-        const p = foot((k / 100) * (t < 0 ? -1 : 1)),
+        const p = sill[t < 0 ? 1 : 0][k],
           e = Math.hypot(p[0] - x, p[1] - z)
         if (e < d) {
           d = e
@@ -197,21 +199,22 @@ const body = (g, o, fine) => {
       const n = fine ? q.n || 6 : 2,
         e = q.trim || 0.012,
         v0 = 0.045,
-        v1 = 0.955
-      sheet(a + e, b - e, v0, v1, M.GLASS, n, fine ? 6 : 2, { z: q.clear ?? 0.53, w: q.kind || 0 })
-      if (!fine) return sheet(a, b, 0, v0, M.BLACK, n, 1)
-      sheet(a, a + e, 0, 1, M.BLACK, 1, 5)
-      sheet(b - e, b, 0, 1, M.BLACK, 1, 5)
-      sheet(a + e, b - e, 0, v0, M.BLACK, n, 1)
-      sheet(a + e, b - e, v1, 1, M.BLACK, n, 1)
+        v1 = 0.955,
+        o = { only: q.only }
+      sheet(a + e, b - e, v0, v1, M.GLASS, n, fine ? 6 : 2, { ...o, z: q.clear ?? 0.53, w: q.kind || 0 })
+      if (!fine) return sheet(a, b, 0, v0, M.BLACK, n, 1, o)
+      sheet(a, a + e, 0, 1, M.BLACK, 1, 5, o)
+      sheet(b - e, b, 0, 1, M.BLACK, 1, 5, o)
+      sheet(a + e, b - e, 0, v0, M.BLACK, n, 1, o)
+      sheet(a + e, b - e, v1, 1, M.BLACK, n, 1, o)
     }
   for (const w of o.windows) {
     // the screens reach over the middle: past 5 the outline goes on down the left side
     if (w.t[0] < 0 || w.t[1] > 5) pane(...w.t, w)
     else for (const s of [1, -1]) pane(...(s > 0 ? w.t : [-w.t[1], -w.t[0]]), w)
   }
-  for (const [a, b, m = M.PAINT] of o.pillars)
-    for (const s of [1, -1]) sheet(...(s > 0 ? [a, b] : [-b, -a]), 0, 1, m, fine ? 5 : 2, fine ? 5 : 2)
+  for (const [a, b, m = M.PAINT, only] of o.pillars)
+    for (const s of [1, -1]) sheet(...(s > 0 ? [a, b] : [-b, -a]), 0, 1, m, fine ? 5 : 2, fine ? 5 : 2, { only })
   const rim = [...range(fine ? 60 : 16, (k) => -5 + 10 * k)],
     roofAt = (w) =>
       rim.map((t) => {
@@ -239,7 +242,7 @@ const body = (g, o, fine) => {
 }
 
 // ---------------------------------------------------------------- wheels
-const wheel = (g, x, z, r, w, kind, fine) => {
+export const wheel = (g, x, z, r, w, kind, fine) => {
   const s = Math.sign(x),
     c = [x, r, z],
     at = { s, z, w: r },
@@ -399,7 +402,7 @@ const wheel = (g, x, z, r, w, kind, fine) => {
 }
 
 // ---------------------------------------------------------------- what you see through the glass: seats, heads, a steering wheel
-const inside = (g, o) => {
+export const inside = (g, o) => {
   const dark = { col: [0.014, 0.014, 0.016] },
     seat = (x, z, y, c) => {
       block(g, [x, y - 0.2, z + 0.1], [0.235, 0.24, 0.05], 0.045, M.CLOTH, { lean: 0.05, col: c })
@@ -484,7 +487,7 @@ const mirrors = (g, x, y, z, h = [0.092, 0.058, 0.05], col) => {
   }
 }
 // both sides at once: f(side of the skin, 1 or -1)
-const both = (on, f) => {
+export const both = (on, f) => {
   for (const s of [1, -1]) f(on.side(s), s)
 }
 
@@ -971,7 +974,7 @@ export function sedan(fine) {
       nv: fine ? 4 : 1,
       lift: fine ? 0.0035 : 0.01,
       mat: M.PRINT,
-      uv: [0.985, 0.985, 0.986, 0.986],
+      uv: uvOf('white', 4),
       col: [0.55, 0.53, 0.48],
       only: 1,
     })

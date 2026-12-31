@@ -4,7 +4,7 @@
 import { load, drivers, dice } from './sim.mjs'
 const { lib, net, lines, make } = await load(),
   { words, place, verdict } = lib,
-  { by_itself, a_player, where } = drivers(net)
+  { by_itself, a_player, where } = drivers(net, lib)
 
 const T = 1 / 60
 let bad = 0

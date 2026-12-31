@@ -12,6 +12,7 @@ const [N = '16', size = '1920x1080', only = ''] = process.argv.slice(2),
   const { net, make } = await load()
   for (const [name, from, hour] of [
     ['the city, with its traffic', net.loop.from + 600],
+    ['the city, in the rush hour', net.loop.from + 600, 8.5],
     ['the parking area, with its people', net.park.from + net.park.lot.from + 60],
     ['the circuit', net.circuit.from + 600],
     ['the street, with everybody on foot', net.street.from + net.street.city.cross - 60, 18],
@@ -50,6 +51,7 @@ const PLACES = {
   'the circuit in the rain': { r: 'circuit', s: 742, rain: true },
   'the circuit, the long straight': { r: 'circuit', s: 1450 },
   'Inner Loop at noon': { r: 'loop', s: 560, h: 12 },
+  'Inner Loop, in the rush hour': { r: 'loop', s: 3000, h: 8.5 },
   'Shibuya, the big crossing': { r: 'street', s: 1514, h: 20 },
   'Shibuya at noon': { r: 'street', s: 1514, h: 12 },
   'the street, further down': { r: 'street', s: 1900, h: 22 },

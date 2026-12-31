@@ -2,13 +2,14 @@ import { ENGINES } from './gecam/engines.js'
 import { Plain } from './plain.js'
 import { track } from './radio.js'
 import { amp, dull, Studio } from './studio.js'
+import { BODIES } from './others.js'
 
 // What there is to hear, and when. Engines, tyres, wind and what walls make of them are computed in a studio on a thread of its own,
 // and recorded there the way a camcorder would (studio.js). It also plays the recordings of what nobody can compute (sounds/). The small
 // things are made here, out of noise and a few oscillators: switches, paper, the motor that carries a tape, a ship, people who talk, the
 // radio. They go into the same microphone, as loud as they would be.
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
-  // The others: what is under the bonnet (gecam/engines.js), how many turns a minute that makes for every metre a second in each gear, and
+  // The others (others.js says which of them has what): what is under the bonnet (gecam/engines.js), how many turns a minute that makes for every metre a second in each gear, and
   // where they change up.
   DRIVES = {
     saloon: ['family4', [430, 240, 160, 118, 96], 3300],
@@ -611,9 +612,7 @@ export class Sound {
   }
   // What somebody else's engine turns at and how hard it works. Nobody computes that for them: it follows from how fast they go.
   revs(c, sim, dt) {
-    const kind = c.run
-        ? DRIVES.track[(c.row ?? 0) % 3]
-        : DRIVES[c.type === 2 ? 'lorry' : c.type === 1 && c !== sim.friend ? 'saloon' : 'coupe'],
+    const kind = c.run ? DRIVES.track[(c.row ?? 0) % 3] : DRIVES[BODIES[c.body].drive],
       [name, gears, top] = kind,
       v = Math.abs(c.v)
     let o = this.others.get(c)
@@ -696,16 +695,16 @@ export class Sound {
             F.f.map((q, i) => q * c.v - here.f[i] * car.v),
           ) / Math.max(1, far)
         if (Math.abs(z) < 3.6) {
-          const gap = Math.abs(x + BY) - (c.type === 2 ? 2.1 : 1.8),
+          const gap = Math.abs(x + BY) - (c.type > 1 ? 2.1 : 1.8),
             i = x > 0 ? 1 : 0
-          near[i] += (c.type === 2 ? 1 : 0.6) * clamp(1.15 - gap / 3.2, 0, 1) * clamp(Math.abs(c.v * (c.dir ?? 1) - car.v) / 20 + 0.2, 0, 1)
+          near[i] += (c.type > 1 ? 1 : 0.6) * clamp(1.15 - gap / 3.2, 0, 1) * clamp(Math.abs(c.v * (c.dir ?? 1) - car.v) / 20 + 0.2, 0, 1)
         }
         list.push({
           c,
           x,
           z,
           pace,
-          loud: (c.type === 2 ? 6 : c.run ? 12 : 0) - 20 * Math.log10(Math.max(2, far)) + (this.heardOf?.has(c) ? 4 : 0),
+          loud: (c.type > 1 ? 6 : c.run ? 12 : 0) - 20 * Math.log10(Math.max(2, far)) + (this.heardOf?.has(c) ? 4 : 0),
         })
       }
     list.sort((p, q) => q.loud - p.loud)

@@ -134,6 +134,11 @@ export const R = {
   ten: [1280, 2368, 64, 256],
   flag: [1344, 2368, 96, 256],
   pump: [1440, 2368, 128, 128],
+  // what is written on others
+  works: [1568, 2368, 256, 64],
+  wine: [1568, 2432, 256, 64],
+  route: [1824, 2368, 224, 64],
+  resort: [1824, 2432, 224, 64],
 }
 export const uvOf = (n, pad = 1.5) => {
   const [x, y, w, h] = R[n]
@@ -334,6 +339,21 @@ export async function makeAtlas() {
   // lettering for the sides of things: only the letters are drawn, black is where there is nothing
   at('firm', (w, h) => txt('湾岸急便', w / 2, h / 2 + 2, 58, '#fff'))
   at('door', (w, h) => txt('丸青運送', w / 2, h / 2 + 2, 52, '#fff'))
+  at('works', (w, h) => txt('大橋電工', w / 2, h / 2 + 2, 54, '#fff'))
+  at('wine', (w, h) => txt('田中酒店', w / 2, h / 2 + 2, 54, '#fff'))
+  // where a bus goes: a strip of cloth with a lamp behind it
+  for (const [n, a, b, ground] of [
+    ['route', '渋90', '渋谷駅', '#e9e6da'],
+    ['resort', '急行', '箱根', '#dfe8ee'],
+  ])
+    at(n, (w, h) => {
+      g.fillStyle = ground
+      g.fillRect(0, 0, w, h)
+      g.fillStyle = '#1b3f8c'
+      g.fillRect(0, 0, 74, h)
+      txt(a, 37, h / 2 + 2, 30, '#fff')
+      txt(b, 74 + (w - 74) / 2, h / 2 + 2, 42, '#14161c')
+    })
   at('taxi', (w, h) => txt('個人', w / 2, h / 2 + 2, 42, '#fff'))
   at('team', (w, h) => txt('東京湾岸', w / 2, h / 2 + 1, 25, '#fff'))
   at('load', (w, h) => {

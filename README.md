@@ -55,7 +55,11 @@ The dial on the left of the clock decides: dry, changing, or rain, at once and a
 
 ![Four hours of the same day: the Inner Loop in the afternoon, the coast road in the last light before a tunnel, the pass in the morning with its trees in autumn colours, and the crossing in Shibuya at eight in the evening](docs/hours.jpg)
 
-The tape begins a little before three in the morning, and if you stay out long enough, it gets light. Or turn the clock on the dashboard, an hour at a time and in smaller steps where the sun comes up or goes down: the tape is wound on, or back, and you see the light go along. The sun stands where it stood over Tokyo on October 18, 1993, up at ten to six and down just after five. The lamps go on when it gets dark, the streets are as full as they are at that hour, and out in the country one sees the stars. The next night begins at the hour you left it at.
+The tape begins a little before three in the morning, and if you stay out long enough, it gets light. Or turn the clock on the dashboard, an hour at a time and in smaller steps where the sun comes up or goes down: the tape is wound on, or back, and you see the light go along. The sun stands where it stood over Tokyo on October 18, 1993, up at ten to six and down just after five. The lamps go on when it gets dark, and out in the country one sees the stars. The next night begins at the hour you left it at.
+
+![Who else is on the road: an electrician's van in the morning rush, a bus and a taxi in Shibuya at noon, the same bus lit up at eight in the evening, and an estate with two boards on its roof on the way to the sea](docs/traffic.jpg)
+
+The roads are as full as they are at that hour. At three in the morning you have them nearly to yourself, with a few taxis and the lorries that work through the night. By eight everybody is on their way: vans with a ladder on the roof, white estates of white firms, small trucks full of crates, buses to the station and coaches to the mountains, and by the sea somebody with two boards on the roof. Some of them are faster than you.
 
 ### Where to go
 
@@ -149,7 +153,7 @@ npx playwright-core install chromium-headless-shell
 
 npm run check    # does the page start, draw with every camera and at every shape, and do what every button says?
 npm test         # does the car drive like one, on a dry road and on a wet one, does a night go by without anybody hitting
-                 # anything, does everybody stop at a red light and nobody run into anybody on foot, does the car get over the
+                 # anything, and the rush hour, does everybody stop at a red light and nobody run into anybody on foot, does the car get over the
                  # pass, does everybody get home from the parking area, can one drive round the circuit, does every scene play
                  # to its end, can the jobs be done, does every part do what it says, is everything kept, also what older
                  # builds have kept, and are all the words there?

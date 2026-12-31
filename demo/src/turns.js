@@ -2,9 +2,9 @@
 // shortest way that touches nothing, and it does so by trying: a metre straight on, to the left or to the right, ahead or back, and
 // from wherever that gets it once more, the most promising place first.
 
-// how big a coupe, a saloon and a truck are: half the length, and half the width
-export const HALF = [2.2, 2.32, 3.4],
-  WIDE = [0.86, 0.85, 1.08],
+// how big a coupe, a saloon, a truck and a bus are: half the length, and half the width
+export const HALF = [2.2, 2.32, 3.4, 5.25],
+  WIDE = [0.86, 0.85, 1.08, 1.2],
   STEP = 0.25 // a way is a list of places this far apart
 const turn = (a) => Math.atan2(Math.sin(a), Math.cos(a)),
   TRIES = 20000,

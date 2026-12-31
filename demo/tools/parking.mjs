@@ -3,10 +3,9 @@
 // out again; and somebody waits until it gets light. Nobody may touch anybody, and nobody may get stuck.
 import { load, drivers } from './sim.mjs'
 const { lib, net, make } = await load(`export { Night } from './night.js'; export { PLACES } from './chart.js'`),
-  { where } = drivers(net),
+  { where } = drivers(net, lib),
   T = 1 / 60,
-  HALF = [2.2, 2.32, 3.4],
-  WIDE = [0.86, 0.85, 1.08]
+  { HALF, WIDE } = lib.sizes
 let bad = 0
 const tell = (ok, what, more = '') => {
   if (!ok) bad++
@@ -126,17 +125,17 @@ for (const [name, o] of [
   // and once you are far enough away, the next evening begins there
   if (o.t) continue
   let n = 0
-  while (S.lot.nights < 3 && n++ < 60 * 300) {
+  while (S.lot.nights < 3 && n++ < 60 * 600) {
     S.step(T)
     S.events.length = 0
   }
   tell(
-    S.cars.length === 24 &&
+    S.cars.length === lib.ROWS + lib.MORE &&
       S.lot.cars.filter((c) => !c.off).length > 18 &&
       S.lot.folk.every((f) => !f.off && !f.leaves && !f.path) &&
       S.lot.stays === 100,
     'later that night everybody is there again',
-    `after ${Math.round(n / 60)} s, ${S.cars.length} cars on the road`,
+    `after ${Math.round(n / 60)} s, ${S.cars.length} cars in all`,
   )
 }
 
