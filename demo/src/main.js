@@ -87,7 +87,8 @@ export async function start(canvas, opt = {}) {
     closed = Object.entries(papers.cover).map(([name, g]) => [name, add(g, sh.paper, { frustumCulled: false })])
   // The plain models of a kind are drawn together, the detailed ones each by itself, and only while there is somebody for it. A detailed one comes in two
   // versions, the thinner one for when it isn't right in front of you (thin.js). It takes a while to build, a seventh of a second on a tablet, so all but the
-  // first are only built once the picture is there: one after the other, while the car stands in the garage, or as soon as somebody comes close.
+  // first are only built once the picture is there: one after the other, while the car stands in the garage. Whoever begins somewhere else, as with others,
+  // gets all of them before the first picture, or everything would stop for a moment six times on the road.
   const close = [],
     far = {},
     tiny = {},
@@ -373,11 +374,11 @@ export async function start(canvas, opt = {}) {
       sharp = (rec.w / (2 * rec.view(sim.fov)[0])) * (rec.part < 1 ? 0.8 : 1)
       for (const name in build) {
         const [first, count] = SLOTS[name]
-        let near = home && !lessons.length && age % 30 === 0
+        let near = home ? !lessons.length && age % 30 === 0 : !age
         for (let slot = first; slot < first + count; slot++) if (dyn[slotAt(slot)] !== NOBODY) near = true
         if (!near) continue
         build[name]()
-        break
+        if (home) break
       }
       for (const [mesh, slot, lists] of close) {
         const row = dyn[slotAt(slot)]
