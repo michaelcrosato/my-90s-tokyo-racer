@@ -184,10 +184,10 @@ export class Rain {
       )
     }
     this.wipers = add(wiperShapes(), sh.wipers, { frustumCulled: false })
-    this.learn = 2 // drawn once at the start, so that the graphics card knows them before the first drop falls
+    this.learn = 0 // so many pictures in which they are drawn anyway, so that the graphics card knows them before the first drop falls (`teach` in main.js)
   }
-  // once for every picture. open: how long the shutter is, n: how many exposures share it
-  step(sim, open, n) {
+  // once for every picture. open: how long the shutter is, n: how many exposures share it, few: whether there is little time
+  step(sim, open, n, few = false) {
     const { weather: w, net } = sim,
       { u } = this,
       c = sim.cam
@@ -201,8 +201,8 @@ export class Rain {
     u.go.value.set(...f.t.map((v) => v * c.v), open / n)
     u.most.value = w.rain > 0.01 ? 2.2 : 0
     this.fall.visible = this.learn > 0 || w.rain > 0.01
-    // where there is only time for a few exposures there is also less time for drops
-    this.fall.geometry.setDrawRange(0, 6 * Math.round(DROPS * (0.25 + 0.75 * w.rain) * (n > 6 ? 1 : 0.72)))
+    // where there is only time for a few dots there is also less time for drops
+    this.fall.geometry.setDrawRange(0, 6 * Math.round(DROPS * (0.25 + 0.75 * w.rain) * (few ? 0.72 : 1)))
     // spray: behind whoever is close, in front of the camera
     const near = []
     if (w.wet > 0.05)

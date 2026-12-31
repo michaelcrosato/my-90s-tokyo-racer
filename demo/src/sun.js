@@ -39,9 +39,10 @@ export class Shadows {
       v.at = null // (it is empty now)
     }
   }
-  // Something that stands in the light. `like`: the thing in the picture it belongs to, and is drawn or not drawn with.
-  add(geometry, material, like = null) {
-    const m = new THREE.Mesh(geometry, material)
+  // Something that stands in the light. `like`: the thing in the picture it belongs to, and is drawn or not drawn with. near: it is too small for the wide
+  // picture, where a dot is a third of a metre.
+  add(geometry, material, like = null, near = false) {
+    const m = Object.assign(new THREE.Mesh(geometry, material), { near })
     m.matrixAutoUpdate = false
     if (like) {
       m.frustumCulled = like.frustumCulled
@@ -84,7 +85,6 @@ export class Shadows {
     const z = sun.y > 0.02 ? sun : V([sun.x, 0.02, sun.z]).normalize(),
       x = new THREE.Vector3(0, 1, 0).cross(z).normalize(),
       y = z.clone().cross(x)
-    let synced = false
     for (const [i, v] of this.views.entries()) {
       const texel = v.wide / v.size,
         want = V(p).addScaledVector(V(f), v.ahead),
@@ -99,12 +99,10 @@ export class Shadows {
       v.c.matrixWorld.makeBasis(x, y, z).setPosition(e)
       v.c.matrixWorldInverse.copy(v.c.matrixWorld).invert()
       v.c.matrix.copy(v.c.matrixWorld)
-      if (!synced)
-        for (const [m, like] of this.twins) {
-          m.visible = like.visible
-          m.count = like.count
-        }
-      synced = true
+      for (const [m, like] of this.twins) {
+        m.visible = like.visible && !(i && m.near)
+        m.count = like.count
+      }
       // from a place in the world to a place in the picture, and how far that is from the sun
       const k = 1 / v.wide
       ;[u.sunNear, u.sunFar][i].value.set(

@@ -114,8 +114,20 @@ export async function start(canvas, opt = {}) {
     persons = both(someone, 0.04),
     folk = stretches(add(someone, sh.folk, { frustumCulled: false, count: FOLK, visible: false }), 2),
     [walkers, passers] = passer(),
-    mob = stretches(add(walkers, sh.mob, { frustumCulled: false, count: 2, visible: false }), 2)
-  let learn = 3
+    mob = stretches(add(walkers, sh.mob, { frustumCulled: false, count: 2, visible: false }), 4)
+  // The graphics card learns a shader when it is used for the first time, and for a large one that takes it a moment, on a tablet a good part of a second. In
+  // the garage most of them aren't needed yet. So the first picture comes without them, and then it gets one lesson after the other while the car stands
+  // there: what isn't about is drawn once, far below the road or too small to be seen. Anywhere else all of them come at once, before they are needed.
+  const lessons = ['cars', 'papers', 'shade', 'folk', 'mob', 'rain', 'wet'],
+    today = new Set() // what is learnt with this picture
+  let age = 0 // pictures since the start
+  const teach = (home) => {
+    if (home && !age) rec.learn = false
+    if (!lessons.length || (home && (age < 20 || age % 12))) return
+    for (const l of home ? [lessons.shift()] : lessons.splice(0)) today.add(l)
+    if (today.has('rain')) rain.learn = 1
+    if (today.has('wet')) rec.learn = true
+  }
   // everything that stands still, in one heap: the pieces, the mountains by how far away they are, and all of those in one for whoever looks over from the city
   // (Everything in one version comes before anything in the next one, so that neighbours lie side by side.)
   const heap = new Heap(
@@ -140,7 +152,10 @@ export async function start(canvas, opt = {}) {
   slats.meshes(sh.casting.world, 'cast').forEach((m, i) => shadows.twin(m, shutter[i]))
   build.coupe()
   for (const name in far) shadows.add(far[name].geometry, sh.casting.cars(SLOTS[name + 'Far'][0]), far[name])
-  const shade = [stretches(shadows.add(someone, sh.casting.folk, folk), 1), stretches(shadows.add(walkers, sh.casting.mob, mob), 1)]
+  const shade = [
+    stretches(shadows.add(someone, sh.casting.folk, folk, true), 1),
+    stretches(shadows.add(walkers, sh.casting.mob, mob, true), 1),
+  ]
   const own = shadows.add(coupe(false), sh.casting.own)
   own.frustumCulled = false
   // h metres up
@@ -258,7 +273,7 @@ export async function start(canvas, opt = {}) {
     seen = 0
   const light = (dt) => {
     const at = sim.net.road(sim.me.s) === net.garage ? sim.weather.door : -1
-    if (sky.turn(sim.clock, sim.weather.lid) || at !== door || learn > 0) shadows.light(sky, (door = at))
+    if (sky.turn(sim.clock, sim.weather.lid) || at !== door || !age) shadows.light(sky, (door = at))
     // Eyes get used to the light, quickly when it gets brighter and slowly when it gets darker. In a tunnel there is only what the lamps give.
     // (whoever reads something in the shade of the car looks at that, and not at the sky)
     const out = 0.7 * sky.bright * Math.abs(door) * (1 - 0.8 * sim.page),
@@ -284,39 +299,45 @@ export async function start(canvas, opt = {}) {
     list.forEach(([, i], n) => dyn.set(spare.subarray(i * 32, i * 32 + 32), from + n * 32))
     for (let i = list.length; i < FOLK; i++) dyn[from + i * 32 + 1] = -900
     const near = list.filter(([far]) => far < sharp / 80).length,
-      // (at the very start they are drawn as well, far below the road, so that the graphics card knows them before you arrive)
-      least = learn > 0 ? 1 : 0
+      least = today.has('folk') ? 1 : 0
     draw(folk, [
       [persons[0], Math.max(least, near)],
       [persons[1], Math.max(least, list.length - near)],
     ])
     draw(shade[0], [[persons[1], Math.max(least, list.length)]])
   }
-  // The many: first those one sees well, then those one sees from further away, and last whoever isn't in the picture, because of their shadows.
-  const kind = new Uint8Array(CROWD)
+  // The many: first those one sees well, then those one sees from further away, then whoever isn't in the picture but may still throw a shadow into it (so
+  // far the fine one of the shadow maps reaches), and at the end those too far away for a shadow.
+  const kind = new Uint8Array(CROWD),
+    REACH = 80,
+    NOBODY_SEES = [passers[1][0], 3] // (a single triangle each, behind the camera: only so that the ones after them keep their numbers)
   sorted[1] = sorted[17] = -900
   const sift = (m) => {
     const n = sim.city.here ? sim.city.crowd.n : 0,
       [tx, ty] = rec.view(sim.fov).map((t) => t * 1.1 + 0.05), // (the exposures don't all look the same way)
-      count = [0, 0, 0]
+      count = [0, 0, 0, 0, 0]
     for (let i = 0; i < n; i++) {
       const x = many[i * 16] - m[12],
         y = many[i * 16 + 1] + 0.95 - m[13],
         z = many[i * 16 + 2] - m[14],
         w = -(x * m[8] + y * m[9] + z * m[10]),
         seen =
-          w > -1.2 && Math.abs(x * m[0] + y * m[1] + z * m[2]) < tx * w + 1.3 && Math.abs(x * m[4] + y * m[5] + z * m[6]) < ty * w + 1.3
-      count[(kind[i] = !seen ? 2 : w < sharp / 46 ? 0 : 1)]++
+          w > -1.2 && Math.abs(x * m[0] + y * m[1] + z * m[2]) < tx * w + 1.3 && Math.abs(x * m[4] + y * m[5] + z * m[6]) < ty * w + 1.3,
+        close = x * x + z * z < REACH * REACH
+      count[(kind[i] = seen ? (w < sharp / 46 ? 0 : close ? 1 : 3) : close ? 2 : 4)]++
     }
-    const to = [0, count[0], count[0] + count[1]]
+    const [a, b, c, d] = count,
+      to = [0, a, a + b, a + b + c, a + b + c + d]
     for (let i = 0; i < n; i++) sorted.set(many.subarray(i * 16, i * 16 + 16), to[kind[i]]++ * 16)
     if (!n) sorted[1] = sorted[17] = -900
-    const least = learn > 0 ? 1 : 0
+    const least = today.has('mob') ? 1 : 0
     draw(mob, [
-      [passers[0], Math.max(least, count[0])],
-      [passers[1], Math.max(least, count[1])],
+      [passers[0], Math.max(least, a)],
+      [passers[1], Math.max(least, b)],
+      [NOBODY_SEES, c],
+      [passers[1], d],
     ])
-    draw(shade[1], [[passers[1], Math.max(least, n)]])
+    draw(shade[1], [[passers[1], Math.max(least, a + b + c)]])
     mobTex.needsUpdate = true
   }
   // one step of the night. `go` is what happens in it: driving, unless somebody says otherwise.
@@ -326,15 +347,15 @@ export async function start(canvas, opt = {}) {
       order()
       const home = sim.net.road(sim.me.s) === net.garage
       for (const m of shutter) m.visible = home
+      teach(home)
       if (home) flicker(sim.t)
       can.step(dt)
       charm.step(dt)
       panel.step(dt, sh.u.glow.array)
       const said = papers.step(dt)
       if (said) sim.events.push(said)
-      // whatever somebody has taken isn't on the dashboard any more. (At the very start the sheet is drawn too small to be seen, so that
-      // the graphics card knows it before somebody takes one.)
-      sheet.visible = !papers.gone || learn > 0
+      // whatever somebody has taken isn't on the dashboard any more
+      sheet.visible = !papers.gone || today.has('papers')
       for (const m of tape) m.visible = papers.tape.seen
       for (const [name, m] of closed) m.visible = papers.gone || papers.kind !== name
       // the tape is in the driver's hand until it is in its slot again, whatever else goes on
@@ -352,7 +373,7 @@ export async function start(canvas, opt = {}) {
       sharp = (rec.w / (2 * rec.view(sim.fov)[0])) * (rec.part < 1 ? 0.8 : 1)
       for (const name in build) {
         const [first, count] = SLOTS[name]
-        let near = home && learn < -30 && learn % 30 === 0
+        let near = home && !lessons.length && age % 30 === 0
         for (let slot = first; slot < first + count; slot++) if (dyn[(slot * 8 + 7) * 4] !== NOBODY) near = true
         if (!near) continue
         build[name]()
@@ -380,25 +401,26 @@ export async function start(canvas, opt = {}) {
         [tiny, sim.tiny],
       ])
         for (const name in meshes) {
-          meshes[name].visible = some[name] > 0 || learn > 0
+          meshes[name].visible = some[name] > 0 || today.has('cars')
           meshes[name].count = Math.max(2, some[name])
         }
-      folk.visible = sim.yard.here || learn > 0
+      folk.visible = sim.yard.here || today.has('folk')
       if (folk.visible) line_up()
-      mob.visible = sim.city.here || learn > 0
+      mob.visible = sim.city.here || today.has('mob')
       if (sim.city.here) sim.city.many(many, eye, sim.tall)
-      learn--
+      age++
       dynTex.needsUpdate = true
       stamp()
     },
     shoot = (dt, open) => {
-      rain.step(sim, open || (rec.device === 'film' ? 1 / 48 : 1 / 60), rec.n)
+      rain.step(sim, open || (rec.device === 'film' ? 1 / 48 : 1 / 60), rec.n, rec.part < 1)
       const { car, cam } = sim.pose(0)
       if (mob.visible) sift(cam.elements)
       sh.u.carM.array[0].copy(car)
       own.visible = sim.view === 'inside'
-      shadows.draw(cam.elements.slice(12, 15), [-cam.elements[8], -cam.elements[9], -cam.elements[10]], learn > 0)
+      shadows.draw(cam.elements.slice(12, 15), [-cam.elements[8], -cam.elements[9], -cam.elements[10]], today.has('shade'))
       rec.shoot(sim, dt, open)
+      today.clear()
     },
     show = () => rec.show(canvas.width, canvas.height)
   // what is close to the camera is drawn first, then what is solid, then what has holes in it, and the sky last
