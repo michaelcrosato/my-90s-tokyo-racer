@@ -527,6 +527,9 @@ export class Recorder {
       e[11] = -1
       e[14] = (-far * near) / (far - near)
       c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
+      // what the shaders need of it (shade.js): the place, and what becomes of a step from there
+      sh.u.at.array[i].setFromMatrixPosition(c.matrixWorld)
+      sh.u.see.array[i].multiplyMatrices(c.projectionMatrix, M.copy(c.matrixWorldInverse).setPosition(0, 0, 0))
     }
     sh.u.road.value.w = (2 * tanX) / W
     const c0 = cam.cameras[0]
@@ -540,6 +543,7 @@ export class Recorder {
     cam.matrixWorld.copy(c0.matrixWorld)
     cam.matrixWorldInverse.copy(c0.matrixWorldInverse)
     cam.projectionMatrix.copy(c0.projectionMatrix)
+    sh.board.fill()
     this.r.setRenderTarget(this.atlas)
     this.r.render(this.scene, cam)
     this.t++

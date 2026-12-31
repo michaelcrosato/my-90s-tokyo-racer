@@ -15,6 +15,7 @@ export class Shadows {
   constructor(renderer, sh) {
     this.r = renderer
     this.u = sh.u
+    this.board = sh.board
     this.scene = new THREE.Scene()
     this.twins = [] // what casts one, and the thing it goes by
     this.n = 0
@@ -103,6 +104,7 @@ export class Shadows {
         -z.x, -z.y, -z.z, SUN_FAR / 2 + c.dot(z),
         0, 0, 0, 1,
       ) // prettier-ignore
+      this.board.fill()
       r.setRenderTarget(v.t)
       r.render(scene, v.c)
     }

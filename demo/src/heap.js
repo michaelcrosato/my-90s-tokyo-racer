@@ -23,7 +23,8 @@ const pack = (x) => Math.round(Math.min(1, Math.max(0, x)) * 1023),
 export class Heap {
   // list: [a Geo, and what else there is to say about it]. holes: the materials one can see through somewhere. They get a shader of their own: a graphics card
   // for a phone finds out what is hidden before it paints anything, but only where nothing can turn out to have a hole in it. bare: those that throw no shadow.
-  constructor(list, holes, bare) {
+  // own: those that have a number of their own, to throw dice with. The shader rounds it to a 1024th, so it has to be one.
+  constructor(list, { holes, bare, own }) {
     let corners = 0,
       n = 0
     for (const [g] of list) {
@@ -50,7 +51,7 @@ export class Heap {
         F[o + 5] = u[k * 2 + 1]
         F[o + 6] = d[k * 4 + 1]
         A[o + 7] = pack(c[k * 3]) | (pack(c[k * 3 + 1]) << 10) | (pack(c[k * 3 + 2]) << 20) | (zone << 30)
-        F[o + 8] = d[k * 4 + 2]
+        F[o + 8] = own.has(d[k * 4]) ? Math.round(d[k * 4 + 2] * 1024) / 1024 : d[k * 4 + 2]
         F[o + 9] = d[k * 4 + 3]
         box.expandByPoint(q.set(F[o], F[o + 1], F[o + 2]))
       }

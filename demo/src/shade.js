@@ -5,11 +5,8 @@ import {
   texture,
   sampler,
   uniform,
-  uniformArray,
-  renderGroup,
   attribute,
   varying,
-  cameraPosition,
   cameraIndex,
   cameraViewMatrix,
   cameraProjectionMatrix,
@@ -28,6 +25,7 @@ import { BEND, LIMB, STUFF, SLOPES, LIMBS } from './limbs.js'
 import { uvOf } from './atlas.js'
 import { WIDE as SKY_W, HIGH as SKY_H } from './sky.js'
 import { SUN_FAR } from './sun.js'
+import { Board, vec } from './board.js'
 
 // ---------------------------------------------------------------- light, in real units
 // Lamps are in candela, surfaces in candela per square metre. The camera decides later what is "white".
@@ -177,7 +175,7 @@ const WORLD = /* wgsl */ `
     case 6: { emi = tint * dat.z * (0.35 + 0.65 * smoothstep(0.0, 0.35, V.y * -1.0 + 0.12)) * max(sun.w, step(0.3, tun)); alb = vec3f(0.02); skin = vec3f(0.42, 0.43, 0.42); break; }
     case 7: { alb = vec3f(0.13); rough = 0.42; ret = 0.02; lift = 1.9; break; }
     case 8: { // buildings: some floors still at work, corridor lamps on the flats
-      let seed = dat.z; let st = i32(dat.w + 0.5); let cw = select(2.7, 3.4, st == 1); let ch = select(3.5, 2.9, st == 1); let c = vec2f(floor(uv.x / cw), floor(uv.y / ch)); let f = vec2f(fract(uv.x / cw), fract(uv.y / ch));
+      let seed = number; let st = i32(dat.w + 0.5); let cw = select(2.7, 3.4, st == 1); let ch = select(3.5, 2.9, st == 1); let c = vec2f(floor(uv.x / cw), floor(uv.y / ch)); let f = vec2f(fract(uv.x / cw), fract(uv.y / ch));
       alb = tint * 0.16; rough = 0.7; let r1 = h21(c + seed * 17.3); let rf = h11(c.y * 1.7 + seed * 91.7); let warm = h21(c.yx + seed * 5.1);
       // by day one sees what they are made of: tiles, plaster, concrete, and what thirty years of rain have run down it
       let own = tint * mix(vec3f(0.44, 0.43, 0.41), mix(vec3f(0.40, 0.31, 0.24), vec3f(0.30, 0.33, 0.36), h11(seed * 31.0 + 1.0)), step(0.62, h11(seed * 77.0 + 4.0))) * (0.72 + 0.5 * h11(seed * 13.0));
@@ -222,14 +220,14 @@ const WORLD = /* wgsl */ `
       let e = 0.01 + dist * road.w; let f = select(fract((uv.y + abs(uv.x) * 0.55) * 1.9), fract(uv.y * 2.3), dat.z > 0.5); let y = smoothstep(0.0, e * 2.0, f) * (1.0 - smoothstep(0.5, 0.5 + e * 2.0, f));
       alb = mix(vec3f(0.02), vec3f(0.62, 0.40, 0.03), y); rough = 0.5; ret = 0.05; sheet = 22.0 * y; break; }
     case 19: { // the works. dat.w: 0 a frame full of pipes, 1 a still, 2 a tank. A lamp on every landing
-      let kind = i32(dat.w + 0.5); let cs = select(select(vec2f(3.1, 3.4), vec2f(2.9, 5.2), kind == 1), vec2f(6.0, 4.6), kind == 2); var q = uv / cs; if (kind == 2) { q.y -= q.x * 0.16; } let id = floor(q); let f = (fract(q) - 0.5) * cs; let r1 = h21(id + dat.z * 91.0); let px = dist * road.w;
+      let kind = i32(dat.w + 0.5); let cs = select(select(vec2f(3.1, 3.4), vec2f(2.9, 5.2), kind == 1), vec2f(6.0, 4.6), kind == 2); var q = uv / cs; if (kind == 2) { q.y -= q.x * 0.16; } let id = floor(q); let f = (fract(q) - 0.5) * cs; let r1 = h21(id + number * 91.0); let px = dist * road.w;
       let d = length(f - vec2f((r1 - 0.5) * cs.x * 0.5, cs.y * 0.24)); let on = step(select(0.34, 0.46, kind == 2), r1); let col = select(vec3f(1.0, 0.66, 0.30), vec3f(0.86, 1.0, 0.92), fract(r1 * 7.0) > 0.62);
       let pipe = select(0.5 + 0.5 * sin(uv.x * 9.0 + 2.0 * sin(uv.y * 0.9)), 0.75, kind > 0); let deck = 1.0 - 0.55 * ln(f.y, -cs.y * 0.42, 0.10, 0.05 + px);
-      emi = col * on * (2300.0 * cover(d, 0.11, max(px, 0.05)) + 9.0 * pipe * deck / (1.0 + d * d * 2.2)) + vec3f(0.42, 0.33, 0.22) * pipe * deck * (0.35 + 0.65 * h11(id.y + dat.z * 31.0)); alb = vec3f(0.03); skin = mix(vec3f(0.42, 0.42, 0.40), vec3f(0.30, 0.22, 0.16), 0.6 * h11(id.y * 3.0 + dat.z * 7.0)) * (0.35 + 0.65 * pipe) * deck; break; }
+      emi = col * on * (2300.0 * cover(d, 0.11, max(px, 0.05)) + 9.0 * pipe * deck / (1.0 + d * d * 2.2)) + vec3f(0.42, 0.33, 0.22) * pipe * deck * (0.35 + 0.65 * h11(id.y + number * 31.0)); alb = vec3f(0.03); skin = mix(vec3f(0.42, 0.42, 0.40), vec3f(0.30, 0.22, 0.16), 0.6 * h11(id.y * 3.0 + number * 7.0)) * (0.35 + 0.65 * pipe) * deck; break; }
     case 20: { // boxes from all over the world, stacked, in the light of the masts
-      let c = vec2f(floor(uv.x / 12.2), floor(uv.y / 2.6)); let f = vec2f(fract(uv.x / 12.2) * 12.2, fract(uv.y / 2.6) * 2.6); let e = 0.03 + dist * road.w; let r1 = h21(c + dat.z * 13.7); let px = dist * road.w;
+      let c = vec2f(floor(uv.x / 12.2), floor(uv.y / 2.6)); let f = vec2f(fract(uv.x / 12.2) * 12.2, fract(uv.y / 2.6) * 2.6); let e = 0.03 + dist * road.w; let r1 = h21(c + number * 13.7); let px = dist * road.w;
       var a = vec3f(0.34, 0.085, 0.045); if (r1 > 0.24) { a = vec3f(0.05, 0.13, 0.24); } if (r1 > 0.42) { a = vec3f(0.34, 0.33, 0.30); } if (r1 > 0.62) { a = vec3f(0.36, 0.17, 0.03); } if (r1 > 0.78) { a = vec3f(0.045, 0.16, 0.10); } if (r1 > 0.90) { a = vec3f(0.10, 0.10, 0.11); }
-      let rib = 1.0 - 0.3 * clamp(1.0 - px * 8.0, 0.0, 1.0) * (0.5 + 0.5 * sin(uv.x * 22.0)); let gap = smoothstep(0.02, 0.02 + e, min(f.x, 12.2 - f.x)) * smoothstep(0.02, 0.02 + e, min(f.y, 2.6 - f.y)); let n1 = textureSampleLevel(noi, noiS, uv * 0.03 + dat.z, 0.0);
+      let rib = 1.0 - 0.3 * clamp(1.0 - px * 8.0, 0.0, 1.0) * (0.5 + 0.5 * sin(uv.x * 22.0)); let gap = smoothstep(0.02, 0.02 + e, min(f.x, 12.2 - f.x)) * smoothstep(0.02, 0.02 + e, min(f.y, 2.6 - f.y)); let n1 = textureSampleLevel(noi, noiS, uv * 0.03 + number, 0.0);
       emi = a * rib * gap * vec3f(1.0, 0.76, 0.48) * (2.0 + 9.0 * n1.x * n1.x) * (0.45 + 0.55 * abs(N.x) + 0.25 * abs(N.z)); alb = vec3f(0.02); skin = a * rib * gap * (0.9 + 0.7 * n1.x); break; }
     case 21: { let b = step(0.5, fract(uv.y / 26.0)); skin = mix(vec3f(0.60, 0.58, 0.54), vec3f(0.52, 0.07, 0.035), b); emi = mix(vec3f(0.62, 0.58, 0.52), vec3f(0.60, 0.07, 0.035), b) * (0.30 + 1.6 * exp(-uv.y / 26.0)) * (0.4 + 0.6 * abs(N.x)); alb = vec3f(0.02); break; }
     case 22: { // the flare
@@ -295,11 +293,11 @@ const WORLD = /* wgsl */ `
       let q = select(vec2f(uv.y, uv.x), uv, dat.w > 0.5); let c = q.x / 0.62; let id = floor(c); let f = (fract(c) - 0.5) * 2.0; let row = floor(q.y / 0.212); let v = fract(q.y / 0.212) - 0.5; let e = dist * road.w * 5.0; let near = clamp(1.3 - e * 2.0, 0.0, 1.0);
       let kind = i32(fract(id * 0.125) * 8.0); var ink = vec3f(0.024, 0.023, 0.022); if (kind < 4 && row > 0.5 && row < 3.5) { ink = select(vec3f(0.40, 0.030, 0.022), vec3f(0.52, 0.51, 0.48), kind < 2); }
       alb = ink * (1.0 - near * 0.75 * smoothstep(0.30, 0.5, abs(v))) * sqrt(max(0.06, 1.0 - near * f * f)); if (dat.z > 0.5) { let r = length(vec2f(f, (fract(uv.x / 0.62) - 0.5) * 2.0)); alb = ink * 0.8 * smoothstep(0.42, 0.55, r) * (1.0 - smoothstep(0.92, 1.0, r)); } rough = 0.8; ret = 0.006; break; }
-    case 66: { // cedars, black against what light there is. uv: metres across and up; dat.z: a number of its own, dat.w: how high
-      let px = max(dist * road.w, 0.01); let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.11, 0.045) + dat.z * 7.0, log2(max(px * 28.0, 1.0))); let n2 = textureSampleLevel(noi, noiS, uv * vec2f(0.021, 0.0) + dat.z * 3.0, 0.0); let cell = uv.x / 4.1 + dat.z + 0.5 * (n2.y - 0.5); let id = floor(cell); let f = abs(fract(cell) - 0.5) * 2.0; let top = dat.w * (0.55 + 0.42 * h11(id * 3.7 + dat.z * 41.0));
+    case 66: { // cedars, black against what light there is. uv: metres across and up; number: a number of its own, dat.w: how high
+      let px = max(dist * road.w, 0.01); let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.11, 0.045) + number * 7.0, log2(max(px * 28.0, 1.0))); let n2 = textureSampleLevel(noi, noiS, uv * vec2f(0.021, 0.0) + number * 3.0, 0.0); let cell = uv.x / 4.1 + number + 0.5 * (n2.y - 0.5); let id = floor(cell); let f = abs(fract(cell) - 0.5) * 2.0; let top = dat.w * (0.55 + 0.42 * h11(id * 3.7 + number * 41.0));
       let up = uv.y / top; let half = (1.30 * (1.0 - pow(max(up, 0.0), 1.35)) + 0.75 * (n1.x - 0.5) * (1.1 - up)) * step(up, 1.0); let edge = min(1.0, min(uv.x, 0.0) + 1.0); let k = clamp((half - f) * 4.0 + 0.5 + 1.1 * (n1.y - 0.5), 0.0, 1.0) * edge * (0.86 + 0.14 * step(up, 0.7)); if (pick > k) { discard; return vec4f(0.0); }
       alb = vec3f(0.026, 0.036, 0.018) * (0.45 + 0.9 * n1.z); if (beam.w > 0.0) { // by day one sees the storeys of its branches: light on top, dark below and towards the trunk
-          let g = fract(cell) * 2.0 - 1.0; let own0 = h11(id * 5.1 + dat.z * 23.0); let n3 = textureSampleLevel(noi, noiS, uv * vec2f(0.31, 0.16) + dat.z * 11.0, log2(max(px * 80.0, 1.0))); let lay = fract(uv.y * 0.95 + 1.5 * f + 1.9 * n1.x + 0.9 * n3.y + dat.z * 5.0 + own0 * 3.0); let own = h11(id * 2.3 + dat.z * 17.0); skin = mix(vec3f(0.026, 0.040, 0.016), vec3f(0.052, 0.062, 0.024), own) * (0.38 + 0.95 * lay * (0.5 + 0.7 * n3.x)) * (0.62 + 0.55 * f) * (0.70 + 0.45 * up);
+          let g = fract(cell) * 2.0 - 1.0; let own0 = h11(id * 5.1 + number * 23.0); let n3 = textureSampleLevel(noi, noiS, uv * vec2f(0.31, 0.16) + number * 11.0, log2(max(px * 80.0, 1.0))); let lay = fract(uv.y * 0.95 + 1.5 * f + 1.9 * n1.x + 0.9 * n3.y + number * 5.0 + own0 * 3.0); let own = h11(id * 2.3 + number * 17.0); skin = mix(vec3f(0.026, 0.040, 0.016), vec3f(0.052, 0.062, 0.024), own) * (0.38 + 0.95 * lay * (0.5 + 0.7 * n3.x)) * (0.62 + 0.55 * f) * (0.70 + 0.45 * up);
           let T = normalize(cross(vec3f(0.0, 1.0, 0.0), Nin)); N = normalize(T * g * 0.9 + vec3f(0.0, 0.40 + 0.35 * (lay - 0.5), 0.0) + normalize(vec3f(V.x, 0.0, V.z)) * 0.55); leaf = 0.35; } else { N = normalize(N + vec3f(n1.x - 0.5, 0.55, n1.y - 0.5)); }
       rough = 0.95; f0 = 0.02; ret = 0.004; lift = 1.9; break; }
     case 67: { // a fence of wire
@@ -319,8 +317,8 @@ const WORLD = /* wgsl */ `
       let steep = smoothstep(0.52, 0.74, 1.0 - N.y + 0.16 * (n1.y - 0.5)); if (steep > 0.0) { let lay = textureSampleLevel(noi, noiS, vec2f((p.x + p.y) * 0.05, P.y * 0.42), lodD * 0.5); alb = mix(alb, vec3f(0.128, 0.114, 0.095) * (0.45 + 0.9 * lay.x) * (0.75 + 0.5 * n1.x), steep); }
       let sand = (1.0 - smoothstep(-2.4, -0.7, P.y + 1.2 * (n1.x - 0.5))) * smoothstep(-525.0, -565.0, p.y) * step(p.x, -1400.0) * (1.0 - steep); if (sand > 0.0) { let wet = 1.0 - smoothstep(-4.9, -4.1, P.y + 0.5 * (n4.x - 0.5)); alb = mix(alb, vec3f(0.225, 0.186, 0.132) * (0.80 + 0.3 * n1.x) * mix(1.0, 0.85 + 0.3 * n3.x, fine) * (1.0 - 0.55 * wet), sand); rough = mix(0.95, 0.30, sand * wet); }
       rough = max(rough, 0.3); if (sand <= 0.0) { rough = 0.95; } f0 = 0.02; ret = 0.010; lift = 1.35; if (wx.x > 0.002) { let w = wx.x * damp(s, cellT); alb *= 1.0 - 0.32 * w; rough = min(rough, 1.0 - 0.35 * w); } break; }
-    case 81: { // Something that grows, by itself. uv: from -1 to 1 across, and from its foot to its top; dat.z: a number of its own; dat.w: 0 a round tree, 1 a pine, 2 a bush, 3 a strip of tall grass
-      let kind = i32(dat.w + 0.5); let sd = dat.z * 37.0; let px = max(dist * road.w, 0.004); let lod = clamp(log2(px * 40.0), 0.0, 5.0); var k = 0.0; var c = tint; N = normalize(N * 0.45 + vec3f(0.0, 0.8, 0.0));
+    case 81: { // Something that grows, by itself. uv: from -1 to 1 across, and from its foot to its top; number: a number of its own; dat.w: 0 a round tree, 1 a pine, 2 a bush, 3 a strip of tall grass
+      let kind = i32(dat.w + 0.5); let sd = number * 37.0; let px = max(dist * road.w, 0.004); let lod = clamp(log2(px * 40.0), 0.0, 5.0); var k = 0.0; var c = tint; N = normalize(N * 0.45 + vec3f(0.0, 0.8, 0.0));
       if (kind == 4) { // a hedge that somebody cuts. uv: up, and along
         let n1 = textureSampleLevel(noi, noiS, vec2f(uv.y * 0.9, uv.x * 1.1), lod * 0.6); let n2 = textureSampleLevel(noi, noiS, vec2f(uv.y * 0.21, 0.3), 0.0); k = step(uv.x + 0.22 * (n1.x - 0.5), 0.62 + 0.22 * n2.y); c = tint * (0.45 + 1.1 * n1.y) * (0.6 + 0.6 * uv.x); leaf = 0.5; }
       else if (kind == 3) { let q = uv.x * 5.2; let id = floor(q); let f = fract(q) - 0.5; let r1 = h11(id * 1.7 + sd); let top = 0.55 + 0.45 * r1; let bend = 0.75 * (r1 - 0.35) * uv.y * uv.y + 0.05 * sin(time * 1.6 + id) * uv.y; let plume = smoothstep(top - 0.30, top - 0.20, uv.y) * smoothstep(top, top - 0.08, uv.y); let n1 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.9, uv.y * 0.35 + sd), lod);
@@ -349,13 +347,13 @@ const WORLD = /* wgsl */ `
     case 83: { // where the sea ends: lines of foam that come in, run up the sand and sink into it. uv: metres along the shore, and out to sea
       let n1 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.019, time * 0.011), 0.0); let n2 = textureSampleLevel(noi, noiS, vec2f(uv.x, uv.y) * 0.21 + time * vec2f(0.006, 0.02), lodD * 0.7); let out = uv.y + 5.0 * (n1.x - 0.5); let t = out / 13.0 + time * 0.115 + 0.35 * n1.y; let f = fract(t); let far = smoothstep(34.0, 10.0, out) * smoothstep(-4.0, 1.5, out);
       let crest = smoothstep(0.0, 0.10, f) * smoothstep(0.62, 0.16, f); let foam = far * max(crest * smoothstep(0.34, 0.56, n2.x + 0.32 * crest), 0.55 * smoothstep(0.62, 0.70, n2.y) * smoothstep(20.0, 4.0, out)); if (pick > foam) { discard; return vec4f(0.0); } alb = vec3f(0.55, 0.57, 0.56); skin = vec3f(0.74, 0.76, 0.76); rough = 0.9; ret = 0.0; leaf = 0.7; break; }
-    case 84: { // Houses in the country. uv: metres. dat.z: a number of its own; dat.w: 0 a wall with its windows, 1 a tiled roof, 2 a shed of corrugated iron, 3 only plaster
-      let kind = i32(dat.w + 0.5); let n1 = textureSampleLevel(noi, noiS, uv * 0.17 + dat.z * 9.0, lodD * 0.7); let n2 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.6, uv.y * 0.07) + dat.z, 0.0); let e = 0.012 + dist * road.w; let near = clamp(1.5 - e * 9.0, 0.0, 1.0);
-      if (kind == 1) { let q = uv / vec2f(0.27, 0.30); let f = fract(q) - 0.5; let r1 = h21(floor(q) + dat.z * 7.0); alb = tint * (0.80 + 0.35 * r1 * near) * (0.75 + 0.4 * n1.x) * mix(1.0, 0.62 + 0.5 * cos(f.x * 5.5), near) * (1.0 - 0.45 * near * smoothstep(0.30, 0.5, f.y)); rough = 0.5; f0 = 0.05; ret = 0.004; lift = 1.4; break; }
+    case 84: { // Houses in the country. uv: metres. number: a number of its own; dat.w: 0 a wall with its windows, 1 a tiled roof, 2 a shed of corrugated iron, 3 only plaster
+      let kind = i32(dat.w + 0.5); let n1 = textureSampleLevel(noi, noiS, uv * 0.17 + number * 9.0, lodD * 0.7); let n2 = textureSampleLevel(noi, noiS, vec2f(uv.x * 0.6, uv.y * 0.07) + number, 0.0); let e = 0.012 + dist * road.w; let near = clamp(1.5 - e * 9.0, 0.0, 1.0);
+      if (kind == 1) { let q = uv / vec2f(0.27, 0.30); let f = fract(q) - 0.5; let r1 = h21(floor(q) + number * 7.0); alb = tint * (0.80 + 0.35 * r1 * near) * (0.75 + 0.4 * n1.x) * mix(1.0, 0.62 + 0.5 * cos(f.x * 5.5), near) * (1.0 - 0.45 * near * smoothstep(0.30, 0.5, f.y)); rough = 0.5; f0 = 0.05; ret = 0.004; lift = 1.4; break; }
       if (kind == 2) { alb = tint * (0.70 + 0.35 * sin(uv.x * 42.0) * near) * (0.6 + 0.6 * n1.x) * (0.65 + 0.5 * n2.y); alb = mix(alb, vec3f(0.12, 0.055, 0.03), smoothstep(0.62, 0.78, n1.y)); rough = 0.55; lift = 1.4; break; }
       alb = tint * (0.80 + 0.25 * n1.x) * (0.78 + 0.32 * n2.y) * mix(0.72, 1.0, smoothstep(0.0, 0.9, uv.y)); rough = 0.8; ret = 0.006; lift = 1.4; if (kind == 3) { break; }
-      let board = 1.0 - smoothstep(1.02 - e, 1.02 + e, uv.y); alb = mix(alb, vec3f(0.060, 0.040, 0.026) * (0.7 + 0.6 * n2.x) * (1.0 - 0.4 * near * ln(fract(uv.x / 0.24), 0.5, 0.06, 0.05)), board * step(0.4, fract(dat.z * 5.3))); // boards up to the hips
-      let c = vec2f(floor(uv.x / 3.1), floor(uv.y / 2.75)); let f = vec2f(fract(uv.x / 3.1) * 3.1, fract(uv.y / 2.75) * 2.75); let r1 = h21(c + dat.z * 31.0); let win = step(0.55, f.x) * step(f.x, 2.45) * step(0.78, f.y) * step(f.y, 2.02) * step(0.24, r1); let bar = max(ln(f.x, 1.5, 0.045, e), max(ln(f.x, 0.55, 0.05, e), ln(f.x, 2.45, 0.05, e)));
+      let board = 1.0 - smoothstep(1.02 - e, 1.02 + e, uv.y); alb = mix(alb, vec3f(0.060, 0.040, 0.026) * (0.7 + 0.6 * n2.x) * (1.0 - 0.4 * near * ln(fract(uv.x / 0.24), 0.5, 0.06, 0.05)), board * step(0.4, fract(number * 5.3))); // boards up to the hips
+      let c = vec2f(floor(uv.x / 3.1), floor(uv.y / 2.75)); let f = vec2f(fract(uv.x / 3.1) * 3.1, fract(uv.y / 2.75) * 2.75); let r1 = h21(c + number * 31.0); let win = step(0.55, f.x) * step(f.x, 2.45) * step(0.78, f.y) * step(f.y, 2.02) * step(0.24, r1); let bar = max(ln(f.x, 1.5, 0.045, e), max(ln(f.x, 0.55, 0.05, e), ln(f.x, 2.45, 0.05, e)));
       if (win > 0.5) { let on = step(0.90 - 0.62 * eup.w, fract(r1 * 7.7)); let paper = step(0.5, fract(r1 * 13.1)); alb = mix(vec3f(0.02), vec3f(0.30, 0.29, 0.26), paper); skin = mix(vec3f(0.040, 0.046, 0.050), vec3f(0.36, 0.35, 0.31), paper); emi = mix(vec3f(1.0, 0.78, 0.48), vec3f(0.88, 1.0, 0.94), step(0.6, fract(r1 * 3.3))) * on * (10.0 + 26.0 * r1) * mix(1.0, 0.55, paper) * (1.0 - 0.35 * day); rough = 0.2; let m = max(bar, ln(f.y, 0.78, 0.04, e)); alb = mix(alb, vec3f(0.07, 0.05, 0.036), m); skin = mix(skin, vec3f(0.07, 0.05, 0.036), m); emi *= 1.0 - m; }
       break; }
     case 85: { // a slope that is held by a grid of concrete beams, with grass in the squares. uv: metres up and along
@@ -365,16 +363,16 @@ const WORLD = /* wgsl */ `
       let n1 = textureSampleLevel(noi, noiS, vec2f(uv.y * 0.31, uv.x * 0.2), lodD * 0.6); let n2 = textureSampleLevel(noi, noiS, vec2f(uv.y * 0.07, 0.3), 0.0); let rust = smoothstep(0.76, 0.92, n1.x * 0.6 + n2.y * 0.55); let hit = smoothstep(0.70, 0.76, n2.z) * smoothstep(0.35, 0.6, n1.y);
       alb = mix(vec3f(0.42, 0.42, 0.40) * (0.70 + 0.35 * n1.z), vec3f(0.115, 0.055, 0.028), rust); alb = mix(alb, vec3f(0.10), 0.6 * hit); rough = 0.5; f0 = 0.05; ret = 0.035; lift = 1.35; break; }
     // ---- in town, on the ground
-    case 87: { // The ground floor of a house. uv: metres along and up; dat.z: a number of its own; dat.w: 0 shops, each with a shutter for the night, 1 a lit hall, 2 the office of a petrol station, 3 a workshop with its doors up, 4 a shop that never closes
-      let kind = i32(dat.w + 0.5); let e = 0.012 + dist * road.w; let near = clamp(1.6 - e * 12.0, 0.0, 1.0); let n1 = textureSampleLevel(noi, noiS, uv * 0.21 + dat.z * 7.0, lodD * 0.7); rough = 0.6; ret = 0.006; lift = 1.4;
-      let wide = select(4.6, select(5.2, select(3.4, 6.4, kind == 3), kind != 1), kind != 0); let c = floor(uv.x / wide); let f = vec2f(fract(uv.x / wide) * wide, uv.y); let r1 = h11(c * 3.7 + dat.z * 91.0); let r2 = fract(r1 * 13.7); let r3 = fract(r1 * 57.3); let post = 1.0 - smoothstep(0.16, 0.16 + e, min(f.x, wide - f.x)); let lid = smoothstep(select(2.75, 4.6, kind == 3) - e, select(2.75, 4.6, kind == 3) + e, f.y);
+    case 87: { // The ground floor of a house. uv: metres along and up; number: a number of its own; dat.w: 0 shops, each with a shutter for the night, 1 a lit hall, 2 the office of a petrol station, 3 a workshop with its doors up, 4 a shop that never closes
+      let kind = i32(dat.w + 0.5); let e = 0.012 + dist * road.w; let near = clamp(1.6 - e * 12.0, 0.0, 1.0); let n1 = textureSampleLevel(noi, noiS, uv * 0.21 + number * 7.0, lodD * 0.7); rough = 0.6; ret = 0.006; lift = 1.4;
+      let wide = select(4.6, select(5.2, select(3.4, 6.4, kind == 3), kind != 1), kind != 0); let c = floor(uv.x / wide); let f = vec2f(fract(uv.x / wide) * wide, uv.y); let r1 = h11(c * 3.7 + number * 91.0); let r2 = fract(r1 * 13.7); let r3 = fract(r1 * 57.3); let post = 1.0 - smoothstep(0.16, 0.16 + e, min(f.x, wide - f.x)); let lid = smoothstep(select(2.75, 4.6, kind == 3) - e, select(2.75, 4.6, kind == 3) + e, f.y);
       alb = tint * 0.36 * (0.75 + 0.4 * n1.x); if (kind == 0 && r1 > 0.30 + 0.75 * eup.w + 0.5 * day) { // shut: ribbed steel, and somebody has written on some of it
           let rib = 0.78 + 0.22 * sin(uv.y * 46.0) * near; alb = mix(vec3f(0.24, 0.25, 0.25), vec3f(0.20, 0.23, 0.27), r2) * rib * (0.62 + 0.55 * n1.y); alb = mix(alb, mix(vec3f(0.30, 0.06, 0.05), vec3f(0.05, 0.12, 0.30), r3), 0.55 * step(0.55, r2) * smoothstep(0.62, 0.68, n1.z) * step(0.5, f.y) * step(f.y, 1.9)); rough = 0.42; f0 = 0.06; }
       else if (kind == 3) { // from outside: lamps, a floor that has seen oil, a car on a lift, tools along the wall
           let q = vec2f(f.x / wide, f.y); let floor_ = step(q.y, 0.9); let h0 = select(0.45, 1.75, r2 > 0.62); let cx = f.x - wide * 0.5; let cy = f.y - h0; let top_ = 0.62 + 0.18 * smoothstep(-2.1, -1.0, cx) - 0.10 * smoothstep(1.2, 2.1, cx) + 0.46 * smoothstep(-1.05, -0.25, cx) * (1.0 - smoothstep(0.75, 1.55, cx)); let wheel_ = 1.0 - smoothstep(0.29, 0.31, min(length(vec2f(cx + 1.3, cy - 0.12)), length(vec2f(cx - 1.25, cy - 0.12)))); let shell = step(abs(cx), 2.05 - 0.10 * smoothstep(0.3, 0.7, cy)) * step(0.16, cy) * step(cy, top_); let car = max(shell, wheel_) * step(0.25, r2); let lift_ = step(abs(abs(cx) - 2.35), 0.09) * step(f.y, 3.6) * step(0.62, r2); let tools = step(0.72, h21(floor(uv * vec2f(4.0, 5.0)))) * step(1.0, f.y) * step(f.y, 2.2) * (1.0 - min(car, 1.0)); let inside = mix(mix(vec3f(0.62, 0.66, 0.62) * (0.62 + 0.38 * smoothstep(0.9, 3.4, f.y)), vec3f(0.24, 0.24, 0.22), floor_), mix(vec3f(0.05, 0.055, 0.07) + 0.42 * vec3f(r3, 0.5 * r1, fract(r1 * 9.0) * 0.6) * (0.55 + 0.45 * smoothstep(0.2, 0.9, cy)), vec3f(0.02), max(wheel_, step(0.78, cy) * step(cy, top_ - 0.07) * step(abs(cx + 0.0), 1.15))), car); let row = exp(-sq((f.y - 4.1) * 3.0));
           emi = (inside * (1.0 - 0.6 * lift_) * (0.75 + 0.5 * n1.x) + vec3f(0.35, 0.1, 0.05) * tools * 0.6) * (13.0 + 40.0 * row) * max(sun.w, 0.35); alb = inside * 0.08; skin = inside * 0.16; }
       else { // glass, and what is behind it: shelves, a counter, people's coats
-          let bright = select(select(20.0 + 46.0 * r2, 105.0, kind == 4), 58.0, kind == 1); let s1 = floor(vec2f(uv.x * select(1.7, 3.4, kind == 4), uv.y * select(1.3, 2.6, kind == 4))); let g = h21(s1 + dat.z * 17.0); let goods = mix(vec3f(0.9, 0.86, 0.74), vec3f(0.35 + 0.65 * fract(g * 7.0), 0.35 + 0.65 * fract(g * 13.0), 0.35 + 0.65 * fract(g * 29.0)), 0.55) * (0.35 + 0.75 * g); let shelf = step(f.y, 2.05) * step(0.35, f.y); let back = mix(vec3f(0.95, 1.0, 0.94), vec3f(1.0, 0.80, 0.55), step(0.55, r3) * step(kind_f(kind), 0.5));
+          let bright = select(select(20.0 + 46.0 * r2, 105.0, kind == 4), 58.0, kind == 1); let s1 = floor(vec2f(uv.x * select(1.7, 3.4, kind == 4), uv.y * select(1.3, 2.6, kind == 4))); let g = h21(s1 + number * 17.0); let goods = mix(vec3f(0.9, 0.86, 0.74), vec3f(0.35 + 0.65 * fract(g * 7.0), 0.35 + 0.65 * fract(g * 13.0), 0.35 + 0.65 * fract(g * 29.0)), 0.55) * (0.35 + 0.75 * g); let shelf = step(f.y, 2.05) * step(0.35, f.y); let back = mix(vec3f(0.95, 1.0, 0.94), vec3f(1.0, 0.80, 0.55), step(0.55, r3) * step(kind_f(kind), 0.5));
           let frame = max(ln(f.x, wide * 0.5, 0.035, e), step(f.y, 0.30)); emi = back * mix(vec3f(0.85), goods, shelf * 0.8) * bright * (1.0 - frame) * (1.0 - 0.55 * day); alb = vec3f(0.03); skin = mix(vec3f(0.05, 0.055, 0.055) + goods * shelf * 0.10, vec3f(0.30, 0.31, 0.30), frame); rough = 0.12; coat = 0.07 * (1.0 - frame); blur = 0.006; }
       let sign = vec3f(0.10 + 0.8 * r2, 0.12 + 0.6 * r3, 0.12 + 0.8 * fract(r1 * 31.0)); let on = step(r1, 0.30 + 0.75 * eup.w); let band = lid * step(f.y, select(3.55, 5.6, kind == 3)); if (kind != 3) { emi = mix(emi, sign * mix(0.4, 60.0, max(on, step(0.5, dat.w))) * (0.8 + 0.4 * n1.x), band); alb = mix(alb, sign * 0.3, band); skin = mix(select(alb, skin, skin.x >= 0.0), sign * 0.42, band); }
       let wall = max(post, step(select(3.55, 5.6, kind == 3), f.y)); emi *= 1.0 - wall; alb = mix(alb, tint * 0.34 * (0.7 + 0.4 * n1.x), wall); skin = mix(select(alb, skin, skin.x >= 0.0), tint * 0.40 * (0.7 + 0.4 * n1.x), wall); coat *= 1.0 - wall; break; }
@@ -523,8 +521,11 @@ const CARS = /* wgsl */ `
 // Which of the world's materials have holes in them, and the switch once with those and once without. (heap.js says what that is good for.)
 const halves = WORLD.split(/\n(?=\s*case \d+:)/),
   open = halves.filter((c) => c.includes('discard'))
-export const HOLES = new Set(open.map((c) => +c.match(/case (\d+)/)[1])),
-  BARE = new Set([12, 14, 15]) // (and which throw no shadow: lamps that blink, the sky, and the water)
+export const KINDS = {
+  holes: new Set(open.map((c) => +c.match(/case (\d+)/)[1])),
+  bare: new Set([12, 14, 15]), // throw no shadow: lamps that blink, the sky, and the water
+  own: new Set([8, 19, 20, 66, 81, 84, 87]), // have a number of their own, which dice are thrown with
+}
 const FOLK = /* wgsl */ `
     case 47: { // what people wear. The light finds the folds.
       let n1 = textureSampleLevel(noi, noiS, loc.xy * vec2f(2.3, 1.7) + loc.zz * 1.9, lodD); alb = tint * (0.62 + 0.7 * n1.x); rough = 0.9; f0 = 0.03; ret = 0.003; N = normalize(N + (n1.yzw - 0.5) * 0.55); break; }
@@ -548,6 +549,7 @@ fn surface(P: vec3f, Nin: vec3f, uv: vec2f, dat: vec4f, tint: vec3f, loc: vec3f,
   let toCam = cam - P; let dist = max(length(toCam), 0.001); let V = toCam / dist;
   var N = normalize(Nin); let inward = dot(N, V) < 0.0; if (inward) { N = -N; }
     let land = cam.z < -8000.0; // out in the fields, where the circuit is
+  let number = round(dat.z * 1024.0) / 1024.0; // the number a house has of its own. It comes across a wall almost, but not quite, the same, and dice notice that
   let m = i32(dat.x + 0.5); let s = dat.y; let lodD = log2(max(dist * 0.10, 1.0));
   var alb = vec3f(0.1); var rough = 0.6; var f0 = 0.04; var emi = vec3f(0.0); var ret = 0.010; var sheet = 0.0; var ao = 1.0; var amb = bake; var cabin = false; var tun = ext.x;
   // for cars: coat is how much a polished surface mirrors when seen square on, blur how badly; sheen tints the broad highlight; seat and wheel are parts with a roof over them
@@ -641,8 +643,8 @@ ${cases}
 const castFn = wgslFn(
   /* wgsl */ `
 fn stands(z: f32, uv: vec2f, dat: vec4f, noi: texture_2d<f32>, noiS: sampler) -> vec4f {
-  let m = i32(dat.x + 0.5); var hole = false;
-  if (m == 66) { let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.11, 0.045) + dat.z * 7.0, 0.0); let cell = uv.x / 4.1 + dat.z; let f = abs(fract(cell) - 0.5) * 2.0; let up = uv.y / (dat.w * (0.55 + 0.42 * h11(floor(cell) * 3.7 + dat.z * 41.0))); hole = f > (1.30 * (1.0 - pow(max(up, 0.0), 1.35)) + 0.75 * (n1.x - 0.5) * (1.1 - up)) * step(up, 1.0); }
+  let m = i32(dat.x + 0.5); var hole = false; let number = round(dat.z * 1024.0) / 1024.0;
+  if (m == 66) { let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.11, 0.045) + number * 7.0, 0.0); let cell = uv.x / 4.1 + number; let f = abs(fract(cell) - 0.5) * 2.0; let up = uv.y / (dat.w * (0.55 + 0.42 * h11(floor(cell) * 3.7 + number * 41.0))); hole = f > (1.30 * (1.0 - pow(max(up, 0.0), 1.35)) + 0.75 * (n1.x - 0.5) * (1.1 - up)) * step(up, 1.0); }
   if (m == 81) { let n1 = textureSampleLevel(noi, noiS, uv * vec2f(0.35, 0.4) + dat.z * 37.0, 0.0); let low = select(0.62, 0.45, dat.w > 1.5); hole = dat.w > 2.5 || (length(vec2f(uv.x, (uv.y - low) / 0.45)) + 0.7 * (n1.x - 0.5) > 0.95 && abs(uv.x) > 0.05); }
   if (m == 67 || m == 16 || m == 24) { hole = (i32(floor(uv.x * 20.0)) + i32(floor(uv.y * 20.0))) % 3 != 0; }
   if (m == 31 || m == 22 || m == 12 || m == 14 || m == 15 || m == 83 || m == 88 || m == 91) { hole = true; }
@@ -743,51 +745,52 @@ fn wipe(p: vec3f, which: f32, up: f32, n: f32) -> vec3f {
   let q = vec2f(p.x * c - p.y * s, p.x * s + p.y * c) + P.xy * (1.0 - n); return vec3f(${pv(PANE.o)}) * (1.0 - n) + vec3f(q.x, 0.0, 0.0) + vec3f(${pv(PANE.v)}) * q.y + vec3f(${pv(PANE.n)}) * p.z;
 }`)
 
-export const MAXN = 16
+export const MAXN = 16,
+  SPLASH = 6 // so many cars have spray behind them (rain.js)
 export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex, noiseTex, panelTex, paperTex, limbTex }) {
-  // All of these are the same for everything in the picture, so there is one buffer of them for every kind of shader, and it is sent once a picture. (Without
-  // a group three.js keeps a copy for each single thing, and compares and sends every one of them.)
-  const all = (v, type) => uniform(v, type).setGroup(renderGroup),
-    row = (list, type) => uniformArray(list, type).setGroup(renderGroup)
-  const u = {
-    time: all(0),
-    cnt: all(new THREE.Vector4(0, 0, 0, nLamps)),
-    cr: all(new THREE.Vector3(1, 0, 0)),
-    cu: all(new THREE.Vector3(0, 1, 0)),
-    cf: all(new THREE.Vector3(0, 0, -1)),
-    gauge: all(new THREE.Vector4()),
-    wx: all(new THREE.Vector4()), // the weather: how wet the road is, how much of that is standing water, how hard it rains, and the time of the rain
-    day: all(0), // how light it is, from 0 to 1
-    wild: all(0), // how far out of town the camera is, from 0 to 1
-    // The sun: which way it is, and how much of the street lamps is on. beam: what comes straight from it, in lux, and whether there is anything
-    // of all this. Then what the sky sends down on something that lies flat (w: how awake the city is), stands and looks at the sun (w: how many
-    // clouds there are), or away from it (w: the measure that everything is written down in, see sun.js); what the ground sends up
-    // (w: how far the shutter of the garage is up, or less than nothing if you are somewhere else); and a closed sky, and how much it is that.
-    sun: all(new THREE.Vector4(0, -1, 0, 1)),
-    beam: all(new THREE.Vector4()),
-    eup: all(new THREE.Vector4()),
-    eface: all(new THREE.Vector4()),
-    eaway: all(new THREE.Vector4(0, 0, 0, 1)),
-    edown: all(new THREE.Vector4(0, 0, 0, -1)),
-    grey: all(new THREE.Vector4()),
-    sig: all(new THREE.Vector4()), // the traffic lights of the four crossings: which phase each is in, and how much of that has gone by (city.js)
-    sunNear: all(new THREE.Matrix4()),
-    sunFar: all(new THREE.Matrix4()),
-    wipe: row(new Array(MAXN).fill(0), 'float'), // how far up the wipers are, at the moment of each exposure
-    glow: row(new Array(LIGHTS).fill(0), 'float'), // the lights behind the dashboard's panel, one for each thing on it
-    camS: all(0),
-    camTun: all(0),
-    road: all(new THREE.Vector4(0, 0, 0, 0.002)), // the middle of the road beside the camera, and how much one pixel sees at a metre
-    tau: row(new Array(MAXN).fill(0), 'float'),
-    eye: row(
-      Array.from({ length: MAXN }, () => new THREE.Vector2(0.5, 1)),
-      'vec2',
-    ),
-    carM: row(
-      Array.from({ length: MAXN }, () => new THREE.Matrix4()),
-      'mat4',
-    ),
-  }
+  // the same for everything in the picture, and sent all at once (board.js)
+  const board = new Board({
+      time: 0,
+      day: 0, // how light it is, from 0 to 1
+      wild: 0, // how far out of town the camera is, from 0 to 1
+      camS: 0,
+      camTun: 0,
+      most: 1, // (for the rain)
+      cnt: vec(0, 0, 0, nLamps),
+      cr: vec(1, 0, 0),
+      cu: vec(0, 1, 0),
+      cf: vec(0, 0, -1),
+      gauge: vec(0, 0, 0, 0),
+      wx: vec(0, 0, 0, 0), // the weather: how wet the road is, how much of that is standing water, how hard it rains, and the time of the rain
+      // The sun: which way it is, and how much of the street lamps is on. beam: what comes straight from it, in lux, and whether there is anything
+      // of all this. Then what the sky sends down on something that lies flat (w: how awake the city is), stands and looks at the sun (w: how many
+      // clouds there are), or away from it (w: the measure that everything is written down in, see sun.js); what the ground sends up
+      // (w: how far the shutter of the garage is up, or less than nothing if you are somewhere else); and a closed sky, and how much it is that.
+      sun: vec(0, -1, 0, 1),
+      beam: vec(0, 0, 0, 0),
+      eup: vec(0, 0, 0, 0),
+      eface: vec(0, 0, 0, 0),
+      eaway: vec(0, 0, 0, 1),
+      edown: vec(0, 0, 0, -1),
+      grey: vec(0, 0, 0, 0),
+      sig: vec(0, 0, 0, 0), // the traffic lights of the four crossings: which phase each is in, and how much of that has gone by (city.js)
+      road: vec(0, 0, 0, 0.002), // the middle of the road beside the camera, and how much one pixel sees at a metre
+      go: vec(0, 0, 0, 0), // how fast the car goes, and which way, and how long each exposure is open (rain.js)
+      from: vec(0, 0, 0), // and where the drops are counted from
+      sunNear: new THREE.Matrix4(),
+      sunFar: new THREE.Matrix4(),
+      glow: [0, LIGHTS], // the lights behind the dashboard's panel, one for each thing on it
+      splash: [vec(0, 0), SPLASH], // whose wheels throw up water, and how much
+      // for every exposure: where the camera is, and what it makes of a direction; when it is, and which share of the glass it sees through; where your car
+      // is, and how far up the wipers are
+      at: [vec(0, 0, 0), MAXN],
+      see: [new THREE.Matrix4(), MAXN],
+      tau: [0, MAXN],
+      eye: [vec(0.5, 1), MAXN],
+      carM: [new THREE.Matrix4(), MAXN],
+      wipe: [0, MAXN],
+    }),
+    { u, n: all } = board // (u is what the rest of the game writes, all is what the shaders read)
   // the sky as a picture, and the two pictures of what the sun sees (sun.js)
   const skyMap = new THREE.DataTexture(new Uint16Array(SKY_W * SKY_H * 4), SKY_W, SKY_H, THREE.RGBAFormat, THREE.HalfFloatType)
   skyMap.minFilter = skyMap.magFilter = THREE.LinearFilter
@@ -830,7 +833,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
       tint: o.tint,
       loc: o.loc,
       ext: o.ext,
-      cam: cameraPosition,
+      cam: all.at(cameraIndex),
       lampT: T.lampT,
       cellT: T.cellT,
       dynT: T.dynT,
@@ -841,37 +844,38 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
       // the dashboard's sheet: for the cabin, and for the clock in the big wheel
       panelT: kind === 'paper' ? T.paper : /cabin|world|holes/.test(kind) ? T.panel : T.atlas,
       panelS: sampler(kind === 'paper' ? T.paper : /cabin|world|holes/.test(kind) ? T.panel : T.atlas),
-      time: u.time,
-      cnt: u.cnt,
-      cr: u.cr,
-      cu: u.cu,
-      cf: u.cf,
-      gauge: u.gauge,
+      time: all.time,
+      cnt: all.cnt,
+      cr: all.cr,
+      cu: all.cu,
+      cf: all.cf,
+      gauge: all.gauge,
       bake: o.bake || float(1),
-      road: u.road,
+      road: all.road,
       at: screenCoordinate.xy,
-      eye: u.eye.element(cameraIndex),
-      wx: u.wx,
-      day: u.day,
-      wild: u.wild,
+      eye: all.eye(cameraIndex),
+      wx: all.wx,
+      day: all.day,
+      wild: all.wild,
       skyT: T.skyT,
       skyS: sampler(T.skyT),
-      sun: u.sun,
-      beam: u.beam,
-      eup: u.eup,
-      eface: u.eface,
-      eaway: u.eaway,
-      edown: u.edown,
-      grey: u.grey,
-      sig: u.sig,
-      sunNear: u.sunNear,
-      sunFar: u.sunFar,
+      sun: all.sun,
+      beam: all.beam,
+      eup: all.eup,
+      eface: all.eface,
+      eaway: all.eaway,
+      edown: all.edown,
+      grey: all.grey,
+      sig: all.sig,
+      sunNear: all.sunNear,
+      sunFar: all.sunFar,
       nearT: T.nearT,
       farT: T.farT,
     })
   // Where a corner is in the picture. Everything here is where it is in the world, so nothing has a matrix of its own, and three.js needn't keep one for it.
   const place = (m, p) => {
-      m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1)))
+      // (the step from the camera first: out in the mountains, 9000 metres from the middle of the map, a number has no room for that and for millimetres)
+      m.vertexNode = all.see(cameraIndex).mul(vec4(p.sub(all.at(cameraIndex)), 1))
       m.setupVertex = () => null
     },
     base = () => {
@@ -910,7 +914,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     world = [pile('world'), pile('holes')]
   // the sky follows the camera
   const sky = base()
-  const skyP = aP.add(cameraPosition)
+  const skyP = aP.add(all.at(cameraIndex))
   place(sky, skyP)
   sky.depthWrite = false
   sky.fragmentNode = surf('sky', {
@@ -928,7 +932,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
       first = uniform(firstSlot, 'int') // not a constant, so that all of them share one shader
     const get = (row, col) => rowFn({ row, col, dynT: T.dynT }),
       row = get(instanceIndex.toInt().add(first), 7).x.add(0.5).toInt(),
-      tau = u.tau.element(cameraIndex),
+      tau = all.tau(cameraIndex),
       q = partFn({ p: aP, dat: aDat, row, tau, dynT: T.dynT }),
       p = carPosFn({ p: q, row, tau, dynT: T.dynT }),
       n = partDirFn({ n: aN, dat: aDat, row, tau, dynT: T.dynT })
@@ -1014,7 +1018,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     })
   }
   // the cabin of the car the camera rides in, and the papers in it
-  const M = u.carM.element(cameraIndex),
+  const M = all.carM(cameraIndex),
     cp = mulFn({ M, p: vec4(aP, 1) }),
     ours = (kind) => {
       const m = base()
@@ -1023,10 +1027,10 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
         P: varying(cp),
         N: varying(mulFn({ M, p: vec4(aN, 0) })),
         uv: varying(aUv),
-        dat: varying(vec4(aDat.x, u.camS, aDat.z, aDat.w)),
+        dat: varying(vec4(aDat.x, all.camS, aDat.z, aDat.w)),
         tint: varying(aCol),
         loc: varying(aP),
-        ext: vec4(u.camTun, varying(u.glow.element(aDat.w.clamp(0, LIGHTS - 1).toInt())), 0, 1),
+        ext: vec4(all.camTun, varying(all.glow(aDat.w.clamp(0, LIGHTS - 1))), 0, 1),
         bake: varying(attribute('zone', 'float')),
       })
       return m
@@ -1054,36 +1058,41 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     P: varying(lc),
     N: varying(mulFn({ M, p: vec4(limb(1).xyz, 0) })),
     uv: varying(aUv),
-    dat: varying(vec4(aDat.x, u.camS, aDat.z, aDat.w)),
+    dat: varying(vec4(aDat.x, all.camS, aDat.z, aDat.w)),
     tint: varying(aCol),
     loc: varying(lp.xyz),
-    ext: vec4(u.camTun, 0, 0, 1),
+    ext: vec4(all.camTun, 0, 0, 1),
     bake: varying(lp.w),
   })
   // and the wipers, which go to and fro on the outside of its windscreen
   const wipers = base()
-  const wp = mulFn({ M, p: vec4(wipeFn({ p: aP, which: aDat.y, up: u.wipe.element(cameraIndex), n: float(0) }), 1) })
+  const wp = mulFn({ M, p: vec4(wipeFn({ p: aP, which: aDat.y, up: all.wipe(cameraIndex), n: float(0) }), 1) })
   place(wipers, wp)
   wipers.fragmentNode = surf('cabin', {
     P: varying(wp),
-    N: varying(mulFn({ M, p: vec4(wipeFn({ p: aN, which: aDat.y, up: u.wipe.element(cameraIndex), n: float(1) }), 0) })),
+    N: varying(mulFn({ M, p: vec4(wipeFn({ p: aN, which: aDat.y, up: all.wipe(cameraIndex), n: float(1) }), 0) })),
     uv: varying(aUv),
-    dat: varying(vec4(aDat.x, u.camS, 0, 0)),
+    dat: varying(vec4(aDat.x, all.camS, 0, 0)),
     tint: varying(aCol),
-    loc: varying(wipeFn({ p: aP, which: aDat.y, up: u.wipe.element(cameraIndex), n: float(0) })),
-    ext: vec4(u.camTun, 0, 0, 1),
+    loc: varying(wipeFn({ p: aP, which: aDat.y, up: all.wipe(cameraIndex), n: float(0) })),
+    ext: vec4(all.camTun, 0, 0, 1),
     bake: float(1),
   })
   // The same things once more, for the sun: where they are, and nothing about what they look like.
-  const castAll = (p) => {
+  // (seen from where the sun is, and that is another camera)
+  const shade = (m, p) => {
+      m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1)))
+      m.setupVertex = () => null
+    },
+    castAll = (p) => {
       const m = base()
-      place(m, p)
+      shade(m, p)
       m.fragmentNode = vec4(varying(cameraViewMatrix.mul(vec4(p, 1)).z).add(SUN_FAR), 0, 0, 1)
       return m
     },
     cast = (p, dat = aDat, uv = aUv) => {
       const m = base()
-      place(m, p)
+      shade(m, p)
       m.fragmentNode = castFn({
         z: varying(cameraViewMatrix.mul(vec4(p, 1)).z),
         uv: varying(uv),
@@ -1105,9 +1114,9 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     folk: cast(folkFn({ p0: aP, dat: aDat, row: instanceIndex.toInt().add(FOLK_ROW), n: float(0), dynT: T.dynT })),
     mob: cast(mobFn({ p0: aP, dat: aDat, row: instanceIndex.toInt(), n: float(0), mobT })),
     // your own car, while the camera sits in it: nobody sees it, but its shadow runs along beside it
-    own: cast(mulFn({ M: u.carM.element(0), p: vec4(aP, 1) })),
+    own: cast(mulFn({ M: all.carM(0), p: vec4(aP, 1) })),
   }
-  return { u, T, place, world, sky, cars, folk, mob, cabin, paper, limbs, wipers, skyMap, casts, casting }
+  return { u, all, board, T, place, world, sky, cars, folk, mob, cabin, paper, limbs, wipers, skyMap, casts, casting }
 }
 
 export function noiseTexture(size = 256) {

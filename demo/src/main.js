@@ -3,7 +3,7 @@ import { makeRoads } from './roads.js'
 import { makeAtlas } from './atlas.js'
 import { makeWorld } from './world.js'
 import { Heap, WORDS } from './heap.js'
-import { makeShading, noiseTexture, HOLES, BARE } from './shade.js'
+import { makeShading, noiseTexture, KINDS } from './shade.js'
 import { coupe, sedan, truck } from './cars.js'
 import { van, estate, light as small, bus } from './vans.js'
 import { TINY } from './tiny.js'
@@ -96,12 +96,11 @@ export async function start(canvas, opt = {}) {
         ...world.hills.map(([g, from, to]) => [g, { from, to }]),
         [world.panorama, { whole: true }],
       ],
-      HOLES,
-      BARE,
+      KINDS,
     ),
     ground = heap.meshes(sh.world),
     // and the shutter of the garage, which moves
-    slats = new Heap([[world.shutter, {}]], HOLES, BARE),
+    slats = new Heap([[world.shutter, {}]], KINDS),
     shutter = slats.meshes(sh.world),
     sky = new Sky(),
     shadows = new Shadows(renderer, sh)
