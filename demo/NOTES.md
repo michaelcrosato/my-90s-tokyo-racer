@@ -45,12 +45,12 @@ Such a chip is different from a graphics card in three ways, and each of them sa
 
 | six exposures | calls | triangles an exposure | and for the shadows | sent |
 |---|---|---|---|---|
-| the loop at night | 1,558 → 608 | 191k → 132k | none | 119 → 93 KB |
-| the loop in the rush hour | 2,103 → 630 | 266k → 145k | 142k → 34k | 147 → 98 KB |
-| Shibuya, the crossing in the evening | 1,842 → 793 | 478k → 233k | none | 144 → 114 KB |
-| Shibuya at noon | 2,112 → 996 | 565k → 279k | 401k → 124k | 154 → 118 KB |
-| the pass at noon | 1,888 → 634 | 268k → 157k | 100k → 43k | 127 → 98 KB |
-| the coast at noon | 2,518 → 809 | 434k → 204k | 202k → 52k | 137 → 98 KB |
+| the loop at night | 1,558 → 608 | 191k → 134k | none | 119 → 69 KB |
+| the loop in the rush hour | 2,103 → 630 | 266k → 148k | 142k → 34k | 147 → 73 KB |
+| Shibuya, the crossing in the evening | 1,842 → 793 | 478k → 252k | none | 144 → 90 KB |
+| Shibuya at noon | 2,112 → 996 | 565k → 299k | 401k → 125k | 154 → 94 KB |
+| the pass at noon | 1,888 → 634 | 268k → 160k | 100k → 43k | 127 → 73 KB |
+| the coast at noon | 2,518 → 809 | 434k → 207k | 202k → 52k | 137 → 74 KB |
 
 `node tools/cost.mjs` counts that at twelve places, in half a minute, without drawing anything, and has limits. In software a picture with six whole exposures takes 5 to 30% less time than before, and as a tablet gets it, half. What was done:
 

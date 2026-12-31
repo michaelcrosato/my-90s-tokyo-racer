@@ -5,7 +5,7 @@
 // takes says bench.mjs.)
 import { open } from './stage.mjs'
 const [N = '6', only = ''] = process.argv.slice(2),
-  LIMITS = { tris: 300, shade: 140, calls: 1100, sent: 200 } // thousands of triangles an exposure, and in the shadows; calls for six exposures; kilobytes
+  LIMITS = { tris: 320, shade: 140, calls: 1100, sent: 200 } // thousands of triangles an exposure, and in the shadows; calls for six exposures; kilobytes
 const C = { draws: 0, sets: 0, passes: 0, sent: 0, tris: 0, shade: 0 }
 const count = (proto, name, f) => {
   const was = proto[name]

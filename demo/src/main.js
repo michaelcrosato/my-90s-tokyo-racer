@@ -99,7 +99,7 @@ export async function start(canvas, opt = {}) {
     build[name] = () => {
       delete build[name]
       const fine = model(true),
-        lists = both(fine, 0.05, KINDS.lit)
+        lists = both(fine, 0.05, { lit: KINDS.lit, next: true })
       for (let slot = first; slot < first + count; slot++) {
         const mesh = stretches(add(fine, sh.cars(slot), { frustumCulled: false, count: 1 }), 1)
         // (what is close to the camera is drawn first)
@@ -111,7 +111,7 @@ export async function start(canvas, opt = {}) {
     }
   }
   const someone = person(),
-    persons = both(someone, 0.04, KINDS.lit),
+    persons = both(someone, 0.04, { lit: KINDS.lit }),
     folk = stretches(add(someone, sh.folk, { frustumCulled: false, count: FOLK, visible: false }), 2),
     [walkers, passers] = passer(),
     mob = stretches(add(walkers, sh.mob, { frustumCulled: false, count: 2, visible: false }), 4)
