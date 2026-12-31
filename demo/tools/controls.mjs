@@ -123,15 +123,23 @@ const S = (f, a) => p.evaluate(f, a),
   said = () => S(() => document.querySelector('#say').textContent),
   has = (f) => S(f)
 
-// where a thing is in the picture, as a player would look for it
+// Where a thing is in the picture, as a player would look for it: its middle. (At its edge a tap goes beside it if the camera still moves the least bit.)
 const spot = (n) =>
   S((n) => {
+    const under = (x, y) => D.dash.pick(D.rec.ray(x, y, D.sim.fov)).thing === n,
+      // how far it goes on from there without a gap, in steps of that size
+      far = (x, y, dx, dy) => {
+        let k = 0
+        while (k < 200 && under(x + (k + 1) * dx, y + (k + 1) * dy)) k++
+        return k
+      }
     for (let y = 0.02; y < 1; y += 0.02)
       for (let x = 0.02; x < 1; x += 0.0125) {
-        const under = (x, y) => D.dash.pick(D.rec.ray(x, y, D.sim.fov)).thing === n
         if (!under(x, y)) continue
-        const mid = Array.from({ length: 40 }, (_, k) => x + k * 0.004).filter((x) => under(x, y + 0.012))
-        return [(mid.length ? (mid[0] + mid.at(-1)) / 2 : x) * innerWidth, (y + 0.012) * innerHeight]
+        x += (0.004 * (far(x, y, 0.004, 0) - far(x, y, -0.004, 0))) / 2
+        y += (0.004 * (far(x, y, 0, 0.004) - far(x, y, 0, -0.004))) / 2
+        x += (0.004 * (far(x, y, 0.004, 0) - far(x, y, -0.004, 0))) / 2
+        return [x * innerWidth, y * innerHeight]
       }
     return null
   }, n)

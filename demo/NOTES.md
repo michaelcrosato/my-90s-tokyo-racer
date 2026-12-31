@@ -364,6 +364,7 @@ Left there, because it would have meant another renderer, or because this one do
 - Where one road goes on as another, the distance from the middle has to go on as well. The car took the end of the pass for the way off to the left, and scraped along the wall of the coast for two seconds. Nothing but the test that drives over there by itself noticed.
 - With the order sheet in the hand the picture had the bar of a tape that is held, although the world went on. `wake` in `dash.js` had its own opinion about that.
 - A shop's bell never rang: while the tape is wound on, all sounds but the tape's are thrown away, and the bell rings as it stops.
+- Now and then six touches in `tools/controls.mjs` went wrong at once, and it looked like a machine that was too busy. It was where the finger aimed: at the upper edge of a button, while the camera still zoomed out the last degree. Under load five of 17 taps went beside it, and everything after the first one was wrong as well. `spot` gives the middle now, as a person would aim.
 - `from` is a reserved word in WGSL, and so is `target`.
 - The world's shader had the sheet of signs in the place of the dashboard's sheet, because it never needed that one. The clock in the big wheel, which shows the dashboard's, showed a piece of a road sign until it got the right one.
 - The convoy crawled as the other coupe once had: everybody ahead waited for you, and you were behind them. Whoever leads keeps at least 75 km/h.
