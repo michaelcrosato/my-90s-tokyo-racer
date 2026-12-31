@@ -2,6 +2,7 @@ import { HAS } from './ways.js'
 import { Stop, people, LOT_ROW } from './stop.js'
 import { Crowd, busy } from './crowd.js'
 import { HALF, WIDE as BROAD } from './turns.js'
+import { deal } from './others.js'
 
 // What goes on in the street (street.js built it): the lights change, people cross, taxis come out of the other street, and on the left there are
 // five places where one can stop. Somebody comes to the window with a sheet, one puts a cross here and there (book.js, parts.js), the tape is wound
@@ -29,19 +30,18 @@ const WHITE = [0.8, 0.8, 0.77],
   YELLOW = [0.6, 0.4, 0.02],
   GREEN = [0.02, 0.085, 0.06],
   // taxis mostly, and whatever else drives about
-  CABS = [[0.8, 0.55, 0.06], WHITE, [0.1, 0.3, 0.16], BLACK, [0.7, 0.12, 0.05], SILVER, [0.12, 0.16, 0.42]],
   DARK = [0.03, 0.032, 0.04],
   DENIM = [0.05, 0.075, 0.14]
 // who has left a car at one of the five: where, which way it points, what and which kind of it, what colour
 const PARKED = [
-  [1177, -12.7, 0, 1, 2, SILVER],
+  [1177, -12.7, 0, 'van', 1, WHITE],
   [1698, -12.8, -Q, 0, 2, WHITE],
-  [1721, -12.6, -Q, 1, 1, BLUE],
+  [1721, -12.6, -Q, 'estate', 2, BLUE],
   [1798, -12.4, Q, 0, 4, YELLOW],
   [1822, -12.8, -Q, 0, 3, BLACK],
   [2031, -12.7, -Q, 0, 3, RED],
-  [2055, -12.7, -Q, 1, 2, WHITE],
-  [2143, -12.8, -Q, 1, 1, GREEN],
+  [2055, -12.7, -Q, 'light', 1, WHITE],
+  [2143, -12.8, -Q, 'van', 2, GREEN],
   [2168, -12.7, -Q, 0, 2, SILVER],
 ]
 // Whoever works there, and whoever stands about. The one who `serves` comes to your window.
@@ -98,7 +98,7 @@ export class City extends Stop {
       Object.assign(
         o.home
           ? Object.assign(sim.mk(LOT_ROW + i, o.home[3], { col: o.home[5], kind: o.home[4] }), { parked: true, home: o.home })
-          : Object.assign(sim.mk(LOT_ROW + i, 1, { col: CABS[i % CABS.length], kind: 1 + (i % 3) }), { way: o.way, a: o.a, across: true }),
+          : Object.assign(sim.mk(LOT_ROW + i, 1), { way: o.way, a: o.a, across: true }),
         { flake: 0, rim: [0.46, 0.46, 0.48], plate: o.home?.[3] === 0 ? [(i % 2) / 8, 0] : [(i % 3) / 16, 0], again: 0 },
       ),
     )
@@ -228,13 +228,13 @@ export class City extends Stop {
   enter(c, far) {
     const n = (c.nth = (c.nth || 0) + 1),
       k = h(c.row * 1.9 + n * 5.7)
-    Object.assign(c, {
+    // (after midnight nearly all of them are taxis)
+    Object.assign(c, deal(this.sim.full > 0.15 ? 'cross' : 'late', [k, h(k * 31), h(k * 77)]), {
       off: false,
       d: c.way > 0 ? -far - 9 : 22 + far,
       psi: c.way * Q,
       s: this.from + this.C.cross + c.a,
       go: 7,
-      col: CABS[Math.floor(k * CABS.length)],
       own: 8 + 4 * h(k * 77),
       hurt: 0,
     })

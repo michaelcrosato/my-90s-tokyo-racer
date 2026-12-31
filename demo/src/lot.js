@@ -38,11 +38,11 @@ const WHITE = [0.8, 0.8, 0.77],
   YELLOW = [0.6, 0.4, 0.02],
   GREEN = [0.02, 0.085, 0.06],
   PURPLE = [0.1, 0.02, 0.16]
-// Which row and bay, what (0 a coupe, 1 a saloon, 2 a truck) and which kind of it, its paint, and what it does: `lit` has its lamps on,
+// Which row and bay, what (0 a coupe, 1 a saloon, 2 a truck, or its name in others.js) and which kind of it, its paint, and what it does: `lit` has its lamps on,
 // `goes` leaves with the others, `comes` isn't there yet when you arrive. In the first row they stand with their noses out.
 const PARKED = [
   [1, 25, 1, 1, [0.12, 0.16, 0.42], ''],
-  [1, 33, 1, 2, SILVER, ''],
+  [1, 33, 'van', 2, SILVER, ''],
   [1, 36, 0, 2, WHITE, 'goes'],
   [1, 38, 0, 3, RED, ''],
   [1, 41, 0, 2, BLUE, 'goes'],
@@ -51,15 +51,15 @@ const PARKED = [
   [1, 47, 0, 4, YELLOW, 'goes'], // this is the one they are all bent over
   [1, 53, 0, 3, PURPLE, 'goes'],
   [1, 54, 0, 2, GREEN, ''],
-  [1, 56, 1, 2, WHITE, ''],
+  [1, 56, 'estate', 1, WHITE, ''],
   [1, 58, 0, 2, RED, 'goes'],
   [1, 61, 0, 2, BLACK, 'comes goes'],
   [1, 43, 0, 2, WHITE, 'comes'],
   [2, 35, 1, 2, WHITE, ''],
   [2, 39, 0, 2, BLACK, ''],
-  [2, 42, 1, 2, GREEN, ''],
+  [2, 42, 'van', 2, GREEN, ''],
   [2, 46, 0, 3, WHITE, ''],
-  [2, 50, 1, 2, SILVER, ''],
+  [2, 50, 'estate', 2, SILVER, ''],
   [2, 55, 0, 2, BLUE, ''],
   // and the big ones, asleep. The second has more lamps on it than a pachinko hall.
   [3, 9.4, 2, 1, WHITE, 'lit'],

@@ -4,7 +4,7 @@
 import { load, drivers } from './sim.mjs'
 const { lib, net, make } = await load("export * from './weather.js'; export { Drive } from './drive.js'"),
   { Weather, Glass, Drive } = lib,
-  { by_itself, a_player } = drivers(net)
+  { by_itself, a_player } = drivers(net, lib)
 
 const T = 1 / 60,
   OPEN = net.roads[1].from + 1500, // on the bridge

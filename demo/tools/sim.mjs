@@ -8,7 +8,7 @@ export async function load(more = '') {
   globalThis.self = globalThis
   const r = await build({
     stdin: {
-      contents: `export * from './sim.js'; export * from './roads.js'; export { words, place, verdict } from './tape.js'; export * as THREE from 'three/webgpu'; ${more}`,
+      contents: `export * from './sim.js'; export * from './roads.js'; export * as sizes from './turns.js'; export { words, place, verdict } from './tape.js'; export * as THREE from 'three/webgpu'; ${more}`,
       resolveDir: root + 'src',
     },
     bundle: true,
@@ -42,7 +42,7 @@ export async function load(more = '') {
     }
     for (const k of ['sun', 'eup', 'eface', 'sig']) uniforms[k] = v(new THREE.Vector4())
     for (const k of ['cr', 'cu', 'cf']) uniforms[k] = v(new THREE.Vector3())
-    return new Sim(net, new Float32Array(8 * 128 * 4), { u: uniforms })
+    return new Sim(net, new Float32Array(8 * lib.TABLE * 4), { u: uniforms })
   }
   return { lib, net, lines, make }
 }
@@ -51,10 +51,8 @@ export async function load(more = '') {
 // how far on the stick, for so much pull to the side? (drive.js, the other way round)
 export const stick = (ay) => Math.min(1, Math.abs(ay) / 9.57 / 1.72) ** (1 / 1.12)
 export const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647
-export function drivers(net) {
+export function drivers(net, { sizes: { HALF, WIDE } }) {
   const T = 1 / 60,
-    HALF = [2.2, 2.32, 3.4],
-    WIDE = [0.86, 0.85, 1.08],
     where = (S) => `${net.road(S).name} ${Math.round(S - net.road(S).from)}`,
     clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
@@ -81,9 +79,10 @@ export function drivers(net) {
       rest = S.lot.near ? rest + T : 0
       if (slow > 25 || rest > 260) break
       if (i % 12) continue
-      const on = S.cars.filter((c) => !c.off && c.dir > 0)
+      const on = S.cars.filter((c) => !c.off)
       on.forEach((a, k) => {
         for (const b of on.slice(k + 1)) {
+          if (a.dir !== b.dir) continue
           const [ds, dd] = net.between(a.s, a.d, b.s, b.d, 12)
           // a hand's width of paint is nothing, a car inside another one is
           if (Math.min(HALF[a.type] + HALF[b.type] - Math.abs(ds), WIDE[a.type] + WIDE[b.type] - Math.abs(dd)) > 0.5)

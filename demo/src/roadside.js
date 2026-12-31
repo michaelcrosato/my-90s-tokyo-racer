@@ -238,7 +238,7 @@ export function roadside({ net, geo, Geo, dice, strip, box, board, lamp, pos, ME
           floors = rnd() < 0.55 ? 2 : 1,
           q = beside(r, s, side, rr(...near) + l / 2),
           yaw = Math.atan2(q.f.t[2], q.f.t[0]) + rr(-0.06, 0.06)
-        if (q.y > q.f.p[1] + 5 || q.y < SEA + 2 || q.y < q.f.p[1] - 6) continue
+        if (q.y > q.f.p[1] + 5 || q.y < (o.low ?? SEA + 2) || q.y < q.f.p[1] - 6) continue
         if (!west.standing(q.x, q.z, Math.hypot(w, l) / 2)) continue
         house(geo(r, s), r.from + s, q.x, q.z, yaw, w, l, floors, { shed: rnd() < 0.12, ...o })
         if (rnd() < 0.4) {
@@ -564,6 +564,41 @@ export function roadside({ net, geo, Geo, dice, strip, box, board, lamp, pos, ME
       box(r, s, q.d - 0.07, q.d + 0.07, -0.5, 8.75, 0.14, STEEL)
       box(r, s, q.d, q.d + 1.9, 8.7, 8.78, 0.08, STEEL)
       lamp(r, s, q.d + 1.7, 8.7, 2100, 0.36, false, SOD, 14000)
+    }
+  // Where the city ends it doesn't end all at once, or its towers would stand in the rice: rows of houses, a shed, now and then a block of flats.
+  // (The plain there lies hardly higher than the sea.)
+  const low = SEA + 0.7
+  for (const [r, from, to] of [
+    [hakone, 705, 1210],
+    [shonan, 3930, shonan.ground[1]],
+  ])
+    for (const [a, b, chance] of [
+      [4, 8, 0.7],
+      [21, 32, 0.8],
+      [45, 60, 0.85],
+      [76, 96, 0.85],
+      [114, 138, 0.8],
+    ]) {
+      homes(r, from, to, [-1, 1], [a, b], chance, { low })
+      if (a < 20) continue
+      for (let s = from + rr(5, 50); s < to; s += rr(45, 85))
+        for (const side of [-1, 1]) {
+          const w = rr(16, 30),
+            l = rr(9, 11),
+            q = beside(r, s, side, b + 9),
+            yaw = Math.atan2(q.f.t[2], q.f.t[0])
+          if (rnd() < 0.4 || q.y < low || !west.standing(q.x, q.z, w / 2 + 2)) continue
+          block(geo(r, s), r.from + s, q.x, q.z, yaw, w, l, q.y - 0.5, q.y + 2.8 * Math.round(rr(3, 6)), HOUSE, {
+            col: pick([
+              [0.46, 0.44, 0.4],
+              [0.4, 0.36, 0.3],
+              [0.36, 0.37, 0.38],
+            ]),
+            z: rnd(),
+            w: 0,
+          })
+          keep.push([q.x, q.z, w / 2 + 2])
+        }
     }
   void MERC
 }

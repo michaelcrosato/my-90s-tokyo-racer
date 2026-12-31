@@ -41,13 +41,15 @@ const BUSY = [
   [22.5, 0.78],
   [24, 0.42],
 ]
-export const busy = (hour) => {
+// what a list like that says at this hour
+export const by_hour = (list, hour) => {
   const x = mod(hour, 24),
-    i = BUSY.findIndex(([h]) => h > x),
-    [a, p] = BUSY[i - 1],
-    [b, q] = BUSY[i]
+    i = list.findIndex(([h]) => h > x),
+    [a, p] = list[i - 1],
+    [b, q] = list[i]
   return p + ((q - p) * (x - a)) / (b - a)
 }
+export const busy = (hour) => by_hour(BUSY, hour)
 // what they wear: dark suits in the morning and in the evening, and anything else in between
 const SUIT = [
     [0.03, 0.032, 0.042],

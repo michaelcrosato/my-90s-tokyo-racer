@@ -14,8 +14,7 @@ const tell = (ok, what, more = '') => {
 const { net, make, lib } = await load("export { Night } from './night.js'; export * from './rounds.js'"),
   r = net.circuit,
   K = r.track,
-  LONG = [2.2, 2.32, 3.4],
-  WIDE = [0.86, 0.85, 1.08],
+  { HALF: LONG, WIDE } = lib.sizes,
   sec = (v) => v.map((t) => t.toFixed(1)).join(', ')
 // a night at the circuit, from s metres along it on
 const night = (s, { rain = false, alone = false, clock = 0 } = {}) => {

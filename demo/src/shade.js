@@ -18,7 +18,7 @@ import {
   instanceIndex,
   screenCoordinate,
 } from 'three/tsl'
-import { ROWS, GHOSTS } from './sim.js'
+import { ROWS, GHOSTS, SEEN } from './sim.js'
 import { PANE, BLADES } from './weather.js'
 import { FOLK_ROW } from './ways.js'
 import { LIGHTS } from './panel.js'
@@ -117,7 +117,7 @@ fn cover(d: f32, t: f32, w: f32) -> f32 { return clamp((t + 0.5 * w - d) / w, 0.
 fn others(P: vec3f, R: vec3f, dynT: texture_2d<f32>, px: f32) -> vec3f {
   var c = vec3f(0.0);
   for (var k = 0; k < ${ROWS + GHOSTS}; k++) {
-    let A = textureLoad(dynT, vec2i(0, k), 0); if (A.y < -400.0) { continue; } let F = textureLoad(dynT, vec2i(1, k), 0); let U = textureLoad(dynT, vec2i(4, k), 0).xyz; let S = cross(F.xyz, U); let nose = dot(F.xyz, R) < 0.0; let half = select(2.25, 3.2, A.w > 1.5);
+    let row = ${SEEN} + k; let A = textureLoad(dynT, vec2i(0, row), 0); if (A.y < -400.0) { break; } let F = textureLoad(dynT, vec2i(1, row), 0); let U = textureLoad(dynT, vec2i(4, row), 0).xyz; let S = cross(F.xyz, U); let nose = dot(F.xyz, R) < 0.0; let half = select(select(2.25, 3.2, A.w > 1.5), 5.2, A.w > 2.5);
     for (var q = -1; q < 2; q += 2) {
       let L = A.xyz + F.xyz * select(-half, half, nose) + U * 0.68 + S * 0.58 * f32(q) - P; let run = dot(L, R); if (run < 0.5) { continue; } let miss = sqrt(max(dot(L, L) - run * run, 0.0)); let r = 0.09 + run * px * 1.5;
       c += select(vec3f(1.0, 0.03, 0.012) * (260.0 + 1400.0 * F.w), vec3f(1.0, 0.94, 0.80) * 5000.0, nose) * (1.0 - smoothstep(r * 0.6, r * 1.5, miss)) * min(1.0, sq(0.09 / r) * 2.0) + select(vec3f(0.6, 0.02, 0.01), vec3f(9.0, 8.4, 7.2), nose) * exp(-miss * 3.2);
@@ -509,7 +509,9 @@ const CARS = /* wgsl */ `
       alb = mix(tint, vec3f(0.42, 0.42, 0.40), 0.6) * (0.52 + 0.30 * n2.x + 0.28 * n1.y) * mix(0.55, 1.0, smoothstep(0.98, 1.5, loc.y + 0.3 * n1.x)); let g = (0.5 - abs(fract(u / 1.194 + 0.5 * wall) - 0.5)) * 1.194;
       alb *= 1.0 - wall * 0.7 * min(1.0, 0.004 / e) * exp(-sq(g / e)); let rv = vec2f(g - 0.03, (fract(loc.y / 0.11) - 0.5) * 0.11); alb *= 1.0 + wall * near * 0.35 * exp(-dot(rv, rv) / 0.00006);
       N = normalize(N + cu * wall * near * 0.22 * sin(loc.y * 78.0)); rough = 0.42; f0 = 0.07; ret = 0.02; coat = 0.02; blur = 0.05; break; }
-    case 40: { emi = vec3f(1.0, 0.86, 0.55) * 210.0 * step(0.5, ext.z - 2.0 * floor(ext.z * 0.5)); alb = vec3f(0.3); break; }
+    case 40: { // the lantern of a taxi, or with dat.z what is printed on a strip of cloth with a lamp of that strength behind it
+      let on = step(0.5, ext.z - 2.0 * floor(ext.z * 0.5)); emi = vec3f(1.0, 0.86, 0.55) * 210.0 * on; alb = vec3f(0.3);
+      if (dat.z > 0.5) { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); alb = t.rgb * 0.6; emi = t.rgb * dat.z * on; rough = 0.5; coat = 0.03; blur = 0.01; } break; }
     case 41: { let r = length(vec2f(loc.y - dat.w, loc.z - dat.z)) / dat.w; alb = vec3f(0.020, 0.019, 0.018) * (1.0 + 0.7 * ln(r, 0.875, 0.006, 0.008) + 0.5 * ln(r, 0.79, 0.004, 0.008)); rough = 0.72; f0 = 0.03; ret = 0.003; wheel = true; break; }
     case 42: { alb = tint * 0.45; rough = 0.36; f0 = 0.30; sheen = tint; ret = 0.006; coat = 0.05; blur = 0.012; wheel = true; break; }
     case 43: { alb = tint * 0.13; rough = 0.42; f0 = 0.30 * tint.r; ret = 0.004; wheel = true; break; }

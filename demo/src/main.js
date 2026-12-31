@@ -4,6 +4,8 @@ import { makeAtlas } from './atlas.js'
 import { makeWorld } from './world.js'
 import { makeShading, noiseTexture } from './shade.js'
 import { coupe, sedan, truck } from './cars.js'
+import { van, estate, light as small, bus } from './vans.js'
+import { TINY } from './tiny.js'
 import { cabin } from './cabin.js'
 import { Arms } from './arms.js'
 import { Panel } from './panel.js'
@@ -74,12 +76,14 @@ export async function start(canvas, opt = {}) {
     closed = Object.entries(papers.cover).map(([name, g]) => [name, add(g, sh.paper, { frustumCulled: false })])
   // the plain models of a kind are drawn together, the detailed ones each by itself, and only while there is somebody for it
   const close = [],
-    far = {}
-  for (const [name, model] of Object.entries({ coupe, sedan, truck })) {
+    far = {},
+    tiny = {}
+  for (const [name, model] of Object.entries({ coupe, sedan, truck, van, estate, light: small, bus })) {
     const [first, count] = SLOTS[name],
       fine = model(true)
     for (let slot = first; slot < first + count; slot++) close.push([add(fine, sh.cars(slot), { frustumCulled: false, count: 1 }), slot])
     far[name] = add(model(false), sh.cars(SLOTS[name + 'Far'][0]), { frustumCulled: false, count: 2 })
+    tiny[name] = add(TINY[name](), sh.cars(SLOTS[name + 'Tiny'][0]), { frustumCulled: false, count: 2 })
   }
   const folk = add(person(), sh.folk, { frustumCulled: false, count: FOLK, visible: false }),
     mob = add(passer(), sh.mob, { frustumCulled: false, count: 2, visible: false })
@@ -258,7 +262,15 @@ export async function start(canvas, opt = {}) {
         })
         arms.show(whole, rec.H / (1.2 * ty))
       }
-      for (const name in far) far[name].count = sim.plain[name]
+      // (at least two, because three.js makes a new shader when it goes from many to one; the second is then far below the road)
+      for (const [meshes, some] of [
+        [far, sim.plain],
+        [tiny, sim.tiny],
+      ])
+        for (const name in meshes) {
+          meshes[name].visible = some[name] > 0 || learn > 0
+          meshes[name].count = Math.max(2, some[name])
+        }
       // (people are drawn at the very start as well, far below the road, so that the graphics card knows them before you arrive)
       folk.visible = sim.yard.here || learn > 0
       mob.visible = sim.city.here || learn > 0

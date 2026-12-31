@@ -38,7 +38,7 @@ const OUT = [
 // and what stands in the pits: where, how far to the right, which way its nose points, and its paint
 const PARKED = [
   [196, 17.2, -Q, 0, 4, BLUE],
-  [236, 17.4, -Q, 1, 2, SILVER],
+  [236, 17.4, -Q, 'van', 2, SILVER],
   [292, 17.6, 0, 2, 2, WHITE],
   // and what is being worked on, in the open boxes
   [box(11), PITS.deep + 3.3, Q, 0, 3, RED],
