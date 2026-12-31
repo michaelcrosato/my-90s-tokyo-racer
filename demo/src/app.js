@@ -49,7 +49,8 @@ let D,
   landed = 0, // when it finished the last one,
   bunch = 0, // how often it says so of several at once,
   drawn = 0, // when the one before this was drawn,
-  level = null, // and the level to go to with the next one
+  level = null, // the level to go to with the next one,
+  kept = null, // and the one that is written down
   asked = -1e9 // when the browser was last asked to let us make a sound
 const say = (h, p) => {
   const a = document.createElement('h1'),
@@ -348,22 +349,23 @@ function picture(now, el) {
   shown++
   const sent = performance.now()
   flying++
-  D.renderer.backend.device.queue.onSubmittedWorkDone().then(() => {
+  const done = () => {
     const at = performance.now()
     bunch += ((at - landed < 4 ? 1 : 0) - bunch) * 0.1
     pace.took(null, at - Math.max(sent, landed))
     landed = at
     flying--
-  })
+  }
+  D.renderer.backend.device.queue.onSubmittedWorkDone().then(done, done)
   pace.took(sent - now0, null)
   if (drawn && !fixed) level = pace.step(now / 1000, now - drawn, T * 1000)
   drawn = now
   // (only where somebody has played, as with everything that is kept)
-  if (pace.settled !== null && saves.playing) {
+  if (pace.settled !== null && pace.settled !== kept && saves.playing) {
+    kept = pace.settled
     try {
-      localStorage.setItem(PACE, JSON.stringify({ level: pace.settled }))
+      localStorage.setItem(PACE, JSON.stringify({ level: kept }))
     } catch {}
-    pace.settled = null
   }
   if (snd?.c.state === 'running') snd.update(D.sim, D.rec.device, loud())
   // Not every button counts as a touch for a browser. What happens before it lets the sound start is kept for a moment and then

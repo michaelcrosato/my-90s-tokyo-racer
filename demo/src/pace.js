@@ -56,7 +56,10 @@ export class Pace {
     // (the very first ones say nothing: the graphics card is still learning its shaders, and nobody knows yet how this browser reports)
     this.age[0]++
     this.age[1] += gap
-    if (this.age[0] < 5 || this.age[1] < 600) return this.start() || null
+    if (this.age[0] < 5 || this.age[1] < 600) {
+      this.start()
+      return null
+    }
     this.n++
     this.time += gap / 1000
     this.gaps.push(gap)
@@ -78,10 +81,15 @@ export class Pace {
     // Every picture is late, but not because of the pictures: then it is the screen.
     if (tick < T * 1.4) this.slow = false
     else if (tick < T * 2.4 && this.gpu < T * 0.95 && this.cpu < T * 0.7) {
-      if (!this.slow) return void (this.slow = true) || null
+      if (!this.slow) {
+        this.slow = true
+        this.slips = this.all = 0 // (none of them was late, then)
+        return null
+      }
     }
     const room = this.slow ? T * 2 : T
     if (late > 0.3 || limps) {
+      this.time = 0
       if (level === 0) return null
       // As far down as it takes. And what has only just been tried isn't tried again so soon.
       if (now - this.since < 20) this.wait = Math.min(960, this.wait * 2)
@@ -92,7 +100,10 @@ export class Pace {
       while (late > 0.3 && to > 0 && work(to) > want) to--
       return this.go(to, now)
     }
-    if (late > 0.04) return void (this.time = 0) || null
+    if (late > 0.04) {
+      this.time = 0
+      return null
+    }
     if (held > 20) this.settled = level
     const next = level + 1
     if (held < 4 || next >= LEVELS.length || (next >= this.limit && now < this.until)) return null
