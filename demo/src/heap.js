@@ -1,0 +1,158 @@
+import * as THREE from 'three/webgpu'
+
+// The world is made of hundreds of pieces (world.js), and some forty of them are in a picture. On the graphics card all of them lie in one heap: one buffer
+// with all corners, and one with all triangles. A picture binds that once for every exposure, and then only says from where to where. Before that every piece
+// had seven buffers of its own, and most of what the processor had to do for a picture was to bind them, one after the other. A tablet of 2020 has no time for that.
+//
+// A corner takes ten words of 32 bits instead of sixteen, because each exposure reads all of them again: where it is, the picture on it, and the three numbers
+// that go with its material, as they are; which way it looks, in 24 bits; its material, 7; its colour, 30; and in the last two whether it is in a tunnel.
+export const WORDS = 10
+const ZONES = [0, 0.35, 1] // out in the open, under something, in a tunnel
+
+const pack = (x) => Math.round(Math.min(1, Math.max(0, x)) * 1023),
+  // a direction as a place on an octahedron, opened out flat: straight up, straight ahead and so on come out exactly
+  flat = (x, y, z) => {
+    const l = Math.abs(x) + Math.abs(y) + Math.abs(z)
+    if (!l) return 2047 | (4094 << 12) // (a corner of nothing: up)
+    let u = x / l,
+      v = y / l
+    if (z < 0) [u, v] = [(1 - Math.abs(v)) * (u < 0 ? -1 : 1), (1 - Math.abs(u)) * (v < 0 ? -1 : 1)]
+    return Math.round((u + 1) * 2047) | (Math.round((v + 1) * 2047) << 12)
+  }
+
+export class Heap {
+  // list: [a Geo, and what else there is to say about it]. holes: the materials one can see through somewhere. They get a shader of their own: a graphics card
+  // for a phone finds out what is hidden before it paints anything, but only where nothing can turn out to have a hole in it. bare: those that throw no shadow.
+  constructor(list, holes, bare) {
+    let corners = 0,
+      n = 0
+    for (const [g] of list) {
+      corners += g.z.length
+      n += g.i.length
+    }
+    const A = new Uint32Array(corners * WORDS),
+      F = new Float32Array(A.buffer),
+      I = new Uint32Array(n)
+    let first = 0
+    this.pieces = list.map(([g, more]) => {
+      const { p, u, d, c, z, n: N } = g,
+        box = new THREE.Box3(),
+        q = new THREE.Vector3()
+      for (let k = 0; k < z.length; k++) {
+        const o = (first + k) * WORDS,
+          zone = ZONES.indexOf(z[k])
+        if (zone < 0 || d[k * 4] > 127) throw new Error('This does not fit into a corner: ' + [z[k], d[k * 4]])
+        F[o] = p[k * 3]
+        F[o + 1] = p[k * 3 + 1]
+        F[o + 2] = p[k * 3 + 2]
+        A[o + 3] = flat(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]) | (d[k * 4] << 24)
+        F[o + 4] = u[k * 2]
+        F[o + 5] = u[k * 2 + 1]
+        F[o + 6] = d[k * 4 + 1]
+        A[o + 7] = pack(c[k * 3]) | (pack(c[k * 3 + 1]) << 10) | (pack(c[k * 3 + 2]) << 20) | (zone << 30)
+        F[o + 8] = d[k * 4 + 2]
+        F[o + 9] = d[k * 4 + 3]
+        box.expandByPoint(q.set(F[o], F[o + 1], F[o + 2]))
+      }
+      const mid = box.getCenter(new THREE.Vector3())
+      let far = 0
+      for (let k = 0; k < z.length; k++) far = Math.max(far, mid.distanceToSquared(q.fromArray(F, (first + k) * WORDS)))
+      first += z.length
+      return { ...more, mid, round: Math.sqrt(far), there: true, away: 0, first: first - z.length, solid: null, cast: null, open: null }
+    })
+    // The triangles of all that is solid, piece by piece, and then of all that isn't. So what comes one after the other along a road is often one stretch.
+    let a = 0
+    const put = (i, test) => {
+      const [g] = list[i],
+        { first } = this.pieces[i],
+        from = a
+      for (let k = 0; k < g.i.length; k += 3) if (test(g.d[g.i[k] * 4])) for (let e = 0; e < 3; e++) I[a++] = first + g.i[k + e]
+      return [from, a - from]
+    }
+    this.pieces.forEach((q, i) => {
+      q.cast = put(i, (m) => !holes.has(m) && !bare.has(m))
+      const rest = put(i, (m) => !holes.has(m) && bare.has(m))
+      q.solid = [q.cast[0], q.cast[1] + rest[1]]
+    })
+    this.pieces.forEach((q, i) => (q.open = put(i, (m) => holes.has(m))))
+    this.floats = F
+    this.data = new THREE.InterleavedBuffer(A, WORDS)
+    this.geometry = new THREE.BufferGeometry()
+    this.geometry.setAttribute('a', new THREE.InterleavedBufferAttribute(this.data, 4, 0))
+    this.geometry.setAttribute('b', new THREE.InterleavedBufferAttribute(this.data, 4, 4))
+    this.geometry.setAttribute('e', new THREE.InterleavedBufferAttribute(this.data, 2, 8))
+    this.geometry.setIndex(new THREE.BufferAttribute(I, 1))
+    this.order = this.pieces.slice()
+    this.eyes = Array.from({ length: 16 }, () => new THREE.Frustum())
+  }
+
+  // The two things to put into a scene: all that is solid (or, for the sun, all of that which throws a shadow), and all that has holes. They find out
+  // themselves what is to be seen, each time somebody looks.
+  meshes([solid, open], what = 'solid') {
+    const both = [
+      [solid, what],
+      [open, 'open'],
+    ].map(([material, what]) => {
+      const m = new THREE.Mesh(this.geometry, material),
+        n = this.pieces.length
+      m.matrixAutoUpdate = m.frustumCulled = false
+      // three.js draws several stretches of one buffer for a "batched mesh", and this is all it asks of one while it does
+      return Object.assign(m, {
+        what,
+        isBatchedMesh: true,
+        _colorsTexture: null,
+        _multiDrawBytesPerElement: 1,
+        _mergedDrawStarts: new Uint32Array(n),
+        _mergedDrawCounts: new Uint32Array(n),
+        _mergedDrawInstanceCounts: new Uint32Array(n).fill(1),
+        _mergedDrawCount: 0,
+      })
+    })
+    both[0].onBeforeRender = (r, scene, camera) => this.look(camera, both)
+    return both
+  }
+
+  // which pieces there are at all from here, and in which order: far(piece) says how far away it is, or that nobody sees it (less than nothing)
+  sort(far) {
+    for (const q of this.pieces) {
+      q.away = far(q)
+      q.there = q.away >= 0
+    }
+    this.order.sort((a, b) => a.away - b.away)
+  }
+
+  // and which of them that camera sees, or one of its exposures. Nearest first, so that what is hidden costs little.
+  look(camera, both) {
+    const { eyes } = this,
+      m = new THREE.Matrix4()
+    let n = 0
+    for (const c of camera.cameras || [camera])
+      if (c.layers.mask) eyes[n++].setFromProjectionMatrix(m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), c.coordinateSystem)
+    const ball = new THREE.Sphere()
+    for (const mesh of both) mesh._mergedDrawCount = 0
+    for (const q of this.order) {
+      if (!q.there) continue
+      ball.set(q.mid, q.round)
+      let seen = false
+      for (let i = 0; i < n && !seen; i++) seen = eyes[i].intersectsSphere(ball)
+      if (!seen) continue
+      for (const mesh of both) {
+        const [from, count] = q[mesh.what],
+          l = mesh._mergedDrawCount - 1
+        if (!count) continue
+        if (l >= 0 && mesh._mergedDrawStarts[l] + mesh._mergedDrawCounts[l] === from) mesh._mergedDrawCounts[l] += count
+        else {
+          mesh._mergedDrawStarts[l + 1] = from
+          mesh._mergedDrawCounts[l + 1] = count
+          mesh._mergedDrawCount++
+        }
+      }
+    }
+  }
+
+  // It is on the graphics card now. The other copy can go.
+  forget() {
+    this.data.array = this.floats = new Uint32Array(0)
+    this.geometry.index.array = new Uint32Array(0)
+  }
+}

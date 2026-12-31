@@ -12,6 +12,7 @@ import {
   cameraPosition,
   cameraIndex,
   cameraViewMatrix,
+  cameraProjectionMatrix,
   vec3,
   vec4,
   float,
@@ -519,6 +520,11 @@ const CARS = /* wgsl */ `
     case 44: { alb = tint; rough = 0.9; ret = 0.0; seat = true; break; }
     case 45: { alb = vec3f(0.003); rough = 0.95; f0 = 0.0; ret = 0.0; break; }
     case 46: { let t = textureSampleLevel(atlas, atlasS, uv, clamp(lodD, 0.0, 3.0)); if (max(t.r, max(t.g, t.b)) < 0.3) { discard; return vec4f(0.0); } alb = t.rgb * tint; rough = 0.5; ret = 0.006; coat = 0.03; blur = 0.02; break; }`
+// Which of the world's materials have holes in them, and the switch once with those and once without. (heap.js says what that is good for.)
+const halves = WORLD.split(/\n(?=\s*case \d+:)/),
+  open = halves.filter((c) => c.includes('discard'))
+export const HOLES = new Set(open.map((c) => +c.match(/case (\d+)/)[1])),
+  BARE = new Set([12, 14, 15]) // (and which throw no shadow: lamps that blink, the sky, and the water)
 const FOLK = /* wgsl */ `
     case 47: { // what people wear. The light finds the folds.
       let n1 = textureSampleLevel(noi, noiS, loc.xy * vec2f(2.3, 1.7) + loc.zz * 1.9, lodD); alb = tint * (0.62 + 0.7 * n1.x); rough = 0.9; f0 = 0.03; ret = 0.003; N = normalize(N + (n1.yzw - 0.5) * 0.55); break; }
@@ -527,7 +533,12 @@ const FOLK = /* wgsl */ `
     case 49: { // something in their hands that glows; and an umbrella of clear plastic, which some of the exposures see through
       if (dat.z < -1.5) { alb = tint * (0.8 + 0.4 * abs(N.y)); rough = 0.35; f0 = 0.05; break; }
       if (dat.z < 0.0) { let edge = 1.0 - abs(dot(N, V)); if (pick < 0.72 - 0.5 * edge * edge) { discard; return vec4f(0.0); } alb = tint * 0.7; rough = 0.2; f0 = 0.05; } else { emi = tint * dat.z; alb = vec3f(0.05); } break; }`
-const surfaceFn = (cases, shade = '', more = [], first = '') =>
+// a car from another tape: only half of the exposures have seen it
+const GHOST = 'if (m >= 30 && m < 50 && ext.w > 1.5 && pick < 0.52) { discard; return vec4f(0.0); }'
+// Mesa's software driver, on which the tools draw (stage.mjs), never gets out of a loop with a "continue" in it, unless there was a way out of the shader
+// before. So there is one, that nobody ever takes. Graphics cards don't need it, and one for a phone is faster without.
+const WHOLE = globalThis.MESA ? 'if (P.y < -9.0e9) { discard; return vec4f(0.0); }' : ''
+const surfaceFn = (cases, shade = '', more = [], first = GHOST) =>
   wgslFn(
     /* wgsl */ `
 fn surface(P: vec3f, Nin: vec3f, uv: vec2f, dat: vec4f, tint: vec3f, loc: vec3f, ext: vec4f, cam: vec3f,
@@ -547,7 +558,6 @@ fn surface(P: vec3f, Nin: vec3f, uv: vec2f, dat: vec4f, tint: vec3f, loc: vec3f,
   var skin = vec3f(-1.0); var lift = 1.0; var leaf = 0.0;
   let pick = eye.x + (fract(f32(i32(at.x) & 3) * 0.7548 + f32(i32(at.y) & 3) * 0.5698 + time * 7.31) - 0.5) * 0.3 * eye.y;     // which share of the exposures this one belongs to
 ${first}
-  if (m >= 30 && m < 50 && ext.w > 1.5 && pick < 0.52) { discard; return vec4f(0.0); }     // a car from another tape: only half of the exposures have seen it
   switch (m) {
 ${cases}
     default: { alb = vec3f(0.1); }
@@ -708,6 +718,21 @@ const brolly = wgslFn(
   /* wgsl */ `fn brolly(k: f32) -> vec3f { return select(select(select(vec3f(0.80, 0.86, 0.84), vec3f(0.05, 0.05, 0.055), k > 2.5), vec3f(0.05, 0.08, 0.20), k > 3.5), vec3f(0.42, 0.05, 0.06), k > 4.5); }`,
 )
 const limbFn = wgslFn(LIMB, [wgsl(BEND)])
+// how a corner of the world is packed (heap.js)
+const heapP = wgslFn(/* wgsl */ `fn heapP(a: vec4u) -> vec3f { return bitcast<vec3f>(a.xyz); }`),
+  heapF = wgslFn(/* wgsl */ `fn heapF(a: vec2u) -> vec2f { return bitcast<vec2f>(a); }`),
+  heapD = wgslFn(
+    /* wgsl */ `fn heapD(a: vec4u, b: vec4u, e: vec2u) -> vec4f { return vec4f(f32(a.w >> 24u), bitcast<f32>(b.z), bitcast<vec2f>(e)); }`,
+  ),
+  heapC = wgslFn(
+    /* wgsl */ `fn heapC(w: u32) -> vec3f { return vec3f(f32(w & 1023u), f32((w >> 10u) & 1023u), f32((w >> 20u) & 1023u)) / 1023.0; }`,
+  ),
+  heapZ = wgslFn(/* wgsl */ `fn heapZ(w: u32) -> f32 { let k = w >> 30u; return select(select(0.0, 0.35, k == 1u), 1.0, k == 2u); }`),
+  heapN = wgslFn(/* wgsl */ `
+fn heapN(w: u32) -> vec3f {
+  let e = vec2f(f32(w & 4095u), f32((w >> 12u) & 4095u)) / 2047.0 - 1.0; let z = 1.0 - abs(e.x) - abs(e.y);
+  return normalize(vec3f(select(e, (1.0 - abs(e.yx)) * select(vec2f(-1.0), vec2f(1.0), e >= vec2f(0.0)), z < 0.0), z));
+}`)
 const mulFn = wgslFn(/* wgsl */ `fn mulPos(M: mat4x4f, p: vec4f) -> vec3f { return (M * p).xyz; }`)
 
 // a wiper lies on the glass and turns round its foot. In its own space x runs along it, y across, z off the glass.
@@ -787,13 +812,14 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     limb: texture(limbTex),
   }
   const kinds = {
-    world: surfaceFn(WORLD),
-    sky: surfaceFn(SKY, '', [STARS]),
+    world: surfaceFn(halves.filter((c) => !open.includes(c)).join('\n'), '', [], WHOLE),
+    holes: surfaceFn(open.join('\n'), '', [], ''),
+    sky: surfaceFn(SKY, '', [STARS], WHOLE),
     cars: surfaceFn(CARS),
     folk: surfaceFn(FOLK),
     cabin: surfaceFn(CABIN + SHINY + CARS),
-    paper: surfaceFn(PAPER, 'past *= handed(P, A.xyz, dynT);', [HAND]),
-    limbs: surfaceFn(LIMBS, '', [wgsl(STUFF)], SLOPES),
+    paper: surfaceFn(PAPER, 'past *= handed(P, A.xyz, dynT);', [HAND], WHOLE),
+    limbs: surfaceFn(LIMBS, '', [wgsl(STUFF)], SLOPES + WHOLE),
   }
   const surf = (kind, o) =>
     kinds[kind]({
@@ -813,8 +839,8 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
       noi: T.noi,
       noiS: sampler(T.noi),
       // the dashboard's sheet: for the cabin, and for the clock in the big wheel
-      panelT: kind === 'paper' ? T.paper : kind === 'cabin' || kind === 'world' ? T.panel : T.atlas,
-      panelS: sampler(kind === 'paper' ? T.paper : kind === 'cabin' || kind === 'world' ? T.panel : T.atlas),
+      panelT: kind === 'paper' ? T.paper : /cabin|world|holes/.test(kind) ? T.panel : T.atlas,
+      panelS: sampler(kind === 'paper' ? T.paper : /cabin|world|holes/.test(kind) ? T.panel : T.atlas),
       time: u.time,
       cnt: u.cnt,
       cr: u.cr,
@@ -843,34 +869,49 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
       nearT: T.nearT,
       farT: T.farT,
     })
-  const base = () => {
-    const m = new THREE.NodeMaterial()
-    m.side = THREE.DoubleSide
-    m.fog = false
-    m.lights = false
-    return m
-  }
+  // Where a corner is in the picture. Everything here is where it is in the world, so nothing has a matrix of its own, and three.js needn't keep one for it.
+  const place = (m, p) => {
+      m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1)))
+      m.setupVertex = () => null
+    },
+    base = () => {
+      const m = new THREE.NodeMaterial()
+      m.side = THREE.DoubleSide
+      m.fog = false
+      m.lights = false
+      return m
+    }
   const aUv = attribute('uv', 'vec2'),
     aDat = attribute('dat', 'vec4'),
     aCol = attribute('col', 'vec3'),
     aN = attribute('normal', 'vec3'),
     aP = attribute('position', 'vec3')
-  // things that stay put
-  const world = base()
-  world.positionNode = aP
-  world.fragmentNode = surf('world', {
-    P: varying(aP),
-    N: varying(aN),
-    uv: varying(aUv),
-    dat: varying(aDat),
-    tint: varying(aCol),
-    loc: varying(aP),
-    ext: varying(vec4(attribute('zone', 'float'), 0, 0, 0)),
-  })
+  // things that stay put: one heap of them, tightly packed (heap.js)
+  const hA = attribute('a', 'uvec4'),
+    hB = attribute('b', 'uvec4'),
+    hP = heapP({ a: hA }),
+    hUv = heapF({ a: hB.xy }),
+    hDat = heapD({ a: hA, b: hB, e: attribute('e', 'uvec2') }),
+    pile = (kind) => {
+      const m = base(),
+        P = varying(hP)
+      place(m, hP)
+      m.fragmentNode = surf(kind, {
+        P,
+        N: varying(heapN({ w: hA.w })),
+        uv: varying(hUv),
+        dat: varying(hDat),
+        tint: varying(heapC({ w: hB.w })),
+        loc: P,
+        ext: vec4(varying(heapZ({ w: hB.w })), 0, 0, 0),
+      })
+      return m
+    },
+    world = [pile('world'), pile('holes')]
   // the sky follows the camera
   const sky = base()
   const skyP = aP.add(cameraPosition)
-  sky.positionNode = skyP
+  place(sky, skyP)
   sky.depthWrite = false
   sky.fragmentNode = surf('sky', {
     P: varying(skyP),
@@ -891,7 +932,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
       q = partFn({ p: aP, dat: aDat, row, tau, dynT: T.dynT }),
       p = carPosFn({ p: q, row, tau, dynT: T.dynT }),
       n = partDirFn({ n: aN, dat: aDat, row, tau, dynT: T.dynT })
-    m.positionNode = p
+    place(m, p)
     const is = (k) => aDat.x.sub(k).abs().lessThan(0.5),
       own = get(row, 7)
     m.fragmentNode = surf('cars', {
@@ -917,7 +958,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
       get = (col) => rowFn({ row, col, dynT: T.dynT }),
       p = folkFn({ p0: aP, dat: aDat, row, n: float(0), dynT: T.dynT }),
       is = (k) => aDat.z.sub(k).abs().lessThan(0.5).and(aDat.x.lessThan(48.5))
-    folk.positionNode = p
+    place(folk, p)
     folk.fragmentNode = surf('folk', {
       P: varying(p),
       N: varying(folkFn({ p0: aN, dat: aDat, row, n: float(1), dynT: T.dynT })),
@@ -942,7 +983,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
       get = (col) => mobRow({ row, col, mobT }),
       p = mobFn({ p0: aP, dat: aDat, row, n: float(0), mobT }),
       is = (k) => aDat.z.sub(k).abs().lessThan(0.5)
-    mob.positionNode = p
+    place(mob, p)
     mob.fragmentNode = surf('folk', {
       P: varying(p),
       N: varying(mobFn({ p0: aN, dat: aDat, row, n: float(1), mobT })),
@@ -977,7 +1018,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     cp = mulFn({ M, p: vec4(aP, 1) }),
     ours = (kind) => {
       const m = base()
-      m.positionNode = cp
+      place(m, cp)
       m.fragmentNode = surf(kind, {
         P: varying(cp),
         N: varying(mulFn({ M, p: vec4(aN, 0) })),
@@ -1008,7 +1049,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
       }),
     lp = limb(0),
     lc = mulFn({ M, p: vec4(lp.xyz, 1) })
-  limbs.positionNode = lc
+  place(limbs, lc)
   limbs.fragmentNode = surf('limbs', {
     P: varying(lc),
     N: varying(mulFn({ M, p: vec4(limb(1).xyz, 0) })),
@@ -1022,7 +1063,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
   // and the wipers, which go to and fro on the outside of its windscreen
   const wipers = base()
   const wp = mulFn({ M, p: vec4(wipeFn({ p: aP, which: aDat.y, up: u.wipe.element(cameraIndex), n: float(0) }), 1) })
-  wipers.positionNode = wp
+  place(wipers, wp)
   wipers.fragmentNode = surf('cabin', {
     P: varying(wp),
     N: varying(mulFn({ M, p: vec4(wipeFn({ p: aN, which: aDat.y, up: u.wipe.element(cameraIndex), n: float(1) }), 0) })),
@@ -1034,20 +1075,26 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     bake: float(1),
   })
   // The same things once more, for the sun: where they are, and nothing about what they look like.
-  const cast = (p, dat = aDat) => {
-    const m = base()
-    m.positionNode = p
-    m.fragmentNode = castFn({
-      z: varying(cameraViewMatrix.mul(vec4(p, 1)).z),
-      uv: varying(aUv),
-      dat: varying(dat),
-      noi: T.noi,
-      noiS: sampler(T.noi),
-    })
-    return m
-  }
+  const castAll = (p) => {
+      const m = base()
+      place(m, p)
+      m.fragmentNode = vec4(varying(cameraViewMatrix.mul(vec4(p, 1)).z).add(SUN_FAR), 0, 0, 1)
+      return m
+    },
+    cast = (p, dat = aDat, uv = aUv) => {
+      const m = base()
+      place(m, p)
+      m.fragmentNode = castFn({
+        z: varying(cameraViewMatrix.mul(vec4(p, 1)).z),
+        uv: varying(uv),
+        dat: varying(dat),
+        noi: T.noi,
+        noiS: sampler(T.noi),
+      })
+      return m
+    }
   const casting = {
-    world: cast(aP),
+    world: [castAll(hP), cast(hP, hDat, hUv)],
     cars: (firstSlot) => {
       const row = rowFn({ row: instanceIndex.toInt().add(uniform(firstSlot, 'int')), col: 7, dynT: T.dynT })
           .x.add(0.5)
@@ -1060,7 +1107,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     // your own car, while the camera sits in it: nobody sees it, but its shadow runs along beside it
     own: cast(mulFn({ M: u.carM.element(0), p: vec4(aP, 1) })),
   }
-  return { u, T, world, sky, cars, folk, mob, cabin, paper, limbs, wipers, skyMap, casts, casting }
+  return { u, T, place, world, sky, cars, folk, mob, cabin, paper, limbs, wipers, skyMap, casts, casting }
 }
 
 export function noiseTexture(size = 256) {

@@ -36,8 +36,13 @@ export class Shadows {
     if (like) {
       m.frustumCulled = like.frustumCulled
       m.count = like.count
-      this.twins.push([m, like])
+      return this.twin(m, like)
     }
+    this.scene.add(m)
+    return m
+  }
+  twin(m, like) {
+    this.twins.push([m, like])
     this.scene.add(m)
     return m
   }

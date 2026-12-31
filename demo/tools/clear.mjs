@@ -14,10 +14,7 @@ const { lib, net } = await load("export { makeWorld } from './world.js'"),
 const map = new Map(),
   add = (key, t) => (map.has(key) ? map.get(key).push(t) : map.set(key, [t])),
   parts = [...world.chunks.map(([g]) => g), ...world.hills.filter(([, from]) => !from).map(([g]) => g)]
-for (const g of parts) {
-  const P = g.attributes.position.array,
-    dat = g.attributes.dat.array,
-    I = g.index.array
+for (const { p: P, d: dat, i: I } of parts) {
   for (let i = 0; i < I.length; i += 3) {
     const v = [I[i], I[i + 1], I[i + 2]],
       [X, Y, Z] = [0, 1, 2].map((k) => v.map((n) => P[n * 3 + k])),

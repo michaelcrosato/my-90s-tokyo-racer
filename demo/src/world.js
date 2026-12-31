@@ -1022,13 +1022,14 @@ export function makeWorld(net) {
     // what one sees from much further away than anything in town: the mountains
     hills = west.far.filter(([g]) => g.i.length)
   return {
-    chunks: all.map((g) => [g.build(), g.of || 'town']),
-    hills: hills.map(([g, from, to]) => [g.build(), from, to]),
-    panorama: west.panorama.build(),
+    // the pieces, as they were built: heap.js makes of them what the graphics card wants
+    chunks: all.map((g) => [g, g.of || 'town']),
+    hills,
+    panorama: west.panorama,
     lampTex,
     cellTex,
     nLamps: n,
-    shutter: home.shutter.build(),
+    shutter: home.shutter,
     dying: lamps.indexOf(home.dying),
     verts: all.reduce((a, g) => a + g.z.length, 0),
   }

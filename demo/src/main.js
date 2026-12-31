@@ -2,7 +2,8 @@ import * as THREE from 'three/webgpu'
 import { makeRoads } from './roads.js'
 import { makeAtlas } from './atlas.js'
 import { makeWorld } from './world.js'
-import { makeShading, noiseTexture } from './shade.js'
+import { Heap, WORDS } from './heap.js'
+import { makeShading, noiseTexture, HOLES, BARE } from './shade.js'
 import { coupe, sedan, truck } from './cars.js'
 import { van, estate, light as small, bus } from './vans.js'
 import { TINY } from './tiny.js'
@@ -88,25 +89,38 @@ export async function start(canvas, opt = {}) {
   const folk = add(person(), sh.folk, { frustumCulled: false, count: FOLK, visible: false }),
     mob = add(passer(), sh.mob, { frustumCulled: false, count: 2, visible: false })
   let learn = 3
-  const parts = world.chunks.map(([g, of]) => Object.assign(add(g, sh.world), { of })),
-    hills = world.hills.map(([g, from, to]) => Object.assign(add(g, sh.world), { from, to })),
-    panorama = add(world.panorama, sh.world)
-  // the shutter of the garage, h metres up
-  const shutter = add(world.shutter, sh.world, { frustumCulled: false }),
+  // everything that stands still, in one heap: the pieces, the mountains by how far away they are, and all of those in one for whoever looks over from the city
+  const heap = new Heap(
+      [
+        ...world.chunks.map(([g, of]) => [g, { of }]),
+        ...world.hills.map(([g, from, to]) => [g, { from, to }]),
+        [world.panorama, { whole: true }],
+      ],
+      HOLES,
+      BARE,
+    ),
+    ground = heap.meshes(sh.world),
+    // and the shutter of the garage, which moves
+    slats = new Heap([[world.shutter, {}]], HOLES, BARE),
+    shutter = slats.meshes(sh.world),
     sky = new Sky(),
     shadows = new Shadows(renderer, sh)
-  for (const m of [...parts, ...hills, panorama, shutter]) shadows.add(m.geometry, sh.casting.world, m)
+  slats.pieces[0].round = 1e9 // (whichever way one looks)
+  world.chunks = world.hills = world.panorama = world.shutter = null // (nobody needs them any more, and they are large)
+  scene.add(...ground, ...shutter)
+  shadows.scene.add(...heap.meshes(sh.casting.world, 'cast'))
+  slats.meshes(sh.casting.world, 'cast').forEach((m, i) => shadows.twin(m, shutter[i]))
   for (const [m, slot] of close) shadows.add(m.geometry, sh.casting.cars(slot), m)
   for (const name in far) shadows.add(far[name].geometry, sh.casting.cars(SLOTS[name + 'Far'][0]), far[name])
   shadows.add(folk.geometry, sh.casting.folk, folk)
   shadows.add(mob.geometry, sh.casting.mob, mob)
   const own = shadows.add(coupe(false), sh.casting.own)
   own.frustumCulled = false
-  const slats = world.shutter.attributes.position.array.slice()
+  // h metres up
+  const down = slats.floats.slice()
   const roll = (h) => {
-    const P = world.shutter.attributes.position
-    for (let i = 1; i < slats.length; i += 3) P.array[i] = slats[i] + h
-    P.needsUpdate = true
+    for (let i = 1; i < down.length; i += WORDS) slats.floats[i] = down[i] + h
+    slats.data.needsUpdate = true
   }
   // One tube in the garage is on its last legs. The shader flickers the tube, this the light it gives, and both by the same dice.
   const fr = (x) => x - Math.floor(x),
@@ -195,16 +209,13 @@ export async function start(canvas, opt = {}) {
         country: 1900 * out + (lit ? 1200 : 300) * (1 - out),
         hills: whole ? 0 : out || lit ? FAR : 600,
         bottom: 1e9,
-      },
-      far = new Map([[panorama, 9e7]])
-    panorama.visible = whole
-    ;[...parts, ...hills].forEach((m, i) => {
-      const { center, radius } = m.geometry.boundingSphere,
-        d = Math.max(0, here.distanceTo(center) - radius)
-      m.visible = i < parts.length ? d < reach[m.of] : d < reach.hills && d >= m.from && d < m.to
-      far.set(m, m.of === 'bottom' ? 1e8 : d)
+      }
+    heap.sort((q) => {
+      const d = Math.max(0, here.distanceTo(q.mid) - q.round)
+      if (q.whole) return whole ? 9e7 : -1
+      if (q.of) return d >= reach[q.of] ? -1 : q.of === 'bottom' ? 1e8 : d
+      return d < reach.hills && d >= q.from && d < q.to ? d : -1
     })
-    scene.children.sort((a, b) => (far.get(a) ?? (a === skyMesh ? 1e9 : -1)) - (far.get(b) ?? (b === skyMesh ? 1e9 : -1)))
   }
   // What o'clock it is, seen from outside: where the sun is, what the sky looks like, and how much of it gets to you.
   let door = -1,
@@ -227,8 +238,9 @@ export async function start(canvas, opt = {}) {
       go(dt)
       light(dt)
       order()
-      shutter.visible = sim.net.road(sim.me.s) === net.garage
-      if (shutter.visible) flicker(sim.t)
+      const home = sim.net.road(sim.me.s) === net.garage
+      for (const m of shutter) m.visible = home
+      if (home) flicker(sim.t)
       can.step(dt)
       charm.step(dt)
       panel.step(dt, sh.u.glow.array)
@@ -292,6 +304,8 @@ export async function start(canvas, opt = {}) {
       rec.shoot(sim, dt, open)
     },
     show = () => rec.show(canvas.width, canvas.height)
+  // what is close to the camera is drawn first, then what is solid, then what has holes in it, and the sky last
+  scene.children.sort((a, b) => [a, b].map((m) => (m === skyMesh ? 3 : ground.indexOf(m) + 1)).reduce((x, y) => x - y))
   const D = { renderer, scene, net, world, sim, rec, sh, panel, papers, arms, roll, rain, sky }
   D.night = new Night(D)
   return Object.assign(D, { advance, shoot, show, size, stamp, clock })

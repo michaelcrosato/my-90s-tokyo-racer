@@ -168,7 +168,7 @@ export class Rain {
       const m = addLight(),
         q = fallFn({ seed: own, corner, eye: this.eye, cf: u.cf, go: this.go, t: u.wx.w.add(tau), px: u.road.w }),
         light = fallLightFn({ q, most: this.most, ...seen })
-      m.positionNode = q.xyz
+      sh.place(m, q.xyz)
       m.fragmentNode = vec4(varying(light), 0)
       this.fall = add(
         patches(DROPS, (i) => [h(i), h(i + 0.31), h(i + 0.62), h(i + 0.87)]),
@@ -182,7 +182,7 @@ export class Rain {
         at = corner.mul(vec4(1, 2, 0, 0).xy).sub(vec4(0, 1, 0, 0).xy),
         q = puffFn({ row, k: own.y, corner: at, eye: this.eye, t: u.wx.w, tau, dynT: T.dynT }),
         light = puffLightFn({ q, row, ...seen })
-      m.positionNode = q.xyz
+      sh.place(m, q.xyz)
       m.fragmentNode = patchFn({ c: varying(light), at: varying(at), k: varying(own.y) })
       this.spray = add(
         patches(CARS * PUFFS, (i) => [Math.floor(i / PUFFS), i % PUFFS, 0, 0]),

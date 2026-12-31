@@ -105,9 +105,7 @@ const TESTS = {
     const world = lib.makeWorld(net),
       CELL = 24,
       map = new Map()
-    for (const g of [...world.chunks.map(([g]) => g), ...world.hills.filter(([, from]) => !from).map(([g]) => g)]) {
-      const P = g.attributes.position.array,
-        I = g.index.array
+    for (const { p: P, i: I } of [...world.chunks.map(([g]) => g), ...world.hills.filter(([, from]) => !from).map(([g]) => g)]) {
       for (let i = 0; i < I.length; i += 3) {
         const t = [0, 1, 2].map((k) => [0, 1, 2].map((n) => P[I[i + k] * 3 + n])),
           cells = (n) => [Math.min, Math.max].map((f) => Math.floor(f(...t.map((p) => p[n])) / CELL)),
