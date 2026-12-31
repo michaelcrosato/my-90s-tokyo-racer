@@ -37,7 +37,7 @@ Pause, and the tape is held: the same dashboard is there. Everything on it says 
 | Wherever the engine is off (the parking area, the pits, a lay-by): let the hours go by faster | hold D | hold the left stick to the right | slide the left thumb right and hold |
 | Zoom; sound, full screen, frame rate | wheel; M, F, I | | |
 
-On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. Out of the box it is a forgiving one: the tail comes out if you ask for it, and doesn't come round. Switch the help off, and it does. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time. If it had got light by then, the tape was full: it is on the shelf, and the next time is another night.
+On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. Out of the box it is a forgiving one: the tail comes out if you ask for it, and doesn't come round. Switch the help off, and it does. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time. If it had run for two hours by then, it was full: it is on the shelf, and the next time is another night.
 
 ![The same instant through the three cameras: a camcorder, 16 mm film, and no camera at all](docs/three-cameras.jpg)
 
@@ -131,6 +131,10 @@ There is one way through all of them: before tonight's tape lie the earlier ones
 
 You can try the jobs without it: add `#play=all` to the address of the page, or `#play=` and a name from `demo/src/rounds.json`.
 
+### On every device
+
+Whoever is signed in on 52in1 can stop at the computer and go on with the phone: at the same place on the road, at the same hour and in the same weather, with their car, its stamps and all their tapes. How the dashboard is set stays on each device, because a phone has no use for a computer's volume. Only if you went on on both of them, say without a connection, does 52in1 ask which one it is to be. Opened from this folder, the game keeps everything in the browser it is played in.
+
 ## Work on it
 
 Needs [Node](https://nodejs.org); 24 is what it is checked on.
@@ -147,7 +151,8 @@ npm run check    # does the page start, draw with every camera and at every shap
 npm test         # does the car drive like one, on a dry road and on a wet one, does a night go by without anybody hitting
                  # anything, does everybody stop at a red light and nobody run into anybody on foot, does the car get over the
                  # pass, does everybody get home from the parking area, can one drive round the circuit, does every scene play
-                 # to its end, can the jobs be done, does every part do what it says, and are all the words there?
+                 # to its end, can the jobs be done, does every part do what it says, is everything kept, also what older
+                 # builds have kept, and are all the words there?
 npm run bench    # how long does a picture take on this machine, at eighteen places, and what does the driving cost?
 ```
 
@@ -173,6 +178,7 @@ Commit `night-tape.html` together with the source it was built from.
 - **The parking area** costs less than the long tunnel does, measured in software: 650 to 780 ms for a picture that takes 670 to 720 on the loop and 850 in the tunnel. Everywhere else a picture costs what it did, and is the same to the dot, but for a few dozen of them.
 - **The circuit** costs less than the city, except along the pits, which cost about as much as the loop: 290 to 440 ms in software for a picture of its bends and straights, 595 to 630 along the boxes, 650 on the loop and 870 in the long tunnel.
 - **The road map, the booklet and the card of the tape** cost the road nothing: on it not a dot has changed. While one is open the night stands still.
+- **What is kept** was played on two devices with one account, on a small 52in1 with its real pages and its real API, in Chromium (2026-12-31), also with the page of the day before on one of them. On two real devices nobody has tried it yet.
 - **Not tried yet:** the road map, the booklet and the tape in the driver's hand on anything but software; the parking area on a computer's graphics card; the morning and the tape that plays by itself on anything but software; the triggers and the light bar of a DualSense; an iPhone; Safari and Firefox. The steering on the expressway was tuned with modelled drivers, and so were the short jobs. No native speaker has read the translations.
 - **The sound** is new since 2026-12-30: engines, tyres and tunnels as in my-gecam, and recordings for a crash or the rain. It was measured and compared with my-gecam's, but nobody has listened to it yet, on speakers or on a phone.
 - **Still open**, as [the notes](demo/NOTES.md#what-it-doesnt-answer) say: what a part costs and how one earns it.

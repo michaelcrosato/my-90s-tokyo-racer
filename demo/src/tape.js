@@ -1,5 +1,5 @@
 import { OPEN } from './roads.js'
-import { t as line, lang } from './lang.js'
+import { t as line, has, lang } from './lang.js'
 import { clock } from './track.js'
 
 // What is worth remembering about a drive. There is no score to look at while you drive, and nothing to win: whoever holds the
@@ -180,11 +180,17 @@ const KINDS = {
 // ---------------------------------------------------------------- reading the card
 export const words = (m) =>
   m.text ?? line('mark.' + m.id, { who: m.who && line('who.' + m.who), count: m.n ?? 1, kmh: m.kmh, time: m.time && clock(m.time) })
-export const place = (m) => (m.at ? line('place.' + m.at) : '')
+// (on the first day it was written on the card itself)
+export const place = (m) => (!m.at ? '' : has('place.' + m.at) ? line('place.' + m.at) : m.at)
 // roads used to be kept by the names on their signs
 const OLD = Object.fromEntries(Object.entries(SIGNS).map(([k, v]) => [v, k]))
 export const way = (c) => c.way.map((r) => (Array.isArray(r) ? OLD[r[0]] : r)).filter((r) => SIGNS[r])
 export const verdict = (c) => (/^[a-z]+$/.test(c.word) ? line('word.' + c.word) : c.word)
+// What is kept of a moment: when and where it was, and what it takes to write its sentence again. (The oldest ones only have the sentence.)
+const brief = ({ no, id, text, at, who, n, kmh, time, clock }) => ({ no, id, text, at, who, n, kmh, time, clock: Math.floor(clock) })
+const BEST = 12, // so many of them fit on a card
+  round = (x, k) => Math.round(x * 10 ** k) / 10 ** k,
+  rounds = (o, k) => Object.fromEntries(Object.entries(o).map(([name, x]) => [name, round(x, k)]))
 const hour = (sec) => {
   const d = new Date(new Date(1993, 9, 18, 2, 47, 11).getTime() + sec * 1000)
   return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0')
@@ -199,7 +205,7 @@ export const tell = (c, no) => ({
   tally: ['quiet', 'loud'].filter((k) => c[k] > 0).map((k) => [line('card.' + k), c[k]]),
   word: verdict(c),
   none: way(c).length ? '' : line('card.empty'),
-  spilt: c.marks.some((m) => m.kind === 'spill'), // (it is the coffee one sees)
+  spilt: c.marks.some((m) => m.id === 'spill'), // (it is the coffee one sees)
 })
 
 export class Tape {
@@ -214,6 +220,7 @@ export class Tape {
       t: 0, // seconds and metres you drove yourself
       m: 0,
       top: 0,
+      n: 0, // how many moments there were
       marks: [],
       count: {},
       last: {},
@@ -252,7 +259,7 @@ export class Tape {
     this.sum[m.side] += m.v
     m.id = KINDS[m.kind][3](m)
     this.marks.push(m)
-    m.no = this.marks.length
+    m.no = ++this.n
     this.heard?.(m) // (some of them earn a stamp in the car's booklet: book.js)
     // not every one of them flashes: that would be a score
     if (this.t - (this.flashed ?? -99) > 18 || m.v > 1.15) {
@@ -627,17 +634,24 @@ export class Tape {
     return clamp(this.heat - this.ease, -1, 1)
   }
 
-  // the card in the box. The best dozen moments, in the order they happened.
+  // the best of its moments, in the order they happened
+  get best() {
+    return [...this.marks]
+      .sort((a, b) => b.v - a.v)
+      .slice(0, BEST)
+      .sort((a, b) => a.t - b.t)
+  }
+  // the card in the box
   card() {
     const km = this.m / 1000,
       { quiet, loud, cost } = this.sum,
-      best = [...this.marks].sort((a, b) => b.v - a.v).slice(0, 12)
+      { best } = this
     return {
-      km,
-      minutes: this.t / 60,
-      top: this.top * KMH,
-      marks: best.sort((a, b) => a.t - b.t),
-      more: this.marks.length - best.length,
+      km: round(km, 3),
+      minutes: round(this.t / 60, 2),
+      top: Math.round(this.top * KMH),
+      marks: best.map(brief),
+      more: this.n - best.length,
       quiet: Math.round(quiet * 2),
       loud: Math.round(loud * 2),
       way: [...new Set(this.roads)],
@@ -660,16 +674,32 @@ export class Tape {
     }
   }
 
-  // The tape stays in the camera when the page is closed: everything it takes to go on with it next time.
+  // The tape stays in the camera when the page is closed: everything it takes to go on with it next time. Of its moments that is the best
+  // ones, because what isn't among them now never gets on to the card any more, and how many there were.
   pack() {
-    const { t, m, top, marks, count, last, sum, roads, seen } = this
-    return { t, m, top, marks, count, last, sum, roads, seen }
+    const { t, m, top, n, count, last, sum, seen } = this,
+      roads = [...new Set(this.roads)] // each of them once, and at the end the one it is on
+    if (roads.at(-1) !== this.roads.at(-1)) roads.push(this.roads.at(-1))
+    return {
+      t: round(t, 1),
+      m: round(m, 1),
+      top: round(top, 2),
+      n,
+      marks: this.best.map((q) => ({ ...brief(q), kind: q.kind, t: round(q.t, 1), v: round(q.v, 3) })),
+      count,
+      last: rounds(last, 1),
+      sum: rounds(sum, 3),
+      roads,
+      seen,
+    }
   }
   unpack(o) {
     this.fresh()
     const like = (a, b) => typeof a === typeof b && Array.isArray(a) === Array.isArray(b)
-    for (const k of ['t', 'm', 'top', 'marks', 'count', 'last', 'sum', 'roads', 'seen']) if (o && like(this[k], o[k])) this[k] = o[k]
+    for (const k of ['t', 'm', 'top', 'n', 'marks', 'count', 'last', 'sum', 'roads', 'seen']) if (o && like(this[k], o[k])) this[k] = o[k]
     for (const k of ['quiet', 'loud', 'cost', 'way']) this.sum[k] = +this.sum[k] || 0
     this.marks = this.marks.filter((q) => q && KINDS[q.kind] && typeof q.id === 'string')
+    // (it didn't always say how many there were: then all of them are there)
+    this.n = Math.max(this.n, this.marks.length, ...this.marks.map((q) => +q.no || 0))
   }
 }

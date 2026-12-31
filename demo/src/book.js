@@ -1,4 +1,5 @@
 import { SLOTS, STOCK, JOBS, find, tune, voice } from './parts.js'
+import { FORM } from './saves.js'
 
 // The booklet that belongs to the car: what is screwed on, how far it has come, what is in its tank, and one stamp for everything the two of you
 // have seen. It is the only thing in the game that goes on from one tape to the next, and so it is what there is to work towards.
@@ -7,8 +8,7 @@ import { SLOTS, STOCK, JOBS, find, tune, voice } from './parts.js'
 // everybody. That is decided in one place: `may` says whether something can be had and what is missing, `pay` takes the money. As soon as a part
 // has a price (yen) or `needs` (stamps), and `purse` is a number, the sheets in the garages say so by themselves (order.js), and nothing else
 // has to be changed.
-const KEPT = 'night-tape.car',
-  TANK = 70, // litres
+const TANK = 70, // litres
   RESERVE = 7 // it never gets emptier than that: nobody stands on the bridge at three in the morning because of a game
 export const STAMPS = ['park', 'bridge', 'circuit', 'pass', 'sea', 'crossing', 'rain', 'dawn', 'convoy', 'clean', 'shops', 'roads']
 // which moment on the tape (tape.js) earns which of them
@@ -25,10 +25,13 @@ const EARNS = {
   all: 'roads',
 }
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
+  round = (x, k) => Math.round(x * 10 ** k) / 10 ** k,
   DUST = [0.2, 0.175, 0.14]
 
 export class Book {
-  constructor(kept = read()) {
+  // kept: what it said the last time, or null. store: where it goes when there is something new in it (saves.js)
+  constructor(kept = null, store = () => {}) {
+    this.store = store
     this.purse = null // yen, or null for as much as anybody could want
     this.fitted = { ...STOCK }
     this.owned = [] // what has been bought once: it lies in the garage, and going back to it costs nothing
@@ -39,6 +42,7 @@ export class Book {
     this.charm = false
     this.been = [] // at which of the five
     this.spent = 0
+    this.night = null // which weather and which hour its driver likes, as set on the dashboard: { sky, clock }
     this.unpack(kept)
   }
   // ---------------------------------------------------------------- what may be had, and what it costs
@@ -122,9 +126,18 @@ export class Book {
   }
 
   // ---------------------------------------------------------------- kept for the next night
+  // Is there anything in it that somebody would miss? A car that has only been looked at is as good as the next one.
+  get worth() {
+    const { km, owned, been, stamps, spent, charm } = this
+    return km > 0.2 || spent > 0 || charm || owned.length + been.length + Object.keys(stamps).length > 0
+  }
   pack() {
-    const { purse, fitted, owned, stamps, km, tank, dirt, charm, been, spent } = this
-    return { version: 1, purse, fitted, owned, stamps, km, tank, dirt, charm, been, spent }
+    const { purse, fitted, owned, stamps, km, tank, dirt, charm, been, spent, night } = this
+    return {
+      ...{ v: FORM, purse, fitted, owned, stamps },
+      ...{ km: round(km, 3), tank: round(tank, 2), dirt: round(dirt, 4), charm, been, spent },
+      ...(night && { night }),
+    }
   }
   // (whatever somebody has written into it by hand, or an older game: only what makes sense counts)
   unpack(o) {
@@ -138,20 +151,15 @@ export class Book {
     if (Number.isFinite(o.dirt)) this.dirt = clamp(o.dirt, 0, 1)
     if (Number.isFinite(o.spent)) this.spent = Math.max(0, o.spent)
     if (Number.isFinite(o.purse)) this.purse = Math.max(0, o.purse)
+    if (typeof o.night?.sky === 'string' && Number.isFinite(o.night.clock)) this.night = { sky: o.night.sky, clock: o.night.clock }
     this.charm = o.charm === true
   }
-  keep() {
-    try {
-      localStorage.setItem(KEPT, JSON.stringify(this.pack()))
-    } catch {
-      /* no storage here: then the car is a new one every night */
-    }
+  keep(by_hand) {
+    this.store(this.worth ? this.pack() : null, by_hand)
   }
-}
-const read = () => {
-  try {
-    return JSON.parse(localStorage.getItem(KEPT))
-  } catch {
-    return null
+  // Somebody has turned the weather or the clock, and for that they don't have to drive off first.
+  likes(night) {
+    this.night = night
+    this.keep(true)
   }
 }

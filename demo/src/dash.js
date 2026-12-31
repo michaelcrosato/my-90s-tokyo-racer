@@ -19,6 +19,10 @@ import { STAMPS } from './book.js'
 // lie before tonight's, side by side of their cards, and after it comes a new one. The button that puts it in puts in what is in the hand.
 //
 // And in town somebody hands a sheet in through the window (city.js). It is held up as soon as it is there, and handed back when it is filled in.
+//
+// The name it is kept under is none of those that 52in1 takes along to other devices (saves.js): how loud it is and through which camera one looks
+// belongs to the device. Two things on it don't, the weather and the hour a night begins at. They stand in the car's booklet as well (book.js), and
+// what stands there counts.
 const KEPT = 'night-tape.set',
   START = {
     cam: 'tape',
@@ -63,7 +67,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)),
 
 export class Dash {
   // hooks: what somebody else has to do, or knows: { tapes, renew, full, start, words, shiver, travel, manual, isFull, noFull, shared,
-  // hands, button, inside, book, fit }
+  // hands, button, inside, book, fit, lost }
   constructor(D, hooks) {
     this.D = D
     this.hooks = hooks
@@ -77,6 +81,7 @@ export class Dash {
     } catch {
       /* nothing is kept here: then every night starts the same */
     }
+    Object.assign(this.set, hooks.book?.night)
     this.at = 'key'
     this.look = 'wide' // wide: over the dashboard into the night; desk: all of the panel; near: one thing on it
     this.sheet = null // map, book or card: what is held open
@@ -85,6 +90,7 @@ export class Dash {
     this.tapes = [] // the earlier ones, tonight's, and a new one: { no, card }
     this.reel = this.tonight = 0 // which of them is in the hand, and which is tonight's
     this.wait = null // the tape is on its way in, and what it is put in for comes after that: { t, then }
+    this.asks = null // the deck has asked something, and this is what happens if the answer is yes
     D.papers.still = this.still
 
     this.apply()
@@ -95,7 +101,7 @@ export class Dash {
     this.moved = false
     this.look = 'wide'
     this.soon = 0
-    this.wait = null
+    this.wait = this.asks = null
     this.stow(false)
     // (the picture stands still only if the world does: somebody with a sheet in front of them just has their hands full)
     this.D.rec.still = this.D.night.state === 'held' && !this.D.night.live && !this.D.night.easy ? 1 : 0
@@ -111,9 +117,25 @@ export class Dash {
   }
   pause() {
     const { night } = this.D
-    if (this.stow() || this.hurry()) return // first whatever one has in one's hands
+    if (this.asks || this.stow() || this.hurry()) return // first whatever one has in one's hands, or has been asked
     if (night.state === 'garage') this.hooks.start()
     else night.hold()
+  }
+  // Something was kept that can't be read here, and what is about to begin would take its place. So the deck asks. Turning the key (once more) is
+  // yes, and with anything else it stays as it is.
+  ask(then) {
+    this.stow(false)
+    this.at = 'key'
+    this.look = 'wide'
+    this.soon = 0
+    this.asks = then
+    this.D.sim.events.push('tick')
+    this.print()
+  }
+  // a tap that is on none of the things: a look at the panel, or up into the night
+  beside(low) {
+    this.asks = null
+    this.look = low ? 'desk' : 'wide'
   }
   // Off we go, to wherever the finger has pointed: the hand goes back to the key, and a moment later it turns.
   off() {
@@ -131,8 +153,10 @@ export class Dash {
     const s = this.D.night.state
     return s === 'garage' || s === 'held'
   }
-  keep() {
+  keep(what) {
     if (this.guest) return // that was only the tape playing by itself
+    const { sky, clock } = this.set
+    if (what === 'sky' || what === 'clock') this.hooks.book?.likes({ sky, clock })
     try {
       localStorage.setItem(KEPT, JSON.stringify(this.set))
     } catch {
@@ -229,7 +253,10 @@ export class Dash {
     this.soon = 0
     if (this.at !== name) this.D.sim.events.push('tick')
     this.at = name
-    if (name !== 'key') this.moved = true
+    if (name !== 'key') {
+      this.moved = true
+      this.asks = null
+    }
     this.look = near ? (name === 'key' ? 'wide' : 'near') : this.look
     this.print()
   }
@@ -279,7 +306,7 @@ export class Dash {
       drove = night.state === 'drive'
     if (this.dead(what)) return
     this.soon = 0
-    this.wait = null
+    this.wait = this.asks = null
     if (what === 'order' && !sim.sheet) return
     if (drove) night.hold(true, what === 'order')
     if (!this.open) return
@@ -344,7 +371,7 @@ export class Dash {
   // whatever is open is gone: there is another scene on the tape
   clear() {
     this.stow(false)
-    this.wait = null
+    this.wait = this.asks = null
     this.D.papers.drop()
   }
   // the finger taps on the place it is at
@@ -392,6 +419,7 @@ export class Dash {
   }
   // away from whatever it is: out of the map, out of the book, back on to the road
   back() {
+    if (this.asks) return void (this.asks = null)
     if (this.stow() || this.hurry()) return
     if (this.D.night.state === 'held') this.D.night.hold(false)
     else this.focus('key')
@@ -447,7 +475,7 @@ export class Dash {
   }
   // One notch on, or back. Pressed instead of turned, a dial begins again after its last mark.
   turn(by, round = false, name = this.at) {
-    if (this.wait) return
+    if (this.wait || (this.asks && name === 'key')) return
     const own = name === this.at // and not a switch somewhere else that has a button of its own
     if (this.sheet === 'order' && own) {
       if (!this.order.turn(dir === 'rtl' ? -by : by)) return
@@ -504,12 +532,17 @@ export class Dash {
     say('notch')
     if (s.music) s.last = s.music
     this.apply()
-    this.keep()
+    this.keep(name)
   }
   press(name) {
     const s = this.set,
       { night, sim } = this.D
     if (!name && this.hurry()) return
+    if (this.asks) {
+      const yes = this.asks
+      this.asks = null
+      if (!name || name === 'key') return yes()
+    }
     if (this.sheet === 'order' && (!name || /^(hand|row)/.test(name))) {
       if (name) this.focus(name)
       if (this.order.spot === 'hand') return this.hand_over()
@@ -801,6 +834,15 @@ export class Dash {
         return dir === 'rtl' && !blocky(v.toLocaleUpperCase(lang)) ? `${b} ${v} ${a}` : `${a} ${v} ${b}`
       },
       does = (line) => ({ text: touch ? line : button('ok') + ' ' + line })
+    if (this.asks) {
+      const lost = this.hooks.lost(),
+        what = Object.keys(lost).map((name) => t('kept.' + name)),
+        why = Object.values(lost).includes('newer') ? 'newer' : 'broken'
+      return [
+        { text: t('kept.' + why, { what: new Intl.ListFormat(lang).format(what) }) },
+        ...['kept.anew', 'kept.leave'].map((id) => ({ text: t(touch ? id + '.touch' : id) })),
+      ]
+    }
     if (this.sheet === 'map')
       return touch
         ? ['map.touch', 'map.touch.back'].map((id) => ({ text: t(id) }))

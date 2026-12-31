@@ -391,7 +391,7 @@ export class Hands {
       } else if (p.thing) {
         on.dash.press(p.thing)
         if (p.finger && p.thing !== 'key') on.dash.look = 'desk'
-      } else on.dash.look = p.low && p.finger ? 'desk' : 'wide'
+      } else on.dash.beside(p.low && p.finger)
       return
     }
     if (p.mode === 'drive') {

@@ -15,6 +15,7 @@
     "hub:session": "1",
     "hub:players": "1-4",
     "hub:multiplayer": "parallel 1-4, ghost 2-4, moments 1-4",
+    "hub:saves": "night-tape.car, night-tape.shelf, night-tape.tape",
     "hub:webgpu": "required",
     "hub:play-start": "1",
     "hub:dualsense": "light bar, adaptive triggers, haptics",

@@ -227,7 +227,7 @@ for (const [keys, kmh] of [
   const kept = JSON.stringify(S.tape.pack()),
     other = make()
   other.tape.unpack(JSON.parse(kept))
-  const same = (o) => JSON.stringify({ ...o.tape.card(), more: 0 })
+  const same = (o) => JSON.stringify(o.tape.card())
   tell(same(other) === same(S), 'a tape that was put away reads the same the next day')
   other.tape.unpack({ marks: [{ kind: 'nonsense' }, null], sum: 'x', t: NaN })
   tell(other.tape.card().marks.length === 0, 'and one that is broken is an empty one')
