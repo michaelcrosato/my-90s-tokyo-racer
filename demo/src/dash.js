@@ -82,6 +82,7 @@ export class Dash {
       /* nothing is kept here: then every night starts the same */
     }
     Object.assign(this.set, hooks.book?.night)
+    this.dry()
     this.at = 'key'
     this.look = 'wide' // wide: over the dashboard into the night; desk: all of the panel; near: one thing on it
     this.sheet = null // map, book or card: what is held open
@@ -95,6 +96,13 @@ export class Dash {
 
     this.apply()
   }
+  // Slow and fast are for tonight. Whoever left the wipers running finds them on automatic when the next night begins, where they rest until it rains on
+  // the glass, or they would sweep a dry one in the garage before anybody has turned the key. (Off stays off.) Says whether they had been.
+  dry() {
+    const left = this.set.wipe !== 'off' && this.set.wipe !== 'auto'
+    if (left) this.set.wipe = 'auto'
+    return left
+  }
   // the hand goes back to the key: whatever else you do, that is the way out
   wake() {
     this.at = 'key'
@@ -105,8 +113,11 @@ export class Dash {
     this.stow(false)
     // (the picture stands still only if the world does: somebody with a sheet in front of them just has their hands full)
     this.D.rec.still = this.D.night.state === 'held' && !this.D.night.live && !this.D.night.easy ? 1 : 0
-    // a car that has been parked begins with the gearbox it is set to
-    if (this.D.night.state === 'garage') this.D.sim.drive.auto = this.set.gears === 'auto'
+    // a car that has been parked begins with the gearbox it is set to, and with its wipers at rest
+    if (this.D.night.state === 'garage') {
+      this.D.sim.drive.auto = this.set.gears === 'auto'
+      if (this.dry()) this.apply()
+    }
     this.print()
   }
   camera(kind) {

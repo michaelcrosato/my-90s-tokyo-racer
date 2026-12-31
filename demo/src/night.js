@@ -174,6 +174,7 @@ export class Night {
       n = 1 + Math.round((FAST - 1) * quick),
       { glass } = S.weather,
       up = glass.up
+    S.rush = n // (somebody has to know that this isn't how time goes by for whoever watches)
     let first = null
     for (let i = 0; i < n; i++) {
       S.idle = 99
@@ -181,6 +182,7 @@ export class Night {
       S.step(dt)
       first ||= S.prev
     }
+    S.rush = 1
     S.prev = first
     glass.was = up
     S.events = S.events.filter((e) => e === 'wind')
@@ -257,6 +259,7 @@ export class Night {
       up = W.glass.up,
       more = lot.busy ? (dt * 60 * lot.busy.mins) / lot.busy.long : dt * HOURS * quick * quick
     if (lot.busy) lot.busy.t += dt
+    S.rush = n
     let first = null
     for (let i = 0; i < n; i++) {
       S.step(dt)
@@ -264,6 +267,7 @@ export class Night {
     }
     S.prev = first
     W.glass.was = up
+    S.rush = 1
     S.hour += more
     W.late += more
     // (one hears the tape, and somebody at work, and the bell when they are done)

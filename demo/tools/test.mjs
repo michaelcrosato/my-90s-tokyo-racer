@@ -16,6 +16,7 @@ const all = [
     'turns',
     'rain',
     'attract',
+    'glance',
     'rounds',
     'laps',
   ],

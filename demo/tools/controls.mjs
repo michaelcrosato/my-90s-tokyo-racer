@@ -123,15 +123,24 @@ const S = (f, a) => p.evaluate(f, a),
   said = () => S(() => document.querySelector('#say').textContent),
   has = (f) => S(f)
 
-// where a thing is in the picture, as a player would look for it
+// Where a thing is in the picture, as a player would look for it: the middle of what one sees of it. (At its edge a tap goes beside it if the camera still
+// moves the least bit.)
 const spot = (n) =>
   S((n) => {
+    const under = (x, y) => Math.min(x, y, 1 - x, 1 - y) > 0 && D.dash.pick(D.rec.ray(x, y, D.sim.fov)).thing === n,
+      // how far it goes on from there without a gap, in steps of that size
+      far = (x, y, dx, dy) => {
+        let k = 0
+        while (k < 200 && under(x + (k + 1) * dx, y + (k + 1) * dy)) k++
+        return k
+      }
     for (let y = 0.02; y < 1; y += 0.02)
       for (let x = 0.02; x < 1; x += 0.0125) {
-        const under = (x, y) => D.dash.pick(D.rec.ray(x, y, D.sim.fov)).thing === n
         if (!under(x, y)) continue
-        const mid = Array.from({ length: 40 }, (_, k) => x + k * 0.004).filter((x) => under(x, y + 0.012))
-        return [(mid.length ? (mid[0] + mid.at(-1)) / 2 : x) * innerWidth, (y + 0.012) * innerHeight]
+        x += (0.004 * (far(x, y, 0.004, 0) - far(x, y, -0.004, 0))) / 2
+        y += (0.004 * (far(x, y, 0, 0.004) - far(x, y, 0, -0.004))) / 2
+        x += (0.004 * (far(x, y, 0.004, 0) - far(x, y, -0.004, 0))) / 2
+        return [x * innerWidth, y * innerHeight]
       }
     return null
   }, n)
@@ -470,14 +479,14 @@ const parts = {
       D.dash.set.music = 0
       D.dash.apply()
     })
-    await p.mouse.click(...(await spot('eject')))
+    await p.mouse.click(...(await found('eject')))
     await wait(150)
     ok('eject: the card of the tape', (await taken()) === 'card')
     await p.keyboard.press('n')
     ok('a new tape: the garage again', (await until(() => D.night.state === 'garage')) && (await taken()) === null)
     await until(() => !D.papers.tape.seen)
     await wait(1400)
-    await p.mouse.click(...(await spot('key')))
+    await p.mouse.click(...(await found('key')))
     await wait(100)
     ok('a click on the key: off it goes', (await state()) === 'start')
     await p.keyboard.press('Enter')
@@ -519,17 +528,42 @@ const parts = {
     await tap([300, 640])
     await wait(700)
     ok('a tap on the dashboard: held', (await state()) === 'held' && (await said()).includes('Tap'), await said())
-    await tap(await spot('key'))
+    await tap(await found('key'))
     await wait(100)
     ok('a tap on the key: on', (await state()) === 'drive')
     ok('what is set is kept', await has(() => JSON.parse(localStorage.getItem('night-tape.set')).cam === 'tape'))
     // ---- another night, with what was set in the last one, on a computer that asks for less movement
     await S(() => {
       if (D.sim.drive.auto) D.dash.press('gears')
+      while (D.dash.set.wipe !== 'fast') D.dash.press('wipe')
     })
     await p.emulateMedia({ reducedMotion: 'reduce' })
     await load()
     ok('the gearbox is still by hand', await has(() => !D.sim.drive.auto && D.dash.set.gears === 'hand'))
+    // in the garage, with the dial there: do the wipers lie still for a second?
+    const still = (dial) =>
+      S(async (dial) => {
+        const { glass } = D.sim.weather
+        let up = 0
+        for (let i = 0; i < 40; i++) {
+          up = Math.max(up, glass.up)
+          await new Promise((done) => setTimeout(done, 25))
+        }
+        return D.night.state === 'garage' && D.dash.set.wipe === dial && glass.mode === dial && up === 0
+      }, dial)
+    ok(
+      'but nobody leaves the wipers running: they were on fast, and now they lie still in the garage',
+      (await has(() => JSON.parse(localStorage.getItem('night-tape.set')).wipe === 'fast')) && (await still('auto')),
+    )
+    await S(() => D.dash.press('wipe'))
+    ok('switched on by hand they go there as well', await until(() => D.dash.set.wipe === 'slow' && D.sim.weather.glass.up > 0.2))
+    await S(() => {
+      D.dash.press('wipe')
+      D.dash.press('wipe')
+      D.night.park(D.night.from)
+    })
+    ok('and off stays off', await still('off'))
+    await S(() => D.dash.press('wipe'))
     await p.keyboard.press('Enter')
     await wait(60)
     await p.keyboard.press('Enter')
@@ -540,6 +574,11 @@ const parts = {
       await has(() => D.clock().getHours() === 9 && D.sim.day > 0.9),
       await S(() => D.clock().toTimeString()),
     )
+    await S(() => {
+      D.dash.press('wipe')
+      D.night.park(D.night.from)
+    })
+    ok('on slow all the way home: the next time the wipers lie still in the garage', await still('auto'))
     await p.emulateMedia({ reducedMotion: 'no-preference' })
     await S(() => localStorage.clear())
   },
@@ -719,10 +758,10 @@ const parts = {
     await load('', '#n=2&road')
     await p.keyboard.press('Escape')
     await wait(1500)
-    await p.mouse.click(...(await spot('map')))
+    await p.mouse.click(...(await found('map')))
     ok('a click on the map: it unfolds', (await until(() => D.papers.p === 1)) && (await taken()) === 'map')
     await wait(1500)
-    await p.mouse.move(...(await spot('link')))
+    await p.mouse.move(...(await found('link')))
     await wait(80)
     ok('the finger follows the arrow', (await S(() => D.dash.place)) === 'link')
     await p.mouse.wheel(0, 120)
@@ -732,9 +771,9 @@ const parts = {
     await wait(80)
     ok('a click beside it: folded up, and the tape is still held', (await taken()) === null && (await state()) === 'held')
     await wait(1400)
-    await p.mouse.click(...(await spot('book')))
+    await p.mouse.click(...(await found('book')))
     await wait(1700)
-    await p.mouse.click(...(await spot('more')))
+    await p.mouse.click(...(await found('more')))
     await wait(80)
     ok('a click on the right page turns it', (await leaf()) === 1)
     await p.mouse.wheel(0, -120)
@@ -806,7 +845,7 @@ const parts = {
     const first = {}
     for (const n of ['key', 'music', 'book', 'map']) first[n] = await spot(n)
     ok('upright, the first picture has all one needs', Object.values(first).every(Boolean), JSON.stringify(first))
-    await tap(first.map)
+    await tap(await found('map'))
     ok('a tap on the map: it unfolds', (await until(() => D.papers.p === 1)) && (await taken()) === 'map')
     await wait(1800)
     ok('and it says what to do with a finger', /^Tap a sign to go there Tap beside/.test(await said()), await said())
@@ -827,9 +866,9 @@ const parts = {
     await tap([195, 60])
     ok('a tap beside the map folds it up', (await taken()) === null && (await state()) === 'garage')
     await wait(1200)
-    await tap(await spot('map'))
+    await tap(await found('map'))
     await wait(1800)
-    await tap(await spot('circuit'))
+    await tap(await found('circuit'))
     ok(
       'a tap on a sign: there one goes',
       (await until(() => D.night.state === 'start')) && (await has(() => D.net.road(D.night.from.S).name === 'circuit')),
@@ -837,7 +876,7 @@ const parts = {
     )
     await load()
     await wait(400)
-    await tap(await spot('book'))
+    await tap(await found('book'))
     await wait(1800)
     ok('the book is about thumbs', (await taken()) === 'book' && /left side of the screen/.test(await said()), await said())
     await touch('touchStart', [300, 460])
@@ -1030,7 +1069,7 @@ const parts = {
     await p.mouse.move(...(await found('tape')))
     await wait(60)
     ok('over the tape the arrow is a hand', await has(() => document.querySelector('#stage').style.cursor === 'pointer'))
-    await p.mouse.click(...(await spot('tape')))
+    await p.mouse.click(...(await found('tape')))
     ok('a click on the tape: back in, and still held', (await back()) && (await state()) === 'held')
     // ---- on a phone held upright
     await p.setViewportSize({ width: 390, height: 844 })
@@ -1065,7 +1104,7 @@ const parts = {
       (await reel()) === '2/0' && /Tap the tape to go back to No\.\s3/.test(await said()),
       await said(),
     )
-    await tap(await spot('tape'))
+    await tap(await found('tape'))
     await wait(500)
     ok("a tap on it: tonight's again", (await reel()) === '3/0')
     await tap([30, 800])

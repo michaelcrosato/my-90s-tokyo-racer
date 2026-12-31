@@ -37,7 +37,7 @@ Pause, and the tape is held: the same dashboard is there. Everything on it says 
 | Wherever the engine is off (the parking area, the pits, a lay-by): let the hours go by faster | hold D | hold the left stick to the right | slide the left thumb right and hold |
 | Zoom; sound, full screen, frame rate | wheel; M, F, I | | |
 
-On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. Out of the box it is a forgiving one: the tail comes out if you ask for it, and doesn't come round. Switch the help off, and it does. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time. If it had run for two hours by then, it was full: it is on the shelf, and the next time is another night.
+On an Xbox controller the prompts say A, LT and so on. The car drives itself until you take over, and again when you let go of everything. Whoever holds the camera then looks about now and then, and at nothing twice within five minutes. Out of the box it is a forgiving one: the tail comes out if you ask for it, and doesn't come round. Switch the help off, and it does. To back up, stay on the brake once you have stopped. Close the page in the middle of a drive, and the tape is still in the camera the next time. If it had run for two hours by then, it was full: it is on the shelf, and the next time is another night.
 
 ![The same instant through the three cameras: a camcorder, 16 mm film, and no camera at all](docs/three-cameras.jpg)
 
@@ -47,7 +47,7 @@ On an Xbox controller the prompts say A, LT and so on. The car drives itself unt
 
 ![Four pictures in the rain: a street of neon drawn out in the wet road, a truck in its own spray on the bridge, the works along the Yokohane, and the same rain on 16 mm film](docs/rain.jpg)
 
-Showers come and go, and the first one of your first night begins after a minute or so. The road turns into a mirror for everything that shines, you need a good third more of it to stop, and at speed the car swims on deep puddles. Everybody else drives a little slower and leaves more room. In the tunnels it is dry, and quiet. The wipers look after themselves until you do it.
+Showers come and go, and the first one of your first night begins after a minute or so. The road turns into a mirror for everything that shines, you need a good third more of it to stop, and at speed the car swims on deep puddles. Everybody else drives a little slower and leaves more room. In the tunnels it is dry, and quiet. The wipers look after themselves until you do it, and again when the next night begins.
 
 The dial on the left of the clock decides: dry, changing, or rain, at once and also while the tape is held.
 

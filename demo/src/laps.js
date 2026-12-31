@@ -2,6 +2,7 @@ import { HAS } from './ways.js'
 import { Stop, people, LOT_ROW } from './stop.js'
 import { HALF as LONG, WIDE } from './turns.js'
 import { HALF, FINISH, PITS, BOXES, box, clock } from './track.js'
+import { about } from './glance.js'
 
 // Who is at the circuit tonight, and what goes on there. Somebody has rented it until the sun comes up, and whoever likes may drive. It is
 // no race: a few people go round as well as they can, and make room for each other. The other coupe has come along. A clock at the line
@@ -545,23 +546,17 @@ export class Laps extends Stop {
     if (!this.rest || this.rest.start || this.quick > 0.02) return (this.gaze = null)
     if (asked.tyres === 'looks') return (this.gaze = P(f.at, f.d, 0.75, 50, 3))
     if (asked.tyres === 'comes') return (this.gaze = P(f.at, f.d, 1.2, 48))
+    // whoever comes by on the track, a box, the board, the wall
+    const sees = ['box', 'track', null, 'board', 'wall', null]
     this.eye = (this.eye ?? 6) - dt
     if (this.eye < 0) {
-      this.nth = (this.nth ?? -1) + 1
+      this.nth = about(sim, sees, (this.nth ?? -1) + 1)
       this.eye = 5 + 4 * h(this.nth * 3.1)
     }
-    // whoever comes by on the track, a box, the board, the wall
-    const n = this.nth ?? -1,
+    const name = sees[this.nth ?? -1],
       next = BOXES.open.map(box).find((s) => s > at + 4) ?? box(27),
-      sees = [
-        () => P(next, PITS.deep + 2, 1.2, 40),
-        () => P(at + 40, -2, 0.8, 46),
-        () => null,
-        () => P(251, 0, 6.2, 26),
-        () => P(226, 9, 1.4, 34),
-        () => null,
-      ]
-    this.gaze = n < 0 ? null : sees[n % sees.length]()
+      q = { box: [next, PITS.deep + 2, 1.2, 40], track: [at + 40, -2, 0.8, 46], board: [251, 0, 6.2, 26], wall: [226, 9, 1.4, 34] }[name]
+    this.gaze = q ? { name, ...P(...q) } : null
   }
   // nothing moves about here that needs a lamp of its own
   lights() {
