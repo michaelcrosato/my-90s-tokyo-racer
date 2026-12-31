@@ -36,7 +36,7 @@ export class Pace {
     this.until = 0 // which is until then
     this.since = -99
     this.settled = null // the level that has held for a while
-    this.first = 4
+    this.age = [0, 0] // pictures, and milliseconds
     this.start()
   }
   start() {
@@ -53,8 +53,10 @@ export class Pace {
   // Says which level to go to, or nothing.
   step(now, gap, T) {
     const { level, work } = this
-    // (the very first ones say nothing: the graphics card is still learning its shaders)
-    if (this.first-- > 0) return this.start() || null
+    // (the very first ones say nothing: the graphics card is still learning its shaders, and nobody knows yet how this browser reports)
+    this.age[0]++
+    this.age[1] += gap
+    if (this.age[0] < 5 || this.age[1] < 600) return this.start() || null
     this.n++
     this.time += gap / 1000
     this.gaps.push(gap)
@@ -95,10 +97,12 @@ export class Pace {
     const next = level + 1
     if (held < 4 || next >= LEVELS.length || (next >= this.limit && now < this.until)) return null
     // Is there room for more? If nobody knows yet what more costs, it has to be tried. Otherwise it has to fit in with what the browser says, or, now and
-    // then, at least with what there is to do, because of what the browser says some of it may only be waiting.
+    // then, at least with what there is to do, because of what the browser says some of it may only be waiting. And if there has been plenty of room for half
+    // a minute, what one thinks one knows is wrong.
     const all = (this.each * work(next)) / 1e6,
-      more = this.gpu + (this.each * (work(next) - work(level))) / 1e6
-    if (this.each ? more < room * 1.05 || (held > 12 && all < room * 0.8) : this.gpu < room * 1.1) return this.go(next, now)
+      more = this.gpu + (this.each * (work(next) - work(level))) / 1e6,
+      fits = this.each ? more < room * 1.05 || (held > 12 && all < room * 0.8) : this.gpu < room * 1.1
+    if (fits || (held > 25 && this.gpu < room * 0.6)) return this.go(next, now)
     return null
   }
   go(to, now) {

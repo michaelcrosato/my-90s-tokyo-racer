@@ -6,7 +6,7 @@ const DOTS = 172800,
   work = (l) => LEVELS[l][0] * LEVELS[l][1] * DOTS,
   T = 1000 / 60
 // base: milliseconds of a picture that has no scene in it; each: of one full exposure; cpu; lag: how late the browser says so; hz: of the screen
-const play = ({ base = 2, each, cpu = 3, lag = 2, hz = 60, from = FIRST.coarse, minutes = 5, scene = () => 1, noise = 0.08 }) => {
+const play = ({ base = 2, each, cpu = 3, lag = 2, poll = 0, hz = 60, from = FIRST.coarse, minutes = 5, scene = () => 1, noise = 0.08 }) => {
   const p = new Pace(from, work),
     log = [],
     tick = 1000 / hz
@@ -24,8 +24,9 @@ const play = ({ base = 2, each, cpu = 3, lag = 2, hz = 60, from = FIRST.coarse, 
       need = base + each * n * part * k,
       done = Math.max(t + cpu, free) + need
     // (what the browser says, and when)
-    p.took(cpu, done + lag - Math.max(t + cpu, said))
-    said = done + lag
+    const told = poll ? Math.ceil(done / poll) * poll : done + lag
+    p.took(cpu, told - Math.max(t + cpu, said))
+    said = told
     free = done
     // the next picture comes with the next tick of the screen for which this program has time and the card isn't more than two pictures behind
     const next = Math.ceil((Math.max(t + cpu, done - 2 * Math.max(T, need), t + T * 0.92) - 0.01) / tick) * tick,
@@ -46,6 +47,7 @@ const best = ({ base = 2, each, room = T }) => LEVELS.findLastIndex(([n, k]) => 
 const MACHINES = {
   'a tablet of 2020': { each: 4 },
   'the same, and its browser says so late': { each: 4, lag: 7 },
+  'the same, and its browser only looks every 100 ms': { each: 4, poll: 100 },
   'the same, saving its battery': { each: 4, hz: 30, room: 2 * T },
   'a phone of 2020': { each: 2.6, base: 3, cpu: 5 },
   'a slow phone': { each: 7, base: 4, cpu: 7 },

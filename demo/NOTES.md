@@ -7,7 +7,7 @@ A proof that a game can look like the stills in `reference/`, that it can feel l
 ## How a picture is made
 
 1. **The person filming** (`sim.js`, `operate`): turns to the action late, never holds still, zooms, loses focus, and now and then films something else than the road ([more](#what-the-camera-turns-to)). A bump or a crash shakes the camera and the tape.
-2. **Exposures** (`camera.js`, `shoot`): the scene is drawn up to 16 times per field, each at its own moment while the shutter is open and through its own point of the lens. All of them go into one texture in a single pass (`THREE.ArrayCamera`) and are averaged. That gives motion blur, focus blur and antialiasing in one go. It's affordable because a field is only 720 × 240, or 960 × 240 in a 16:9 window.
+2. **Exposures** (`camera.js`, `shoot`): the scene is drawn up to 16 times per field, each at its own moment while the shutter is open and through its own point of the lens. All of them go into one texture in a single pass (`THREE.ArrayCamera`) and are averaged. That gives motion blur, focus blur and antialiasing in one go. It's affordable because a field is only 720 × 240, or 960 × 240 in a 16:9 window. How many there are, and how wide, depends on how much time there is ([What a picture costs](#what-a-picture-costs)).
 3. **Light** (`shade.js`): real units, lamps in candela and surfaces in cd/m². Headlights have a sharp upper edge. Paint, signs and plates throw light back to where it came from. Lacquer, glass and chrome mirror every lamp, sharply, wherever the ray they send on passes it. By day the sky and the sun are added, in the same units (*What time it is*, below).
 4. **Lens and sensor** (`camera.js`): distortion, colour fringes, glare, streaks from a wiped windscreen, vertical smear, exposure that reacts late, a white balance that reacts later still, noise that grows with gain, highlights that clip, colour that fades in the dark.
 5. **Tape**: about 3 MHz for brightness and a sixth of that for colour, ringing edges, jittering lines, dropouts, a torn bottom line. Then two fields, a sixtieth of a second apart, are woven into one picture.
@@ -32,6 +32,52 @@ While the car drives itself, after 30 to 50 seconds of road the camera turns to 
 - What doesn't shine by itself is only filmed by day, and out of the side window after dark only in town: over the harbour the picture was black. The driver's hands are seen from where no dial gets into the picture, or it would be the speedometer again.
 - From where one really sees the tower or the sun is in the list (`from`). `tools/glance.mjs` looks through everything that stands in between, and drives for half an hour with a stopwatch. The two towers of the town hall are behind other houses nearly everywhere, so they aren't in it.
 - Nobody looks away while you drive, nor in one of the short jobs: in one of those the camera could have won by itself, by looking at the tower.
+
+## What a picture costs
+
+The owner wants it to run as well as it can on a phone or tablet of 2020, an iPad of the 8th generation at the oldest (2026-12-31). There was none to try it on, so everything here was counted, or timed in software. Safari has WebGPU since version 26, and that iPad gets it. Its chip can do all the page needs.
+
+Such a chip is different from a graphics card in three ways, and each of them says what to save:
+
+- **Every call is a message.** In Safari, whatever a page asks of the graphics card goes to another process, one call at a time. A picture with six exposures took @@ of them, now it is @@ .
+- **It works tile by tile.** All triangles of a picture are sorted into tiles first and carried to the memory and back, with everything the shader wants to know about their corners. So triangles cost more than on a PC, and so does every texture that is drawn on.
+- **It finds out what is hidden before it paints anything,** but only for what can't have holes in it. One `discard` anywhere in a shader, and it has to paint first.
+
+| six exposures | calls | triangles an exposure | and for the shadows | sent |
+|---|---|---|---|---|
+@@TABLE@@
+
+`node tools/cost.mjs` counts that at twelve places, in seconds, without drawing anything, and has limits. What came of it:
+
+- **The world is one heap** (`heap.js`): one buffer with all corners, 40 bytes each instead of 64, and one list of triangles, first everything solid and then everything with holes, which has a shader of its own. A picture binds it once and then only says from where to where. Pieces that lie side by side are one stretch.
+- **All numbers the shaders share are one block** (`board.js`), sent once a picture. three.js sent each of them by itself, for every thing in the picture.
+- **What the camera does to a picture is one list** (`lab.js`). three.js makes a scene of each of those twenty steps; it still does so once, and `lab.js` looks over its shoulder.
+- **Far away there are fewer triangles.** The ground has squares of 12 metres from 450 metres on and of 24 from a kilometre on, posts and kerbs end at 600, and a car, a person and the driver's arms have a thinner version (`thin.js`). None of them has a corner of its own: it is another list of the same corners. In the 24 pictures I compared, nothing changed that one could see.
+- **Lamps that can't matter are passed over first,** before the shader works anything out about them: behind the surface, too far away and not in line with a reflection, or shining the other way. That was a quarter of the time.
+
+### How much of it there is time for
+
+`pace.js` watches how long pictures take, goes down within a second or two when they come late and up slowly when there is room. Where it has settled is kept on the device (`night-tape.pace`), and next time it begins there. `node tools/pace.mjs` tries it on machines that don't exist: a tablet of 2020, one that saves its battery, one whose browser says too late that a picture is finished, an old laptop, a new phone. In the page, `#info` at the end of the address, or the key for it, says what it has come to.
+
+Exposures don't have to be as wide as the picture, because a tape doesn't show more than 290 lines across. How far a picture is from one with 64 exposures (the root of the mean square, in thousandths, at three places by day and night):
+
+| exposures × share of the width | work | off by |
+|---|---|---|
+| 2 × ½ | 1 | 31 |
+| 4 × ½ | 2 | 17 |
+| 4 × 1 | 4 | 15 |
+| **8 × ½** | **4** | **12** |
+| 6 × 1 | 6 | 13 |
+| 8 × 1 | 8 | 10 |
+| 16 × 1 | 16 | 8 |
+
+So half the width comes first and more exposures second, and the full width comes back last. On the five lowest levels the window has 1.7 million dots at the most, the shadows a quarter of theirs, and the detailed cars begin closer. With no camera in between, where there is nothing to hide behind, the one exposure gets smaller both ways instead.
+
+A card that is three pictures behind gets no fourth one. In Safari they would pile up, and whoever drives would see everything late.
+
+### The start
+
+The first picture in the garage came after 8.2 seconds in this container and comes after 5.3 now. The land was worked out three times, for up close, far away and the panorama. Whether a tree may stand somewhere was asked of a list of all places where none may. The detailed models of six kinds of car are built once the picture is there, one after the other, or when one comes close. And the graphics card learns only the shaders it needs in the garage, and the others one by one while the car stands there (`teach` in `main.js`). The world that comes out is the same, number for number.
 
 ## The beginning, and the dashboard
 
@@ -104,7 +150,7 @@ A change to an English line means the nine others too. Whole sentences only: a m
 - **Lamps go into the shader sorted by `S`,** and a table says where to start for every ten metres. Where two roads run side by side, each has copies of the other's lamps, and the loop has copies of its beginning at its end. That is why the shader needs to know nothing about splits.
 - **Out in the country and in town the roads have more to them,** all of it in `roads.js`: `narrow` says from where to where there is one lane each way, `ground` where a road lies on the ground, `verge` how much soft ground there is beside it, `ease` how fast others go, `apart` that nobody ends up there who hasn't chosen to, `gate` where the toll is, `bay` where one can pull in, `city` everything about the street. Where one road simply goes on as another there is no split (`seams`): the pass becomes the coast.
 - **The old loop is still the same town:** its houses are drawn with the same dice in the same order. What would stand on a new road is thought up and then not built.
-- **What is drawn is drawn once for every exposure,** so it matters less how many corners there are than how many things. When the country and the street had come, 264 things were drawn on the loop where there had been 54, and nobody could see any of the new ones. Now every piece of the world knows where it belongs (`of`), and `order` in `main.js` how far away that can be seen: from an expressway not much of a street, from the city at night no mountains, and by day all of them in one piece. That makes 60, and 95 at most.
+- **What is drawn is drawn once for every exposure.** When the country and the street had come, 264 things were drawn on the loop where there had been 54, and nobody could see any of the new ones. So every piece of the world knows where it belongs (`of`), and `order` in `main.js` how far away that can be seen: from an expressway not much of a street, from the city at night no mountains, and by day all of them as one panorama.
 - **Landmarks have their own light.** They are far from any lamp in the table, so their materials (15 to 24 in `shade.js`) work out what their own lamps do to them. The far shore and its reflections in the water come from one function, so every light has its own streak.
 
 ## How your car drives
@@ -344,6 +390,9 @@ Left there, because it would have meant another renderer, or because this one do
 - What a headlight does to the flat tail of the car in front is right, and burns it out all the same. Cars get 40% of it.
 - The other coupe used to go as fast as you do, 24 m ahead. A careful driver slowed down for it, so it slowed down as well, and in the end both crawled. Whoever leads now keeps its own pace.
 - A canvas nobody has asked for its context can't be copied to the graphics card.
+- Mesa's software driver never came back from a loop with a `continue` in it, if there was no way out of the shader before the loop. The world's solid half has no `discard` any more, and the first try seemed to hang. The tools for that driver set `MESA`, and then there is one that nobody takes (`WHOLE` in `shade.js`).
+- A number that is the same at all four corners of a wall comes across it a little different for every dot. As the seed for dice that is another house each time: some windows sparkled, and had done so from the first day. The shader rounds it now, and `heap.js` rounds it the same way.
+- three.js r188 sends each number that has changed in a shared block by itself, so ninety numbers are ninety messages. One array is one message.
 - Mesa's software driver drew the whole dashboard black when a texture's level of detail was `log2(x) - 0.4`. With `log2(0.76 * x)`, which is the same, it didn't.
 - three.js keeps `cameraPosition` in a group of its own. A vertex shader that reads it next to a table in a texture doesn't build ("not in the binding visibility"), so `rain.js` hands the place of the camera in itself.
 - In WGSL a parameter called `tan` hides the function `tan`.
@@ -398,7 +447,7 @@ With a card, the same tools use it: on an RTX 3060 Ti three seconds of film with
 - **Bounced light.** The sun throws shadows. What it lights does not light anything else, except for a share that is guessed.
 - **What anything costs, and what earns money.** That is the owner's to decide (*A car made of parts*).
 - **More than one avenue.** The street is one road with one famous crossing. The streets that cross it are scenery, and nobody can turn into them.
-- **Phones and speakers.** It was built without a graphics card, a phone or speakers. On an RTX 3060 Ti it has since held 60 fields a second at all 16 exposures (7 to 9 ms each) and 24 frames of film (19 ms), on 2026-12-24. On a Samsung Galaxy S25 the finished game ran smoothly the same day, and the touch controls worked; how many exposures it settled on nobody has noted. The rain ran smoothly on it too, the day after, and by then the owner and a friend had played it on two different computers, with a controller as well. The parking area ran smoothly on the phone that same day. In software, standing there takes about as long as an open stretch of the loop, and less than a tunnel. The morning and the scenes were only measured in software. Speakers still need checking. `pace` in `app.js` lowers the number of exposures when the card is too slow, but it has only been tested with simulated cards.
+- **Phones and speakers.** It was built without a graphics card, a phone or speakers. On an RTX 3060 Ti it has since held 60 fields a second at all 16 exposures (7 to 9 ms each) and 24 frames of film (19 ms), on 2026-12-24. On a Samsung Galaxy S25 the finished game ran smoothly the same day, and the touch controls worked; how many exposures it settled on nobody has noted. The rain ran smoothly on it too, the day after, and by then the owner and a friend had played it on two different computers, with a controller as well. The parking area ran smoothly on the phone that same day. In software, standing there takes about as long as an open stretch of the loop, and less than a tunnel. The morning and the scenes were only measured in software. Speakers still need checking. `pace.js` finds out how many exposures there is time for, but it has only been tried on machines that don't exist. On an iPad, or in Safari at all, nobody has seen the game yet.
 - **Other cars in the mirrors.** You see their lamps, not the cars.
 
 `src/jp.woff2` is a subset of Noto Sans JP (SIL Open Font License 1.1), and `src/gecam/` and `src/sounds/` come from my-gecam (above). Everything else was written for this demo.

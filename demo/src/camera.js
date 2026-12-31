@@ -499,8 +499,9 @@ export class Recorder {
     }
     return S
   }
-  // Takes up this camera, with so many exposures, and `part` of the dots in each of them.
-  use(device, N = this.N, part = this.part) {
+  // Takes up this camera, with so many exposures, and `part` of the dots in each of them: all, if nobody says otherwise. Without any number it stays as it is.
+  use(device, N, part = N ? 1 : this.part) {
+    N ||= this.N
     this.part = part
     if (!this.sets[device]) this.learn = true
     const S = (this.sets[device] ||= this.build(device, N)),

@@ -47,6 +47,7 @@ let D,
   info = q.has('info'), // (or a key: how many pictures there are a second, and of what)
   flying = 0, // pictures the graphics card hasn't finished yet,
   landed = 0, // when it finished the last one,
+  bunch = 0, // how often it says so of several at once,
   drawn = 0, // when the one before this was drawn,
   level = null, // and the level to go to with the next one
   asked = -1e9 // when the browser was last asked to let us make a sound
@@ -306,8 +307,9 @@ function change(l) {
 function picture(now, el) {
   const T = D.rec.device === 'film' ? 1 / 24 : 1 / 60
   acc += el
-  // (a graphics card that is three pictures behind gets no fourth one: whoever drives would see everything too late)
-  if (acc < T * 0.92 || flying > 2) return
+  // (A graphics card that is three pictures behind gets no fourth one: whoever drives would see everything too late. If a browser only looks now and then
+  // whether something is finished, and then says so of several at once, it isn't behind.)
+  if (acc < T * 0.92 || flying > (bunch > 0.3 ? 12 : 2)) return
   if (level !== null) change(level)
   level = null
   const now0 = performance.now()
@@ -348,6 +350,7 @@ function picture(now, el) {
   flying++
   D.renderer.backend.device.queue.onSubmittedWorkDone().then(() => {
     const at = performance.now()
+    bunch += ((at - landed < 4 ? 1 : 0) - bunch) * 0.1
     pace.took(null, at - Math.max(sent, landed))
     landed = at
     flying--
