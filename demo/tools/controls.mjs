@@ -526,10 +526,35 @@ const parts = {
     // ---- another night, with what was set in the last one, on a computer that asks for less movement
     await S(() => {
       if (D.sim.drive.auto) D.dash.press('gears')
+      while (D.dash.set.wipe !== 'fast') D.dash.press('wipe')
     })
     await p.emulateMedia({ reducedMotion: 'reduce' })
     await load()
     ok('the gearbox is still by hand', await has(() => !D.sim.drive.auto && D.dash.set.gears === 'hand'))
+    // in the garage, with the dial there: do the wipers lie still for a second?
+    const still = (dial) =>
+      S(async (dial) => {
+        const { glass } = D.sim.weather
+        let up = 0
+        for (let i = 0; i < 40; i++) {
+          up = Math.max(up, glass.up)
+          await new Promise((done) => setTimeout(done, 25))
+        }
+        return D.night.state === 'garage' && D.dash.set.wipe === dial && glass.mode === dial && up === 0
+      }, dial)
+    ok(
+      'but nobody leaves the wipers running: they were on fast, and now they lie still in the garage',
+      (await has(() => JSON.parse(localStorage.getItem('night-tape.set')).wipe === 'fast')) && (await still('auto')),
+    )
+    await S(() => D.dash.press('wipe'))
+    ok('switched on by hand they go there as well', await until(() => D.dash.set.wipe === 'slow' && D.sim.weather.glass.up > 0.2))
+    await S(() => {
+      D.dash.press('wipe')
+      D.dash.press('wipe')
+      D.night.park(D.night.from)
+    })
+    ok('and off stays off', await still('off'))
+    await S(() => D.dash.press('wipe'))
     await p.keyboard.press('Enter')
     await wait(60)
     await p.keyboard.press('Enter')
@@ -540,6 +565,11 @@ const parts = {
       await has(() => D.clock().getHours() === 9 && D.sim.day > 0.9),
       await S(() => D.clock().toTimeString()),
     )
+    await S(() => {
+      D.dash.press('wipe')
+      D.night.park(D.night.from)
+    })
+    ok('on slow all the way home: the next time the wipers lie still in the garage', await still('auto'))
     await p.emulateMedia({ reducedMotion: 'no-preference' })
     await S(() => localStorage.clear())
   },
