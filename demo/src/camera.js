@@ -334,10 +334,18 @@ export class Recorder {
   run(q, t) {
     this.lab.run(q, t)
   }
+  // how many exposures with this kind of camera, if there is time for N on a tape. (With no camera in between there are only a few: these just smooth the edges.)
+  shots(d, N) {
+    return d === 'none' ? Math.min(this.plain, N >= 12 ? 4 : N >= 6 ? 2 : 1) : N
+  }
+  // The exposures lie side by side on one sheet, and it is no larger than they need: a phone carries all of it to its memory and back.
+  sheet(n) {
+    const cols = [0, 1, 2, 3, 2][n] ?? (n > 6 ? 4 : 3)
+    return [cols, Math.ceil(n / cols)]
+  }
   // the targets and passes of one kind of camera, made the first time it is picked up
-  build(d) {
-    const cols = d === 'none' ? 2 : 4,
-      rows = cols,
+  build(d, N) {
+    const [cols, rows] = this.sheet(this.shots(d, N)),
       [W, H] = this.dots(d),
       S = { W, H, cols, rows },
       p = screenCoordinate.xy,
@@ -477,9 +485,15 @@ export class Recorder {
   }
   use(device, N = this.N) {
     if (!this.sets[device]) this.learn = true
-    const S = (this.sets[device] ||= this.build(device))
+    const S = (this.sets[device] ||= this.build(device, N)),
+      n = this.shots(device, N),
+      [cols, rows] = this.sheet(n)
     if (device !== this.device) this.fresh = true
-    Object.assign(this, S, { device, N, n: device === 'none' ? Math.min(this.plain, N >= 12 ? 4 : N >= 6 ? 2 : 1) : N })
+    if (cols !== S.cols || rows !== S.rows) {
+      Object.assign(S, { cols, rows })
+      S.atlas.setSize(S.W * cols, S.H * rows)
+    }
+    Object.assign(this, S, { device, N, n })
     this.lab.forget()
     this.u.size.value.set(S.W, S.H)
     this.u.grid.value.set(S.cols, S.rows, this.n, 0)

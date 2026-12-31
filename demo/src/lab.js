@@ -2,6 +2,20 @@
 // make a tape of it. For three.js each step is a whole scene, with a list of things to draw, a list of orders, and a delivery of its own, and that took
 // the processor longer than the city. So three.js does every step once. After that its shader and its textures are known, and it is asked for here: all steps
 // in one list, delivered once.
+
+// How far away everything is matters only while a picture is being drawn, and nobody asks afterwards. three.js keeps it all the same, and for a phone that is
+// as much to carry as the picture itself.
+export const thrifty = () => {
+  const P = globalThis.GPUCommandEncoder?.prototype
+  if (!P || P.thrifty) return
+  const begin = P.beginRenderPass
+  P.thrifty = true
+  P.beginRenderPass = function (o) {
+    if (o.depthStencilAttachment) o.depthStencilAttachment.depthStoreOp = 'discard'
+    return begin.call(this, o)
+  }
+}
+
 export class Lab {
   // board: the numbers the steps go by (board.js). They have to be the same for all the steps of a picture.
   constructor(renderer, board) {

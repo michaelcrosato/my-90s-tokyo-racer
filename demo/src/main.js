@@ -3,6 +3,7 @@ import { makeRoads } from './roads.js'
 import { makeAtlas } from './atlas.js'
 import { makeWorld } from './world.js'
 import { Heap, WORDS } from './heap.js'
+import { thrifty } from './lab.js'
 import { makeShading, noiseTexture, KINDS } from './shade.js'
 import { coupe, sedan, truck } from './cars.js'
 import { van, estate, light as small, bus } from './vans.js'
@@ -34,6 +35,7 @@ export async function start(canvas, opt = {}) {
     ready = renderer.init(), // the graphics card takes a moment to answer, and in the meantime the driver gets a pair of hands
     arms = new Arms()
   await ready
+  thrifty()
   if (!renderer.backend.isWebGPUBackend) throw new Error('no-webgpu')
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace
   renderer.toneMapping = THREE.NoToneMapping
