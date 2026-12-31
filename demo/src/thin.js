@@ -4,17 +4,26 @@ import * as THREE from 'three/webgpu'
 // belong to the same part and look the same way, and a triangle that has nothing left between its corners goes. No corner moves, and none is new: the answer
 // is only another list of who is joined to whom, so both versions share all the rest.
 //
-// p, n, d, i: places, directions, the four numbers that say what a corner is made of and belongs to, and the triangles. from, to: only this stretch of them
-export const thin = (p, n, d, i, size, from = 0, to = i.length) => {
+// p, n, d, i: places, directions, the four numbers that say what a corner is made of and belongs to, and the triangles. from, to: only this stretch of them.
+// lit: the materials that shine. One sees a tail-light from much further away than its size says, so it stays as it is, and so does whatever is next to it.
+export const thin = (p, n, d, i, size, { from = 0, to = i.length, lit = null } = {}) => {
   const joined = new Map(), // where a corner has gone: the first one that was there
     first = new Map(),
     parts = new Map(),
     f = 1 / size
   let last = null,
     part = 0
+  const lamps = new Set(),
+    N = 1 / 0.07,
+    box = (v, a, b, c) =>
+      ((Math.floor(p[v * 3] * N) + a + 512) * 1024 + Math.floor(p[v * 3 + 1] * N) + b + 512) * 1024 + Math.floor(p[v * 3 + 2] * N) + c + 512
+  if (lit)
+    for (let v = 0; v < p.length / 3; v++)
+      if (lit.has(d[v * 4])) for (let k = 0; k < 27; k++) lamps.add(box(v, (k % 3) - 1, (Math.floor(k / 3) % 3) - 1, Math.floor(k / 9) - 1))
   const go = (v) => {
     const had = joined.get(v)
     if (had !== undefined) return had
+    if (lit && lamps.has(box(v, 0, 0, 0))) return (joined.set(v, v), v)
     const a = v * 4
     if (last === null || d[a] !== d[last] || d[a + 1] !== d[last + 1] || d[a + 2] !== d[last + 2] || d[a + 3] !== d[last + 3]) {
       const k = d[a] + ',' + d[a + 1] + ',' + d[a + 2] + ',' + d[a + 3]
@@ -46,10 +55,10 @@ export const thin = (p, n, d, i, size, from = 0, to = i.length) => {
 }
 
 // A thing and its thinner version in one buffer. Says where each of them lies: from which place in the list, and how long it is.
-export const both = (g, size) => {
+export const both = (g, size, lit) => {
   const ix = g.index.array,
     { position: p, normal: n, dat: d } = g.attributes,
-    less = thin(p.array, n.array, d.array, ix, size),
+    less = thin(p.array, n.array, d.array, ix, size, { lit }),
     all = new Uint32Array(ix.length + less.length)
   all.set(ix)
   all.set(less, ix.length)

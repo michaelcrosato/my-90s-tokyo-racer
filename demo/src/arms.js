@@ -579,7 +579,7 @@ function body() {
       g.i.slice(cut[0], cut[2]),
       fine,
       [...g.i.slice(0, cut[0]), ...g.i.slice(cut[2])],
-      [...thin(...A, g.i, 0.005, 0, cut[0]), ...sleeve, ...thin(...A, rough, 0.008)],
+      [...thin(...A, g.i, 0.005, { to: cut[0] }), ...sleeve, ...thin(...A, rough, 0.008)],
     ]
   geo.setIndex(new THREE.BufferAttribute(new Uint32Array(parts.flat()), 1))
   const some = []

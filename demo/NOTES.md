@@ -39,41 +39,46 @@ The owner wants it to run as well as it can on a phone or tablet of 2020, an iPa
 
 Such a chip is different from a graphics card in three ways, and each of them says what to save:
 
-- **Every call is a message.** In Safari, whatever a page asks of the graphics card goes to another process, one call at a time. A picture with six exposures took @@ of them, now it is @@ .
+- **Every call is a message.** In Safari, whatever a page asks of the graphics card goes to another process, one call at a time. A picture with six exposures took 700 to 2,500 of them, and now it takes 560 to 1,000.
 - **It works tile by tile.** All triangles of a picture are sorted into tiles first and carried to the memory and back, with everything the shader wants to know about their corners. So triangles cost more than on a PC, and so does every texture that is drawn on.
 - **It finds out what is hidden before it paints anything,** but only for what can't have holes in it. One `discard` anywhere in a shader, and it has to paint first.
 
 | six exposures | calls | triangles an exposure | and for the shadows | sent |
 |---|---|---|---|---|
-@@TABLE@@
+| the loop at night | 1,558 → 608 | 191k → 132k | none | 119 → 93 KB |
+| the loop in the rush hour | 2,103 → 630 | 266k → 145k | 142k → 34k | 147 → 98 KB |
+| Shibuya, the crossing in the evening | 1,842 → 793 | 478k → 233k | none | 144 → 114 KB |
+| Shibuya at noon | 2,112 → 996 | 565k → 279k | 401k → 124k | 154 → 118 KB |
+| the pass at noon | 1,888 → 634 | 268k → 157k | 100k → 43k | 127 → 98 KB |
+| the coast at noon | 2,518 → 809 | 434k → 204k | 202k → 52k | 137 → 98 KB |
 
-`node tools/cost.mjs` counts that at twelve places, in seconds, without drawing anything, and has limits. What came of it:
+`node tools/cost.mjs` counts that at twelve places, in half a minute, without drawing anything, and has limits. In software a picture with six whole exposures takes 5 to 30% less time than before, and as a tablet gets it, half. What was done:
 
 - **The world is one heap** (`heap.js`): one buffer with all corners, 40 bytes each instead of 64, and one list of triangles, first everything solid and then everything with holes, which has a shader of its own. A picture binds it once and then only says from where to where. Pieces that lie side by side are one stretch.
 - **All numbers the shaders share are one block** (`board.js`), sent once a picture. three.js sent each of them by itself, for every thing in the picture.
 - **What the camera does to a picture is one list** (`lab.js`). three.js makes a scene of each of those twenty steps; it still does so once, and `lab.js` looks over its shoulder.
-- **Far away there are fewer triangles.** The ground has squares of 12 metres from 450 metres on and of 24 from a kilometre on, posts and kerbs end at 600, and a car, a person and the driver's arms have a thinner version (`thin.js`). None of them has a corner of its own: it is another list of the same corners. In the 24 pictures I compared, nothing changed that one could see.
+- **Far away there are fewer triangles.** The ground has squares of 12 metres from 450 metres on and of 24 from a kilometre on, posts and kerbs end at 600, and a car, a person and the driver's arms have a thinner version (`thin.js`). None of them has a corner of its own: it is another list of the same corners. Passers-by have a simpler model, and only those in view are drawn. In the 24 pictures I compared there is nothing one could see of it.
 - **Lamps that can't matter are passed over first,** before the shader works anything out about them: behind the surface, too far away and not in line with a reflection, or shining the other way. That was a quarter of the time.
 
 ### How much of it there is time for
 
 `pace.js` watches how long pictures take, goes down within a second or two when they come late and up slowly when there is room. Where it has settled is kept on the device (`night-tape.pace`), and next time it begins there. `node tools/pace.mjs` tries it on machines that don't exist: a tablet of 2020, one that saves its battery, one whose browser says too late that a picture is finished, an old laptop, a new phone. In the page, `#info` at the end of the address, or the key for it, says what it has come to.
 
-Exposures don't have to be as wide as the picture, because a tape doesn't show more than 290 lines across. How far a picture is from one with 64 exposures (the root of the mean square, in thousandths, at three places by day and night):
+Exposures don't have to be as wide as the picture, because a tape doesn't show more than 290 lines across. How far a picture is from one with 64 exposures (the root of the mean square, in thousandths of what a tape can show; by day on the loop and at the coast, and at night on the loop):
 
-| exposures × share of the width | work | off by |
-|---|---|---|
-| 2 × ½ | 1 | 31 |
-| 4 × ½ | 2 | 17 |
-| 4 × 1 | 4 | 15 |
-| **8 × ½** | **4** | **12** |
-| 6 × 1 | 6 | 13 |
-| 8 × 1 | 8 | 10 |
-| 16 × 1 | 16 | 8 |
+| exposures × share of the width | work | by day | at night |
+|---|---|---|---|
+| 2 × ½ | 1 | 31 | 94 |
+| 4 × ½ | 2 | 17 | 67 |
+| 4 × 1 | 4 | 15 | 56 |
+| **8 × ½** | **4** | **12** | **57** |
+| 6 × 1 | 6 | 13 | 48 |
+| 8 × 1 | 8 | 10 | 45 |
+| 16 × 1 | 16 | 6 | 29 |
 
-So half the width comes first and more exposures second, and the full width comes back last. On the five lowest levels the window has 1.7 million dots at the most, the shadows a quarter of theirs, and the detailed cars begin closer. With no camera in between, where there is nothing to hide behind, the one exposure gets smaller both ways instead.
+So half the width comes first and more exposures second, and the full width comes back last. On the five lowest levels the window has 1.7 million dots at the most, the shadows a quarter of theirs, and cars and people take their thinner version closer by. With no camera in between, where there is nothing to hide behind, the one exposure gets smaller both ways instead.
 
-A card that is three pictures behind gets no fourth one. In Safari they would pile up, and whoever drives would see everything late.
+A card that is three pictures behind gets no fourth one. Where a browser lets them pile up, whoever drives would see everything late.
 
 ### The start
 
@@ -391,6 +396,8 @@ Left there, because it would have meant another renderer, or because this one do
 - The other coupe used to go as fast as you do, 24 m ahead. A careful driver slowed down for it, so it slowed down as well, and in the end both crawled. Whoever leads now keeps its own pace.
 - A canvas nobody has asked for its context can't be copied to the graphics card.
 - Mesa's software driver never came back from a loop with a `continue` in it, if there was no way out of the shader before the loop. The world's solid half has no `discard` any more, and the first try seemed to hang. The tools for that driver set `MESA`, and then there is one that nobody takes (`WHOLE` in `shade.js`).
+- The list of which car is drawn where stood in the eighth column of everybody's rows in the table. So two people at the parking area had the number of a car for the red in their trousers, which glowed. Nobody had noticed. When I began to sort the people by how far away they are, that column went along, and a truck at the end of the pits was gone. The list has rows of its own now.
+- The first thinner cars had one tail-light too many, because the black bar between two of them is four centimetres wide. What shines, and what is next to it, isn't thinned (`KINDS.lit`). Both were found by laying the same 24 moments of the old and the new version over each other and enlarging the spots that differ most. On average they differed by a fifth of one step in 255, and I had nearly left it at that.
 - A number that is the same at all four corners of a wall comes across it a little different for every dot. As the seed for dice that is another house each time: some windows sparkled, and had done so from the first day. The shader rounds it now, and `heap.js` rounds it the same way.
 - three.js r188 sends each number that has changed in a shared block by itself, so ninety numbers are ninety messages. One array is one message.
 - Mesa's software driver drew the whole dashboard black when a texture's level of detail was `log2(x) - 0.4`. With `log2(0.76 * x)`, which is the same, it didn't.

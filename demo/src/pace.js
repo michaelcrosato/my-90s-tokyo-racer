@@ -7,8 +7,8 @@
 // what counts is whether they come on time, and how much longer one takes on another level. And a phone that saves its battery shows only thirty pictures a
 // second, however little there is to do.
 
-// How many exposures, and which share of the dots across each of them has. Compared with a picture made of 64 exposures, eight of half the width are closer to
-// it than six whole ones, and less work (NOTES, *What a picture costs*). So the width comes back last.
+// How many exposures, and which share of the dots across each of them has. Compared with a picture made of 64 exposures, eight of half the width are as good
+// as four whole ones at night and better than six by day, and as much work as four (NOTES, *What a picture costs*). So the width comes back last.
 export const LEVELS = [
   [2, 0.5],
   [3, 0.5],

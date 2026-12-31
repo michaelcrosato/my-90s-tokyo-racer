@@ -12,7 +12,7 @@ import { cabin } from './cabin.js'
 import { Arms } from './arms.js'
 import { Panel } from './panel.js'
 import { Papers } from './papers.js'
-import { Sim, SLOTS, NOBODY, TABLE } from './sim.js'
+import { Sim, SLOTS, NOBODY, TABLE, slotAt } from './sim.js'
 import { person, passer } from './folk.js'
 import { CROWD } from './crowd.js'
 import { FOLK, FOLK_ROW } from './ways.js'
@@ -99,7 +99,7 @@ export async function start(canvas, opt = {}) {
     build[name] = () => {
       delete build[name]
       const fine = model(true),
-        lists = both(fine, 0.05)
+        lists = both(fine, 0.05, KINDS.lit)
       for (let slot = first; slot < first + count; slot++) {
         const mesh = stretches(add(fine, sh.cars(slot), { frustumCulled: false, count: 1 }), 1)
         // (what is close to the camera is drawn first)
@@ -111,7 +111,7 @@ export async function start(canvas, opt = {}) {
     }
   }
   const someone = person(),
-    persons = both(someone, 0.04),
+    persons = both(someone, 0.04, KINDS.lit),
     folk = stretches(add(someone, sh.folk, { frustumCulled: false, count: FOLK, visible: false }), 2),
     [walkers, passers] = passer(),
     mob = stretches(add(walkers, sh.mob, { frustumCulled: false, count: 2, visible: false }), 4)
@@ -374,13 +374,13 @@ export async function start(canvas, opt = {}) {
       for (const name in build) {
         const [first, count] = SLOTS[name]
         let near = home && !lessons.length && age % 30 === 0
-        for (let slot = first; slot < first + count; slot++) if (dyn[(slot * 8 + 7) * 4] !== NOBODY) near = true
+        for (let slot = first; slot < first + count; slot++) if (dyn[slotAt(slot)] !== NOBODY) near = true
         if (!near) continue
         build[name]()
         break
       }
       for (const [mesh, slot, lists] of close) {
-        const row = dyn[(slot * 8 + 7) * 4]
+        const row = dyn[slotAt(slot)]
         mesh.visible = row !== NOBODY
         draw(mesh, [[lists[away(row * 32) > sharp / 60 ? 1 : 0], 1]])
       }

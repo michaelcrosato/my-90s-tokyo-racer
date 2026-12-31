@@ -17,7 +17,7 @@ import {
   instanceIndex,
   screenCoordinate,
 } from 'three/tsl'
-import { ROWS, GHOSTS, SEEN } from './sim.js'
+import { ROWS, GHOSTS, SEEN, SLOT_ROW } from './sim.js'
 import { PANE, BLADES } from './weather.js'
 import { FOLK_ROW } from './ways.js'
 import { LIGHTS } from './panel.js'
@@ -525,6 +525,7 @@ export const KINDS = {
   holes: new Set(open.map((c) => +c.match(/case (\d+)/)[1])),
   bare: new Set([12, 14, 15]), // throw no shadow: lamps that blink, the sky, and the water
   own: new Set([8, 19, 20, 66, 81, 84, 87]), // have a number of their own, which dice are thrown with
+  lit: new Set([32, 33, 34, 35, 40, 46, 49]), // on cars and people: lamps, plates, print, and what glows in somebody's hand. Nobody leaves anything out of those
   slim: new Set([2, 7, 11, 18, 63, 65, 86, 88]), // concrete, steel posts, reflectors, kerbs, rails: from far away what is thin of them can't be seen
 }
 const FOLK = /* wgsl */ `
@@ -685,6 +686,10 @@ fn partDir(n: vec3f, dat: vec4f, row: i32, tau: f32, dynT: texture_2d<f32>) -> v
 }`)
 const rowFn = wgslFn(
   /* wgsl */ `fn rowAt(row: i32, col: i32, dynT: texture_2d<f32>) -> vec4f { return textureLoad(dynT, vec2i(col, row), 0); }`,
+)
+// which row of the table belongs to whoever is drawn in that slot (sim.js)
+const slotFn = wgslFn(
+  /* wgsl */ `fn slotAt(k: i32, dynT: texture_2d<f32>) -> i32 { return i32(textureLoad(dynT, vec2i(k & 7, ${SLOT_ROW} + (k >> 3)), 0).x + 0.5); }`,
 )
 // People: ten joints, bent the way the table says (folk.js has the ways). n: 1 for a direction instead of a place.
 const joints = wgsl(/* wgsl */ `
@@ -939,7 +944,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
     const m = base(),
       first = uniform(firstSlot, 'int') // not a constant, so that all of them share one shader
     const get = (row, col) => rowFn({ row, col, dynT: T.dynT }),
-      row = get(instanceIndex.toInt().add(first), 7).x.add(0.5).toInt(),
+      row = slotFn({ k: instanceIndex.toInt().add(first), dynT: T.dynT }),
       tau = all.tau(cameraIndex),
       q = partFn({ p: aP, dat: aDat, row, tau, dynT: T.dynT }),
       p = carPosFn({ p: q, row, tau, dynT: T.dynT }),
@@ -1113,9 +1118,7 @@ export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex
   const casting = {
     world: [castAll(hP), cast(hP, hDat, hUv)],
     cars: (firstSlot) => {
-      const row = rowFn({ row: instanceIndex.toInt().add(uniform(firstSlot, 'int')), col: 7, dynT: T.dynT })
-          .x.add(0.5)
-          .toInt(),
+      const row = slotFn({ k: instanceIndex.toInt().add(uniform(firstSlot, 'int')), dynT: T.dynT }),
         q = partFn({ p: aP, dat: aDat, row, tau: float(0), dynT: T.dynT })
       return cast(carPosFn({ p: q, row, tau: float(0), dynT: T.dynT }))
     },
