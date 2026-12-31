@@ -53,6 +53,19 @@ const PLACES = {
   'the coast at noon': ['shonan', 900, 12],
 }
 let bad = 0
+// Whoever begins on the road, as with others, has every model from the first picture on. Building one takes a tablet a seventh of a second.
+{
+  night.road({ S: net.loop.from + 900, clock: 5.5 * 3600 })
+  D.advance(T, (dt) => night.step(dt))
+  const had = scene.children.length
+  for (let i = 0; i < 600; i++) {
+    D.advance(T, (dt) => night.step(dt))
+    sim.events.length = 0
+  }
+  const more = scene.children.length - had
+  if (more) bad++
+  console.log((more ? '✗ ' : '✓ ') + 'on the road nothing is built any more'.padEnd(38), more ? `${more} things came later` : '')
+}
 for (const [name, at] of Object.entries(PLACES)) {
   if (!name.includes(only)) continue
   const [r, s, h, rain] = at || []
