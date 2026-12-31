@@ -6,6 +6,7 @@ import {
   sampler,
   uniform,
   uniformArray,
+  renderGroup,
   attribute,
   varying,
   cameraPosition,
@@ -719,41 +720,45 @@ fn wipe(p: vec3f, which: f32, up: f32, n: f32) -> vec3f {
 
 export const MAXN = 16
 export function makeShading({ lampTex, cellTex, nLamps, dynTex, mobTex, atlasTex, noiseTex, panelTex, paperTex, limbTex }) {
+  // All of these are the same for everything in the picture, so there is one buffer of them for every kind of shader, and it is sent once a picture. (Without
+  // a group three.js keeps a copy for each single thing, and compares and sends every one of them.)
+  const all = (v, type) => uniform(v, type).setGroup(renderGroup),
+    row = (list, type) => uniformArray(list, type).setGroup(renderGroup)
   const u = {
-    time: uniform(0),
-    cnt: uniform(new THREE.Vector4(0, 0, 0, nLamps)),
-    cr: uniform(new THREE.Vector3(1, 0, 0)),
-    cu: uniform(new THREE.Vector3(0, 1, 0)),
-    cf: uniform(new THREE.Vector3(0, 0, -1)),
-    gauge: uniform(new THREE.Vector4()),
-    wx: uniform(new THREE.Vector4()), // the weather: how wet the road is, how much of that is standing water, how hard it rains, and the time of the rain
-    day: uniform(0), // how light it is, from 0 to 1
-    wild: uniform(0), // how far out of town the camera is, from 0 to 1
+    time: all(0),
+    cnt: all(new THREE.Vector4(0, 0, 0, nLamps)),
+    cr: all(new THREE.Vector3(1, 0, 0)),
+    cu: all(new THREE.Vector3(0, 1, 0)),
+    cf: all(new THREE.Vector3(0, 0, -1)),
+    gauge: all(new THREE.Vector4()),
+    wx: all(new THREE.Vector4()), // the weather: how wet the road is, how much of that is standing water, how hard it rains, and the time of the rain
+    day: all(0), // how light it is, from 0 to 1
+    wild: all(0), // how far out of town the camera is, from 0 to 1
     // The sun: which way it is, and how much of the street lamps is on. beam: what comes straight from it, in lux, and whether there is anything
     // of all this. Then what the sky sends down on something that lies flat (w: how awake the city is), stands and looks at the sun (w: how many
     // clouds there are), or away from it (w: the measure that everything is written down in, see sun.js); what the ground sends up
     // (w: how far the shutter of the garage is up, or less than nothing if you are somewhere else); and a closed sky, and how much it is that.
-    sun: uniform(new THREE.Vector4(0, -1, 0, 1)),
-    beam: uniform(new THREE.Vector4()),
-    eup: uniform(new THREE.Vector4()),
-    eface: uniform(new THREE.Vector4()),
-    eaway: uniform(new THREE.Vector4(0, 0, 0, 1)),
-    edown: uniform(new THREE.Vector4(0, 0, 0, -1)),
-    grey: uniform(new THREE.Vector4()),
-    sig: uniform(new THREE.Vector4()), // the traffic lights of the four crossings: which phase each is in, and how much of that has gone by (city.js)
-    sunNear: uniform(new THREE.Matrix4()),
-    sunFar: uniform(new THREE.Matrix4()),
-    wipe: uniformArray(new Array(MAXN).fill(0), 'float'), // how far up the wipers are, at the moment of each exposure
-    glow: uniformArray(new Array(LIGHTS).fill(0), 'float'), // the lights behind the dashboard's panel, one for each thing on it
-    camS: uniform(0),
-    camTun: uniform(0),
-    road: uniform(new THREE.Vector4(0, 0, 0, 0.002)), // the middle of the road beside the camera, and how much one pixel sees at a metre
-    tau: uniformArray(new Array(MAXN).fill(0), 'float'),
-    eye: uniformArray(
+    sun: all(new THREE.Vector4(0, -1, 0, 1)),
+    beam: all(new THREE.Vector4()),
+    eup: all(new THREE.Vector4()),
+    eface: all(new THREE.Vector4()),
+    eaway: all(new THREE.Vector4(0, 0, 0, 1)),
+    edown: all(new THREE.Vector4(0, 0, 0, -1)),
+    grey: all(new THREE.Vector4()),
+    sig: all(new THREE.Vector4()), // the traffic lights of the four crossings: which phase each is in, and how much of that has gone by (city.js)
+    sunNear: all(new THREE.Matrix4()),
+    sunFar: all(new THREE.Matrix4()),
+    wipe: row(new Array(MAXN).fill(0), 'float'), // how far up the wipers are, at the moment of each exposure
+    glow: row(new Array(LIGHTS).fill(0), 'float'), // the lights behind the dashboard's panel, one for each thing on it
+    camS: all(0),
+    camTun: all(0),
+    road: all(new THREE.Vector4(0, 0, 0, 0.002)), // the middle of the road beside the camera, and how much one pixel sees at a metre
+    tau: row(new Array(MAXN).fill(0), 'float'),
+    eye: row(
       Array.from({ length: MAXN }, () => new THREE.Vector2(0.5, 1)),
       'vec2',
     ),
-    carM: uniformArray(
+    carM: row(
       Array.from({ length: MAXN }, () => new THREE.Matrix4()),
       'mat4',
     ),
