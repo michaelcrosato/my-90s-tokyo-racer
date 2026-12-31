@@ -204,8 +204,11 @@ export function places({ net, at, onRoad }) {
           const e = Math.min(half[1], s + 24)
           beam(g, on(s, x, deck(s) - 3.2), on(e, x, deck(e) - 3.2), 0.9, 3.4, 17, { z: 1.1, w: 1, col: WHITE, caps: false })
         }
-        const s = half[0] === a ? a : b
-        block(g, on(s, x, 0)[0], on(s, x, 0)[2], 0, 9, 9, SEA, deck(s) + 3.5, 2, { S: bay.from + s })
+        // and at each end a block of concrete holds the cable. It stands beside the road, whichever way that goes.
+        const s = half[0] === a ? a : b,
+          { t } = at(bay, s),
+          [u, , v] = on(s, x + (x < 0 ? -0.65 : 0.65), 0)
+        block(g, u, v, Math.atan2(t[2], t[0]), 14, 5.4, SEA, deck(s) + 3.5, 2, { S: bay.from + s })
       }
       const t = half[0] === a ? t0 : t1,
         y = deck(t)
